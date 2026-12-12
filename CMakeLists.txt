@@ -90,4 +90,4 @@ foreach(_hot_target IN ITEMS bof3_core bof3_psx bof3_frontend psyz)
 endforeach()
 
 install(TARGETS bof3-classic RUNTIME DESTINATION .)
-install(FILES README.md NOTICE DESTINATION .)
+install(FILES README.md CHANGELOG.md NOTICE DESTINATION .)
