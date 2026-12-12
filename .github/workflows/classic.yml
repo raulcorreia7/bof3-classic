@@ -157,8 +157,8 @@ jobs:
                 header="$(readelf -h "$binary")"
                 grep -Eq 'Machine:[[:space:]]+AArch64' <<<"$header"
                 ;;
-              macos-x64) lipo -verify_arch x86_64 "$binary" ;;
-              macos-arm64) lipo -verify_arch arm64 "$binary" ;;
+              macos-x64) test "$(lipo -archs "$binary")" = x86_64 ;;
+              macos-arm64) test "$(lipo -archs "$binary")" = arm64 ;;
               windows-x64)
                 header="$(objdump -f "$binary")"
                 grep -Fq 'architecture: i386:x86-64' <<<"$header"
