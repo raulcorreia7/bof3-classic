@@ -1,0 +1,93 @@
+cmake_minimum_required(VERSION 3.28)
+project(bof3-classic VERSION 0.1 LANGUAGES C CXX ASM)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+
+include(cmake/Toolchain.cmake)
+include(CTest)
+find_package(Python3 3.12 REQUIRED COMPONENTS Interpreter)
+execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import yaml" COMMAND_ERROR_IS_FATAL ANY)
+
+include(FetchContent)
+# Only SDL uses its upstream CMake project directly. The other targets use our build settings.
+FetchContent_Declare(psyz
+    GIT_REPOSITORY https://github.com/Xeeynamo/psyz.git
+    GIT_TAG 00fb42e6f49c146ad760a1f605b15d2a4ec598f0
+    GIT_SUBMODULES "" SOURCE_SUBDIR no-auto-build
+)
+FetchContent_Declare(minicoro
+    GIT_REPOSITORY https://github.com/edubart/minicoro.git
+    GIT_TAG 8673ca62ed938c0b436bc2a548f172865f65bf1d
+    GIT_SUBMODULES "" SOURCE_SUBDIR no-auto-build
+)
+FetchContent_Declare(decomp
+    GIT_REPOSITORY https://github.com/raulcorreia7/bof3-decomp.git
+    GIT_TAG 0cbab51a8b8d5cdab38b97c6e35e06dd41ce7189
+    GIT_SUBMODULES "" SOURCE_SUBDIR no-auto-build
+)
+FetchContent_Declare(sdl
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+    GIT_TAG f00dc919ca35b9756316e86c4777392de442f9b2
+    GIT_SUBMODULES "" SYSTEM EXCLUDE_FROM_ALL
+)
+
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+foreach(
+    _sdl_off
+    IN
+    ITEMS
+        SDL_SHARED
+        SDL_TEST_LIBRARY
+        SDL_TESTS
+        SDL_EXAMPLES
+        SDL_INSTALL
+        SDL_CAMERA
+        SDL_SENSOR
+        SDL_TRAY
+        SDL_POWER
+        SDL_LOCALE
+        SDL_HAPTIC
+        SDL_OPENGL
+        SDL_OPENGLES
+        SDL_KMSDRM
+        SDL_RENDER_GPU
+        SDL_RENDER_VULKAN
+        SDL_DISKAUDIO
+        SDL_FRIBIDI
+        SDL_LIBTHAI
+)
+    set(${_sdl_off} OFF CACHE BOOL "" FORCE)
+endforeach()
+FetchContent_MakeAvailable(psyz minicoro decomp sdl)
+
+add_library(bof3_minicoro INTERFACE)
+target_include_directories(
+    bof3_minicoro
+    SYSTEM
+    INTERFACE "${minicoro_SOURCE_DIR}"
+)
+
+add_subdirectory(third_party)
+
+set(BOF3_HAS_SDL TRUE)
+add_subdirectory(src/platform)
+add_subdirectory(src/core)
+add_subdirectory(src/psx)
+add_subdirectory(src/machine)
+add_subdirectory(src/frontend)
+add_subdirectory(src/game)
+add_subdirectory(src/classic)
+
+foreach(_hot_target IN ITEMS bof3_core bof3_psx bof3_frontend psyz)
+    bof3_enable_hot_opt(${_hot_target})
+endforeach()
+
+install(TARGETS bof3-classic RUNTIME DESTINATION .)
+install(FILES README.md NOTICE DESTINATION .)
