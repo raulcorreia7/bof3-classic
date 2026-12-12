@@ -14,7 +14,7 @@ union SDL_Event;
 namespace frontend
 {
 
-class CSDL3Video;
+class IHostVideo;
 
 enum class HostEventPriority : std::uint8_t
 {
@@ -111,7 +111,7 @@ public:
 
     void ResetClock() noexcept;
     [[nodiscard]] PacedPlan BeginTick(unsigned speed = 1U, bool uncapped = false);
-    PacedTickTiming EndTick(CSDL3Video& video, const PacedPlan& plan, bool uncapped, bool flush);
+    PacedTickTiming EndTick(IHostVideo& video, const PacedPlan& plan, bool uncapped, bool flush);
 
 private:
     core::FrameClock m_clock;

@@ -23,6 +23,28 @@ Classic uses the console display aspect, nearest sampling and the standard digit
 This preview can differ from a console in timing, video and sound. Keep backups of
 existing memory cards. A full playthrough has yet to be verified.
 
+## Choose a renderer
+
+Classic tries Vulkan first. If Vulkan cannot start, Classic draws the game on the CPU
+and displays it through SDL. This experimental software renderer can differ in shading
+and timing and may run slowly on older CPUs.
+
+Set `BOF3_RENDERER` before launch to choose a renderer. Use `software` to skip Vulkan,
+`vulkan` to require it or `auto` for the default behavior.
+
+On Linux or macOS, set the variable for one launch.
+
+```sh
+BOF3_RENDERER=software ./bof3-classic "/path/to/Breath of Fire III (USA).cue"
+```
+
+On Windows, set it for the current PowerShell session.
+
+```powershell
+$env:BOF3_RENDERER = "software"
+.\bof3-classic.exe "D:\Games\Breath of Fire III (USA).cue"
+```
+
 ## Settings and saves
 
 With no disc argument, Classic checks `BOF3_DISC`, the configured disc, the executable
@@ -47,10 +69,10 @@ Run `bof3-classic --help` to see the available command-line options.
 ## Build from source
 
 Use a 64-bit C and C++23 toolchain with `std::format`, Git, CMake 3.28 or newer, Ninja,
-Python 3.12 or newer with PyYAML, and `glslangValidator`. A Vulkan driver is required to
-play. On Linux, install the development packages for your window system and audio
-devices so SDL can build its drivers. On Windows, use a MinGW-w64 shell with the
-compiler, Python, CMake, Ninja, Git, glslang and standard Unix utilities on PATH.
+Python 3.12 or newer with PyYAML, and `glslangValidator`. On Linux, install the development
+packages for your window system and audio devices so SDL can build its drivers.
+On Windows, use a MinGW-w64 shell with the compiler, Python, CMake, Ninja, Git,
+glslang and standard Unix utilities on PATH.
 
 From the source root, configure, build and run the media-free tests.
 

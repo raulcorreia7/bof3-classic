@@ -23,6 +23,7 @@
 #include <cstring>
 #include <filesystem>
 #include <format>
+#include <memory>
 #include <ratio>
 #include <span>
 #include <string>
@@ -100,6 +101,7 @@ bool SavePngSurface(const std::filesystem::path& path, SDL_PixelFormat format,
 struct HostPlatformState
 {
     UniqueWindow window;
+    std::unique_ptr<IHostVideo> software;
     bool initialized = false;
     bool init_ok = false;
     bool headless_mode = false;
@@ -262,12 +264,46 @@ bool InitHostVideo(bool headless)
     return true;
 }
 
+IHostVideo& HostVideo() noexcept
+{
+    return s_host.software ? *s_host.software : DefaultVideo();
+}
+
+static bool InitRenderer()
+{
+    const char* setting = core::GetEnv("BOF3_RENDERER");
+    const std::string_view renderer = setting != nullptr ? setting : "auto";
+    if (renderer != "auto" && renderer != "vulkan" && renderer != "software")
+    {
+        s_host.last_init_error = "BOF3_RENDERER must be auto, vulkan or software.";
+        return false;
+    }
+    if (renderer != "software")
+    {
+        if (gpu_detail::InitGpuDevice(s_host.window.get(), s_host.headless_mode))
+        {
+            return true;
+        }
+        gpu_detail::ShutdownGpuDevice();
+        if (renderer == "vulkan")
+        {
+            return false;
+        }
+        core::Log::Warn("video", "Vulkan unavailable, trying software rendering");
+    }
+    s_host.software = CreateSoftwareVideo(s_host.window.get());
+    if (!s_host.software)
+    {
+        s_host.last_init_error = std::format("Software renderer failed ({}).", SDL_GetError());
+        return false;
+    }
+    s_host.last_init_error.clear();
+    core::Log::Info("video", "Using software rendering");
+    return true;
+}
+
 bool InitHostPlatform()
 {
-    if (psx::ActiveVideo() == nullptr)
-    {
-        psx::SetActiveVideo(&DefaultVideo());
-    }
     if (s_host.initialized)
     {
         return s_host.init_ok;
@@ -277,9 +313,13 @@ bool InitHostPlatform()
     {
         return false;
     }
-    if (!gpu_detail::InitGpuDevice(s_host.window.get(), s_host.headless_mode))
+    if (!InitRenderer())
     {
         return false;
+    }
+    if (psx::ActiveVideo() == nullptr)
+    {
+        psx::SetActiveVideo(&HostVideo());
     }
     s_host.event_watch_installed = SDL_AddEventWatch(OnAppEvent, nullptr);
     s_host.init_ok = true;
@@ -321,6 +361,11 @@ void ShutdownHostPlatform()
         SDL_RemoveEventWatch(OnAppEvent, nullptr);
         s_host.event_watch_installed = false;
     }
+    if (psx::ActiveVideo() == &HostVideo())
+    {
+        psx::SetActiveVideo(nullptr);
+    }
+    s_host.software.reset();
     gpu_detail::ShutdownGpuDevice();
     s_host.window.reset();
     s_host.window_visible = false;
@@ -620,7 +665,7 @@ PacedPlan PacedLoop::BeginTick(unsigned speed, bool uncapped)
     return out;
 }
 
-PacedTickTiming PacedLoop::EndTick(CSDL3Video& video, const PacedPlan& plan, bool uncapped,
+PacedTickTiming PacedLoop::EndTick(IHostVideo& video, const PacedPlan& plan, bool uncapped,
                                    bool flush)
 {
     const auto present_start = std::chrono::steady_clock::now();

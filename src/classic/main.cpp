@@ -42,7 +42,7 @@ void ConfigureCards(const Config& cfg, const std::filesystem::path& cfg_dir)
     }
 }
 
-void RunPaced(const machine::Game& game, machine::Machine& machine, frontend::CSDL3Video& video)
+void RunPaced(const machine::Game& game, machine::Machine& machine, frontend::IHostVideo& video)
 {
     frontend::DefaultPadHost input;
     frontend::AudioOut audio;
@@ -99,7 +99,7 @@ int ReportInitFailure(std::string_view title)
 {
     const std::string_view err = frontend::LastHostInitError();
     frontend::ShowHostErrorDialog(title,
-                                  err.empty() ? "Vulkan graphics driver is unavailable." : err);
+                                  err.empty() ? "Video initialization failed." : err);
     frontend::ShutdownPlatform();
     return 1;
 }
@@ -136,7 +136,7 @@ int RunApp(int argc, char** argv)
     {
         return ReportInitFailure(game.title);
     }
-    frontend::CSDL3Video& video = frontend::DefaultVideo();
+    frontend::IHostVideo& video = frontend::HostVideo();
     auto machine = machine::Machine::Create(*disc, game, video);
     if (!machine)
     {

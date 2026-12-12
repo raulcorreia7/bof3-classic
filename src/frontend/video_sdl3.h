@@ -3,6 +3,7 @@
 #include "psx/video.h"
 
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -240,10 +241,19 @@ unsigned char* AllocCapturedFrame(int& width, int& height);
 unsigned char* AllocCapturedCompositeFrame(int& width, int& height);
 unsigned char* AllocCapturedPresentFrame(int width, int height);
 
-class CSDL3Video final : public psx::IVideo
+class IHostVideo : public psx::IVideo
 {
 public:
-    void Present(bool flush_pending = true);
+    virtual void Present(bool flush_pending) = 0;
+};
+
+[[nodiscard]] IHostVideo& HostVideo() noexcept;
+[[nodiscard]] std::unique_ptr<IHostVideo> CreateSoftwareVideo(SDL_Window* window);
+
+class CSDL3Video final : public IHostVideo
+{
+public:
+    void Present(bool flush_pending = true) override;
 
     [[nodiscard]] std::uint64_t PresentCount() const noexcept { return m_presents; }
 

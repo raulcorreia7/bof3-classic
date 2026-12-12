@@ -252,7 +252,6 @@ bool CreateDeviceAndSwapchain(SDL_Window* window, bool headless)
     if (!ActiveGpu().device)
     {
         const char* sdl_err = SDL_GetError();
-        core::Log::Error("psyz", "SDL_CreateGPUDevice: {}", sdl_err);
         SetHostInitError(std::format(
             "Vulkan graphics driver is unavailable ({}). Install or update Vulkan drivers.",
             sdl_err));
@@ -275,7 +274,8 @@ bool CreateDeviceAndSwapchain(SDL_Window* window, bool headless)
     }
     else
     {
-        core::Log::Warn("psyz", "no swapchain, presentation disabled: {}", SDL_GetError());
+        SetHostInitError(std::format("Vulkan presentation failed ({}).", SDL_GetError()));
+        return false;
     }
     return true;
 }

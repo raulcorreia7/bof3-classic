@@ -11,6 +11,7 @@
 #include "core/endian.h"
 #include "core/hash.h"
 #include "frontend/audio_out.h"
+#include "frontend/host.h"
 #include "frontend/pad_input.h"
 #include "frontend/video_sdl3.h"
 
@@ -21,6 +22,7 @@
 #include <filesystem>
 #include <memory>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #define CHECK(expr) ::classic::test::Check((expr), #expr, __FILE__, __LINE__)
@@ -206,6 +208,65 @@ void TestSpuHardwareAccuracy()
     CHECK((spu.ReadReg(0x1AEU) & (1U << 11U)) == 0U);
 }
 
+void TestSoftwareVideo()
+{
+    const bool ready = frontend::InitHostPlatform();
+    CHECK(ready);
+    if (!ready)
+    {
+        std::fprintf(stderr, "%s\n", std::string(frontend::LastHostInitError()).c_str());
+        frontend::ShutdownHostPlatform();
+        return;
+    }
+    auto& video = frontend::HostVideo();
+    CHECK(&video != &frontend::DefaultVideo());
+    CHECK(psx::ActiveVideo() == &video);
+    video.HardReset();
+    const auto pixel = [&video](std::int16_t x, std::int16_t y)
+    {
+        std::uint32_t pair{};
+        video.StoreImage({x, y, 1, 1}, &pair);
+        return core::ReadLe16(reinterpret_cast<const std::uint8_t*>(&pair));
+    };
+
+    // The translucent quad's shared diagonal must be blended exactly once.
+    constexpr std::uint32_t quad[] = {0x2A0000F8, 0, 4, 0x40000, 0x40004};
+    CHECK(video.PushPrim(quad, 5) == 5);
+    CHECK(pixel(0, 0) == 15 && pixel(2, 2) == 15 && pixel(3, 3) == 15);
+    CHECK(pixel(4, 4) == 0);
+
+    // Texture index 1 in the first 4-bit texel samples the second entry in CLUT row 8.
+    video.ClearImage({64, 0, 1, 1}, 8, 0, 0);
+    video.ClearImage({1, 8, 1, 1}, 0, 248, 0);
+    video.SetTexpageMode({.tex_x = 1});
+    video.SetMask(1, 0);
+    constexpr std::uint32_t sprite[] = {0x6D000000, 0x100010, 0x02000000};
+    CHECK(video.PushPrim(sprite, 3) == 3);
+    CHECK(pixel(16, 16) == 0x83E0);
+    video.SetMask(0, 1);
+    constexpr std::uint32_t point[] = {0x68FF0000, 0x100010};
+    CHECK(video.PushPrim(point, 2) == 2);
+    CHECK(pixel(16, 16) == 0x83E0);
+
+    video.Reset();
+    video.MoveImage({16, 16, 1, 1}, 17, 16);
+    CHECK(pixel(17, 16) == 0x83E0);
+    video.SetAreaEnd(3, 3);
+    video.SetOffset(16, 16);
+    CHECK(video.PushPrim(quad, 5) == 5);
+    CHECK(pixel(16, 16) == 0x83E0);
+    CHECK(video.PushPrim(quad, 3) == 3);
+
+    video.SetDisplayMode({.horizontal_resolution = 1});
+    video.DisplayEnable(true);
+    video.Present(true);
+    video.SetDisplayMode({.horizontal_resolution = 1, .rgb24 = 1});
+    video.Present(true);
+    CHECK(!frontend::QuitRequested());
+    frontend::ShutdownHostPlatform();
+    CHECK(psx::ActiveVideo() == nullptr);
+}
+
 void TestMemCardExplicitPathAndSerial()
 {
     psx::CDiskCardStore store("/tmp/bof3-default-saves");
@@ -233,8 +294,13 @@ void TestMemCardExplicitPathAndSerial()
 } // namespace
 } // namespace classic::test
 
-int main()
+int main(int argc, char** argv)
 {
+    if (argc == 2 && std::string_view(argv[1]) == "--software")
+    {
+        classic::test::TestSoftwareVideo();
+        return classic::test::g_failures == 0 ? 0 : 1;
+    }
     classic::test::TestPlainConfigAndStrictCli();
     classic::test::TestFaithfulHardwareDefaults();
     classic::test::TestDeterministicHBlankGpuModel();
