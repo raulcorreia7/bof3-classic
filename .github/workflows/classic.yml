@@ -64,7 +64,15 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           command -v ninja || brew install ninja
-          command -v glslangValidator || brew install glslang
+          tool_dir="$RUNNER_TEMP/glslang"
+          mkdir -p "$tool_dir"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-macos-universal-release.tar.gz \
+            -o "$tool_dir/glslang.tar.gz"
+          printf '%s  %s\n' acda3719606175cb4617ef6b510ddf5048d46b9106c7c4482c377b176cb43972 \
+            "$tool_dir/glslang.tar.gz" | shasum -a 256 -c -
+          tar -xzf "$tool_dir/glslang.tar.gz" -C "$tool_dir" bin/glslang bin/glslangValidator
+          echo "$tool_dir/bin" >> "$GITHUB_PATH"
           python3 -m venv build/py
           build/py/bin/python -m pip install PyYAML==6.0.3
 
