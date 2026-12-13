@@ -3,9 +3,10 @@
 ## 0.1.0 · 2026-12-13
 
 - First stable release. Bumped pinned dependencies: Breath of Fire III decompilation
-  to `2e01a27` (13 commits past the RC2 pin, including the `platform/` SDK header
-  layout), SDL3 to 3.4.22 and minicoro to `02dad0f`. PsyZ stays at `00fb42e`, its
-  newest revision. The binary now reports version `0.1.0` instead of `0.1.0-rc.2`.
+  to `2d653ef` (14 commits past the RC2 pin, including the `platform/` SDK header
+  layout and writable native encounter rates), SDL3 to 3.4.22 and minicoro to
+  `02dad0f`. PsyZ stays at `00fb42e`, its newest revision. The binary now reports
+  version `0.1.0` instead of `0.1.0-rc.2`.
 - Inherits the RC2 changes below.
 
 ## 0.1.0-rc.2 · 2026-12-13
