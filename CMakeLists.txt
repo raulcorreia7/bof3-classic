@@ -29,7 +29,7 @@ FetchContent_Declare(minicoro
 )
 FetchContent_Declare(decomp
     GIT_REPOSITORY https://github.com/raulcorreia7/bof3-decomp.git
-    GIT_TAG 2e01a27eabe6f10ea861c4a5bca8be5270475539
+    GIT_TAG 2d653efdbdec55ee87e9402eb3a254dfa778c16f
     GIT_SUBMODULES "" SOURCE_SUBDIR no-auto-build
 )
 FetchContent_Declare(sdl
