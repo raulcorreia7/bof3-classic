@@ -375,6 +375,9 @@ Sink::Sink()
     {
         slots[i].seq.store(i, std::memory_order_relaxed);
     }
+    // libstdc++ can allocate a static waiter table on the first notification.
+    // Initialize it before this sink finishes construction so shutdown can wake the writer.
+    wake_epoch.notify_one();
     s_active_sink.store(this, std::memory_order_release);
     writer = std::thread([this]() { WriterLoop(*this); });
 }
