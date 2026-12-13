@@ -2,6 +2,12 @@
 
 ## 0.1.0-rc.2 · 2026-12-13
 
+- Fixed a crash when the save diary fills all 64 bytes of the card title. The Linux
+  check covered creating a second slot, restarting, loading and overwriting it on
+  software and Vulkan renderers.
+- Fixed a crash when the Windows logger shut down after the renderer.
+- The loading pause after the logo is shorter. Set `BOF3_RETAIL_TITLE_TIMING=1`
+  to keep the original loading pace. The movie and title animation play at normal speed.
 - Classic now tries Vulkan first and falls back to CPU rendering through SDL if Vulkan
   cannot start. Set `BOF3_RENDERER=software` to skip the Vulkan check.
 - The experimental software renderer draws the game and plays the opening video.

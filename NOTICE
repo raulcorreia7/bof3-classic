@@ -10,7 +10,7 @@ The following dependency sources are available at the listed revisions.
 
 Breath of Fire III decompilation
 ================================
-https://github.com/raulcorreia7/bof3-decomp/tree/0cbab51a8b8d5cdab38b97c6e35e06dd41ce7189
+https://github.com/raulcorreia7/bof3-decomp/tree/378a880a40cebf428e581107fc6522e12fd568dc
 
 NOTICE
 ------
@@ -31,6 +31,12 @@ are never committed.
 
 Each `third_party/` submodule keeps its own license and terms. See
 `third_party/README.md` for the tools, downloads and references.
+
+The pull request checker is derived from the BOF3 workspace and is licensed under MIT
+(see tools/checks/LICENSE.pr).
+
+The disc and EMI tools include MIT-licensed code adapted from BOF3 Player and BOF3 Tools.
+See tools/bof3/LICENSE.MIT for the copyright and permission notice.
 
 LICENSE
 -------
