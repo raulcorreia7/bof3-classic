@@ -31,7 +31,7 @@ int Port_ActivateOverlay(uint32_t load_arg, uint32_t first_word, uint32_t bytes_
 #define DECOMP_EMI_LOAD_ENTRY(load_arg, first_word, sz)                                            \
     Port_ActivateOverlay((uint32_t)(load_arg), (uint32_t)(first_word), (uint32_t)(sz))
 
-#include <psx/mem.h>
+#include "platform/mem.h"
 
 #undef KERNEL_RAM
 #define KERNEL_RAM(offset) MEM_PTR(u8, 0x80000100u + (u32)(offset))

@@ -24,17 +24,17 @@ FetchContent_Declare(psyz
 )
 FetchContent_Declare(minicoro
     GIT_REPOSITORY https://github.com/edubart/minicoro.git
-    GIT_TAG 8673ca62ed938c0b436bc2a548f172865f65bf1d
+    GIT_TAG 02dad0f8b7cbb12fe6e216ae7a76db15ca55cd7b
     GIT_SUBMODULES "" SOURCE_SUBDIR no-auto-build
 )
 FetchContent_Declare(decomp
     GIT_REPOSITORY https://github.com/raulcorreia7/bof3-decomp.git
-    GIT_TAG 378a880a40cebf428e581107fc6522e12fd568dc
+    GIT_TAG 2e01a27eabe6f10ea861c4a5bca8be5270475539
     GIT_SUBMODULES "" SOURCE_SUBDIR no-auto-build
 )
 FetchContent_Declare(sdl
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-    GIT_TAG f00dc919ca35b9756316e86c4777392de442f9b2
+    GIT_TAG 4efb4a0d95e8187a77f2574d197e6843e483c5bf
     GIT_SUBMODULES "" SYSTEM EXCLUDE_FROM_ALL
 )
 
