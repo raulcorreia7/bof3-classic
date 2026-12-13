@@ -3,6 +3,7 @@ name: Classic desktop
 on:
   push:
     branches: [main]
+    tags: ["v[0-9]*"]
   workflow_dispatch:
 
 permissions:
@@ -125,7 +126,11 @@ jobs:
           set -euo pipefail
           cmake --install build --prefix build/package-stage
           mkdir -p build/packages build/package-verify
-          stem="bof3-classic-${GITHUB_SHA:0:12}-$TARGET"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            stem="bof3-classic-${GITHUB_REF_NAME#v}-$TARGET"
+          else
+            stem="bof3-classic-${GITHUB_SHA:0:12}-$TARGET"
+          fi
           binary=bof3-classic
           if [ "$RUNNER_OS" = Windows ]; then
             binary=bof3-classic.exe
@@ -191,3 +196,45 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bof3-classic-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums and release notes
+        working-directory: dist
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum bof3-classic-*.tar.gz bof3-classic-*.zip | tee SHA256SUMS.txt
+          version="${TAG#v}"
+          cat > ../notes.md <<EOF
+          *Breath of Fire III* Classic, version $version. You need your own copy of the US
+          disc (SLUS-00422) as a \`.cue\`/\`.bin\` image or an extracted folder; no game data
+          ships here.
+
+          Download the archive for your platform (Linux x64/arm64, macOS x64/arm64 or
+          Windows x64), unpack it and run \`bof3-classic\` with the disc as its argument.
+
+          Verify a download with \`sha256sum --check --ignore-missing SHA256SUMS.txt\`.
+          EOF
+          cat ../notes.md
+
+      - name: Create Draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          flags=(--draft --verify-tag --title "Classic $TAG" --notes-file notes.md)
+          case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$TAG" "${flags[@]}" dist/*

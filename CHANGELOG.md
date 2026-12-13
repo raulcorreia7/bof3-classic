@@ -1,5 +1,11 @@
 # Classic changelog
 
+## 0.1.1 · 2026-12-13
+
+- Re-release with the Breath of Fire III decompilation pinned to `2d653ef`,
+  superseding the 0.1.0 tag's `2e01a27` pin (writable native encounter rates).
+  No other changes.
+
 ## 0.1.0 · 2026-12-13
 
 - First stable release. Bumped pinned dependencies: Breath of Fire III decompilation
