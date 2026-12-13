@@ -1,11 +1,27 @@
 # Breath of Fire III Classic
 
-A native desktop port of the US PlayStation release (`SLUS-00422`). Bring your own disc.
-The source and installation contain no disc image, music, movies or extracted game files.
+A native desktop port of the US PlayStation release (`SLUS-00422`) that keeps the console look and
+rules. It is for players who want the original game on a PC and for developers who work on the
+port.
 
-## Play
+Fan project, not affiliated with or endorsed by Capcom. *Breath of Fire* is a Capcom trademark. No
+game data is included: the source and installation contain no disc image, music, movies or
+extracted game files. Bring your own disc.
 
-Keep the CUE file and its BIN tracks together. Pass the CUE path to the executable.
+[Downloads](https://github.com/raulcorreia7/bof3-downloads/releases) · [Play](#play) ·
+[Renderer](#choose-a-renderer) · [Settings and saves](#settings-and-saves) ·
+[Requirements](#requirements) · [Developers](#developers)
+
+## Gamers
+
+Classic has no mod loader or scripting. Mods run in
+[Enhanced](https://github.com/raulcorreia7/bof3-downloads/releases).
+
+### Play
+
+Download the Classic archive for your system from the
+[releases](https://github.com/raulcorreia7/bof3-downloads/releases) and extract it. Keep the CUE
+file and its BIN tracks together. Pass the CUE path to the executable.
 
 ```sh
 ./bof3-classic "/path/to/Breath of Fire III (USA).cue"
@@ -23,7 +39,7 @@ Classic uses the console display aspect, nearest sampling and the standard digit
 This preview can differ from a console in timing, video and sound. Keep backups of
 existing memory cards. A full playthrough has yet to be verified.
 
-## Choose a renderer
+### Choose a renderer
 
 Classic tries Vulkan first. If Vulkan cannot start, Classic draws the game on the CPU
 and displays it through SDL. This experimental software renderer can differ in shading
@@ -45,7 +61,7 @@ $env:BOF3_RENDERER = "software"
 .\bof3-classic.exe "D:\Games\Breath of Fire III (USA).cue"
 ```
 
-## Settings and saves
+### Settings and saves
 
 Classic shortens the disc-loading waits before the opening sequence. Set
 `BOF3_RETAIL_TITLE_TIMING=1` before launch to keep the original loading pace.
@@ -69,36 +85,35 @@ The two 128 KiB cards live in `saves/` under the configuration directory by defa
 Set `BOF3_SAVE_DIR` to choose another folder. Relative card paths use that folder.
 Run `bof3-classic --help` to see the available command-line options.
 
-## Build from source
+## Requirements
 
-Use a 64-bit C and C++23 toolchain with `std::format`, Git, CMake 3.28 or newer, Ninja,
-Python 3.12 or newer with PyYAML, and `glslangValidator`. On Linux, install the development
-packages for your window system and audio devices so SDL can build its drivers.
-On Windows, use a MinGW-w64 shell with the compiler, Python, CMake, Ninja, Git,
-glslang and standard Unix utilities on PATH.
+To play, you need your US disc and a release for Linux (x64 or arm64), macOS (x64 or arm64) or
+Windows x64. Vulkan is optional: Classic falls back to software rendering.
 
-From the source root, configure, build and run the media-free tests.
+To build, you need a C++23 toolchain, CMake 3.28+, Ninja, Python 3.12+ with PyYAML and
+`glslangValidator`.
+[Building Classic](https://github.com/raulcorreia7/bof3-classic/blob/main/docs/building.md#requirements)
+lists the full set per platform.
+
+## Developers
+
+Classic builds with CMake and Ninja. Configure, build and run the media-free tests:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
-cmake --install build --prefix install
 ```
 
-The first configure fetches pinned public sources for the game code, PsyZ, SDL3 and
-minicoro. It compiles six GLSL shaders and generates native game sources in the build
-directory. To use existing checkouts offline, pass absolute paths at configure time
-with `-DFETCHCONTENT_SOURCE_DIR_DECOMP=...`, `-DFETCHCONTENT_SOURCE_DIR_PSYZ=...`,
-`-DFETCHCONTENT_SOURCE_DIR_SDL=...` and `-DFETCHCONTENT_SOURCE_DIR_MINICORO=...`.
-Use the revisions listed in [NOTICE](NOTICE).
+[Building Classic](https://github.com/raulcorreia7/bof3-classic/blob/main/docs/building.md) covers
+installing, offline builds and pinned dependency checkouts. The
+[changelog](CHANGELOG.md) lists each release.
 
-## Source and credits
+## Source, credits and license
 
 Classic is based on the native port by the bof3-decomp-port contributors (revision `0e4e2c7`).
 This edition has its own build, launcher, configuration reader and disc selection.
-It builds the standard game code and the desktop runtime. It includes no mod loader,
-scripting interface or game assets.
+It builds the standard game code and the desktop runtime.
 
 Breath of Fire III belongs to Capcom. See [NOTICE](NOTICE) for contributor credits,
 dependency source links and upstream license texts.
