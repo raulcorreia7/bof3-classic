@@ -4,6 +4,7 @@
 #include "game/native_runtime.h"
 #include "psx/address_space.h"
 #include "psx/arena.h"
+#include "psx/kernel.h"
 #include "psx/video.h"
 
 #include "machine/game.h"
@@ -19,6 +20,12 @@ extern "C"
 {
     extern const std::uint32_t g_EmiSlotLbas[];
     void SYS_Main(void);
+    int Bof3IsTitleLoad(std::uint8_t site);
+
+    void Port_SetResumeSite(std::uint8_t site)
+    {
+        psx::SetResumeSite(site);
+    }
 }
 
 // NOLINTEND(readability-identifier-naming)
@@ -65,6 +72,11 @@ void RunMain()
 }
 
 } // namespace
+
+bool IsLoadingTitle() noexcept
+{
+    return psx::AnyThreadAtResumeSite(Bof3IsTitleLoad);
+}
 
 const machine::Game& GameDescriptor()
 {

@@ -6,6 +6,7 @@
 #include "core/log.h"
 #include "core/raii.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -83,6 +84,7 @@ struct KernelState
     std::array<UniqueCoro, kMaxThreads> coro{};
 #endif
     std::array<bool, kMaxThreads> open{};
+    std::array<std::uint8_t, kMaxThreads> resume_sites{};
     int current = 0;
     int next = 0;
     bool at_vsync = false;
@@ -101,6 +103,7 @@ void RunThreadBody(int index)
     const auto self = static_cast<std::size_t>(index);
     s_kernel.entry[self]();
     s_kernel.open[self] = false;
+    s_kernel.resume_sites[self] = 0;
     s_kernel.next = 0;
 }
 
@@ -252,6 +255,7 @@ void ShutdownKernel()
     s_kernel.current = 0;
     s_kernel.next = 0;
     s_kernel.at_vsync = false;
+    s_kernel.resume_sites.fill(0);
 }
 
 bool ResumeGame()
@@ -301,6 +305,16 @@ int ActiveThreadIndex()
     return s_kernel.current;
 }
 
+void SetResumeSite(std::uint8_t site) noexcept
+{
+    s_kernel.resume_sites[static_cast<std::size_t>(s_kernel.current)] = site;
+}
+
+bool AnyThreadAtResumeSite(int (*matches)(std::uint8_t)) noexcept
+{
+    return std::ranges::any_of(s_kernel.resume_sites, matches);
+}
+
 }
 
 // NOLINTBEGIN(readability-identifier-naming)
@@ -338,6 +352,7 @@ extern "C"
             return 0;
         }
         s_kernel.open[index] = false;
+        s_kernel.resume_sites[index] = 0;
         return 1;
     }
 

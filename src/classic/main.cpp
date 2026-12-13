@@ -28,6 +28,7 @@ namespace
 {
 
 constexpr int kUsageExitCode = 2;
+constexpr unsigned kTitleLoadSpeed = 8U;
 
 void ConfigureCards(const Config& cfg, const std::filesystem::path& cfg_dir)
 {
@@ -49,12 +50,15 @@ void RunPaced(const machine::Game& game, machine::Machine& machine, frontend::IH
     auto close_audio = core::MakeScopeExit([&audio] { audio.Close(); });
     (void)audio.Open();
 
+    const char* retail_timing = core::GetEnv("BOF3_RETAIL_TITLE_TIMING");
+    const bool quick_title = retail_timing == nullptr || std::string_view(retail_timing) != "1";
     frontend::PacedLoop loop(game.is_pal);
     while (!frontend::QuitRequested())
     {
         frontend::PollHostEvents();
         frontend::ApplyPendingHostFullscreen();
-        const frontend::PacedPlan plan = loop.BeginTick();
+        const bool loading_title = quick_title && bof3::IsLoadingTitle();
+        const frontend::PacedPlan plan = loop.BeginTick(loading_title ? kTitleLoadSpeed : 1U);
         if (plan.slept || plan.vblanks == 0U)
         {
             continue;
@@ -64,9 +68,15 @@ void RunPaced(const machine::Game& game, machine::Machine& machine, frontend::IH
         {
             const machine::VBlankStep step = machine.RunVBlank({.port1 = input.PollPort1()});
             running = step.running;
+            const bool loading_continues = loading_title && bof3::IsLoadingTitle();
             if (running)
             {
-                audio.PushVBlank(machine.Audio());
+                audio.PushVBlank(machine.Audio(), loading_continues ? kTitleLoadSpeed : 1U);
+            }
+            if (loading_title && !loading_continues)
+            {
+                // Resume normal pacing before the opening sequence advances farther.
+                break;
             }
         }
         (void)loop.EndTick(video, plan, false, true);

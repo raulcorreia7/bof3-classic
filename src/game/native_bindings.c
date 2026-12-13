@@ -1,6 +1,13 @@
+#include "hooks/runtime.h"
 #include "menu/save_data.h"
 #include "slus/exports.h"
 #include "sys/cd.h"
+
+int Bof3IsTitleLoad(u8 site)
+{
+    return site == HOOK_RESUME_FIRST_LOAD || site == HOOK_RESUME_GAME_LOAD ||
+           site == HOOK_RESUME_TITLE_LOAD;
+}
 
 u32* Bof3NativeEmiStepPtr(void)
 {

@@ -47,6 +47,9 @@ $env:BOF3_RENDERER = "software"
 
 ## Settings and saves
 
+Classic shortens the disc-loading waits before the opening sequence. Set
+`BOF3_RETAIL_TITLE_TIMING=1` before launch to keep the original loading pace.
+
 With no disc argument, Classic checks `BOF3_DISC`, the configured disc, the executable
 directory and the current directory in order. A directory can contain a single CUE.
 An explicit path takes precedence and must be valid.
