@@ -15,7 +15,7 @@ target_sources(
         BASE_DIRS "${PROJECT_SOURCE_DIR}/src"
         FILES config.h
 )
-target_compile_definitions(bof3_classic_config PRIVATE BOF3_VERSION="${PROJECT_VERSION}-rc.2")
+target_compile_definitions(bof3_classic_config PRIVATE BOF3_VERSION="${PROJECT_VERSION}")
 target_link_libraries(
     bof3_classic_config
     PUBLIC bof3_core
