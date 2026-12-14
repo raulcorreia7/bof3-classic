@@ -1068,50 +1068,6 @@ std::uint32_t MemoryCards::Lseek(int fd, std::uint32_t offset, int flag)
     return file->offset;
 }
 
-bool MemoryCards::CaptureSnapshot(std::vector<std::uint8_t>& out)
-{
-    out.resize(SnapshotSize());
-    for (int port = 0; port < kPortCount; ++port)
-    {
-        EnsureCardLoaded(port);
-        core::MemoryCopy(out.data() + (static_cast<std::size_t>(port) * kMemCardSize),
-                         m_cards[static_cast<std::size_t>(port)].data.data(), kMemCardSize);
-    }
-    return true;
-}
-
-bool MemoryCards::RestoreSnapshot(std::span<const std::uint8_t> data)
-{
-    if (data.size() != SnapshotSize())
-    {
-        return false;
-    }
-    for (int port = 0; port < kPortCount; ++port)
-    {
-        const auto card_slice =
-            data.subspan(static_cast<std::size_t>(port) * kMemCardSize, kMemCardSize);
-        if (!VerifyHeader(card_slice))
-        {
-            return false;
-        }
-    }
-    FlushDirty();
-    CloseFiles();
-    m_search = SearchState{};
-    m_suppress_new = false;
-    for (int port = 0; port < kPortCount; ++port)
-    {
-        auto& card = m_cards[static_cast<std::size_t>(port)];
-        core::MemoryCopy(card.data.data(),
-                         data.data() + (static_cast<std::size_t>(port) * kMemCardSize),
-                         kMemCardSize);
-        card.loaded = true;
-        card.dirty = false;
-        card.unconfirmed = false;
-    }
-    return true;
-}
-
 std::filesystem::path ResolveSaveDir(const std::filesystem::path& settings_dir, bool headless)
 {
     if (const char* env_dir = core::GetEnv("BOF3_SAVE_DIR");
