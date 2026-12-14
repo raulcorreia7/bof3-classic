@@ -7,6 +7,8 @@
 ### For Gamers
 
 - Fixed crashes when casting Death and Sudden Death by declaring their full retail orbit buffers.
+- Fixed six 64-bit native crash and state-corruption bugs in Super Combo, Pilfer, Zublo, arena
+  boss battles, Beyd's training, and exiting the fishing shop.
 - Fixed garbled Abilities menu help text (Sort, Note, Gene) and out-of-bounds table reads in
   fishing (`area030`), fairy village (`commu01`), and scenario (`scena03`, `scena04`) overlays.
 - Fixed area setup in areas whose setup data continues past its first array
@@ -23,7 +25,7 @@
 - Classic stays 1:1 faithful to the original PlayStation release with no mod loader; use Enhanced
   0.2.0 for Luau/native mods and optional QoL features.
 - Classic now loads the retail game code as a separate shared module (`game.so`, `game.dylib` or
-  `game.dll`) beside the host binary, built from pinned `bof3-decomp` `main` (`5e150410a4`).
+  `game.dll`) beside the host binary, built from pinned `bof3-decomp` `main` (`987a54619a`).
 
 ### For Developers
 
