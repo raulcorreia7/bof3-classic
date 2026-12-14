@@ -35,30 +35,25 @@ set(_psx_headers
     pad_bits.h
     spu/spu.h
     kernel/vsync.h
+    spu/audio.h
+    kernel/kernel.h
+    cdrom/movie.h
+    kernel/psyq_ext.h
+    gpu/video.h
 )
 
-if(BOF3_HAS_SDL)
-    list(
-        APPEND _psx_sources
-        spu/audio.cpp
-        bus/events.cpp
-        gpu/gpu.cpp
-        gpu/gpu_primitives.cpp
-        kernel/kernel.cpp
-        cdrom/movie.cpp
-        kernel/psyq_ext.cpp
-        psyq_module_exports.c
-        kernel/vsync.cpp
-    )
-    list(
-        APPEND _psx_headers
-        spu/audio.h
-        kernel/kernel.h
-        cdrom/movie.h
-        kernel/psyq_ext.h
-        gpu/video.h
-    )
-endif()
+list(
+    APPEND _psx_sources
+    spu/audio.cpp
+    bus/events.cpp
+    gpu/gpu.cpp
+    gpu/gpu_primitives.cpp
+    kernel/kernel.cpp
+    cdrom/movie.cpp
+    kernel/psyq_ext.cpp
+    psyq_module_exports.c
+    kernel/vsync.cpp
+)
 
 add_library(bof3_psx STATIC ${_psx_sources})
 target_sources(
@@ -71,16 +66,11 @@ target_sources(
 target_link_libraries(
     bof3_psx
     PUBLIC bof3_core
-    PRIVATE bof3_warnings
+    PRIVATE
+        bof3_warnings
+        bof3_psx_backend_headers
+        bof3_minicoro
 )
-if(BOF3_HAS_SDL)
-    target_link_libraries(
-        bof3_psx
-        PRIVATE
-            bof3_psx_backend_headers
-            bof3_minicoro
-    )
-endif()
 if(WIN32 AND NOT MSVC)
     target_compile_options(bof3_psx PRIVATE -Wno-array-bounds)
 endif()

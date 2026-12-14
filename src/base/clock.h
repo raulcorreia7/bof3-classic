@@ -11,7 +11,6 @@ enum class VideoStandard : std::uint8_t
     Pal,
 };
 
-// PS1 progressive NTSC refresh: 53,693,175 / (263 * 3412.5) = 59.826 Hz (29913 / 500).
 inline constexpr std::int64_t kNtscTickNum = 29913;
 inline constexpr std::int64_t kNtscTickDen = 500;
 inline constexpr std::int64_t kPalTickNum = 50;
@@ -97,4 +96,4 @@ private:
     bool m_paused = false;
 };
 
-} // namespace core
+}

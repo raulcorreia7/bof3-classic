@@ -165,4 +165,4 @@ bool InstallEmiLoader(machine::OverlayRegistry& registry, psx::IDiscSource& disc
     return DefaultLoader().Install(registry, disc, bindings);
 }
 
-} // namespace bof3
+}

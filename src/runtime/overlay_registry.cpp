@@ -92,7 +92,7 @@ void ApplyImageBindings(const ProgramImage& image)
     }
 }
 
-} // namespace
+}
 
 OverlayRegistry::OverlayRegistry(std::span<const ProgramImage> images)
     : m_images(images.begin(), images.end()), m_initial_mutable(m_images.size()),
@@ -358,7 +358,7 @@ void ApplyImageBindings(const ProgramImage& image)
     }
 }
 
-} // namespace machine
+}
 
 // NOLINTBEGIN(readability-identifier-naming)
 extern "C" [[noreturn]] void bof3_unbound_call(std::uint32_t address, const char* name)

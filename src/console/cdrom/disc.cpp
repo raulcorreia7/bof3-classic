@@ -206,7 +206,7 @@ bool FitsSerialAt(std::string_view text, std::size_t at) noexcept
     return true;
 }
 
-} // namespace
+}
 
 std::optional<std::string> SerialInSystemCnf(std::string_view text)
 {

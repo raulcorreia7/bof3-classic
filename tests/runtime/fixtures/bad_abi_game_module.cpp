@@ -2,8 +2,7 @@
 #include "runtime/game_module.h"
 
 extern "C" BOF3_CLASSIC_MODULE_EXPORT bool
-ClassicGameModuleInit(const machine::GameModuleHost* /*host*/,
-                      machine::GameModuleDescriptor* out_descriptor)
+ClassicGameModuleInit(const machine::GameModuleHost*, machine::GameModuleDescriptor* out_descriptor)
 {
     if (out_descriptor == nullptr)
     {

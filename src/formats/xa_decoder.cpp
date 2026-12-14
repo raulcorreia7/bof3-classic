@@ -46,8 +46,6 @@ constexpr int kPredictorShift = 6;
 constexpr std::array<int, 4> kFilterNewer = {0, 60, 115, 98};
 constexpr std::array<int, 4> kFilterOlder = {0, 0, -52, -55};
 
-// 29-tap symmetric Kaiser half-band FIR (18.9 kHz -> 37.8 kHz): even arm is identity,
-// odd arm holds the 14 non-zero symmetric Q15 taps (exact sum = 32768).
 constexpr std::size_t kHalfBandCenter = 6U;
 constexpr int kFirShift = 15;
 constexpr int kFirRound = 1 << (kFirShift - 1);
@@ -55,8 +53,6 @@ constexpr std::array<std::int16_t, XaDecoder::kHalfBandTaps> kHalfBandOdd = {
     34, -169, 518, -1258, 2725, -5983, 20517, 20517, -5983, 2725, -1258, 518, -169, 34,
 };
 
-// Exact 6:7 rational polyphase FIR (37.8 kHz -> 44.1 kHz): 7 output phases x 12 Q15 taps.
-// Monotonic +6/7 input samples per output sample across all 7 phases.
 constexpr std::size_t kPolyPhases = 7U;
 constexpr std::array<std::uint8_t, kPolyPhases> kPolyAdvance = {1, 0, 1, 1, 1, 1, 1};
 constexpr std::array<std::array<std::int16_t, XaDecoder::kPolyTaps>, kPolyPhases> kPolyTapsTable = {

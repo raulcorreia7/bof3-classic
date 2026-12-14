@@ -53,7 +53,7 @@ int FramesForOneVBlank()
     return static_cast<int>(frames);
 }
 
-} // namespace
+}
 
 namespace psx
 {
@@ -102,7 +102,7 @@ void SetSpuWriteObserver(SpuWriteObserverFn observer, void* user)
     SetGlobalSpuWriteObserver(observer, user);
 }
 
-} // namespace psx
+}
 
 namespace
 {
@@ -192,7 +192,7 @@ template <typename Dst, typename Src> void CopyReverbAttr(const Src& src, Dst& d
     dst.feedback = src.feedback;
 }
 
-} // namespace
+}
 
 // NOLINTBEGIN(readability-identifier-naming)
 extern "C"

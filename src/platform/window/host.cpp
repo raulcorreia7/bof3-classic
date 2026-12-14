@@ -150,7 +150,7 @@ void HandleSystemEvent(const SDL_Event& event)
     }
 }
 
-} // namespace
+}
 
 void SetHostEventListener(HostEventPriority slot, IEventListener* listener) noexcept
 {
@@ -343,7 +343,7 @@ void SetHostInitError(std::string_view message)
 {
     s_host.last_init_error = std::string(message);
 }
-} // namespace gpu_detail
+}
 
 bool IsHeadlessMode() noexcept
 {
@@ -619,7 +619,7 @@ void SetWindowTitle(const char* title)
     }
 }
 
-} // namespace host
+}
 
 // NOLINTBEGIN(readability-identifier-naming)
 extern "C"

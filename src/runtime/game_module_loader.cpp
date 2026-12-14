@@ -64,7 +64,7 @@ bool ValidateDescriptor(const std::filesystem::path& path, const GameModuleHost&
     return true;
 }
 
-} // namespace
+}
 
 std::string DefaultGameModuleFilename()
 {
@@ -182,4 +182,4 @@ std::optional<LoadedGameModule> LoadedGameModule::Load(const std::filesystem::pa
     return LoadedGameModule(handle, ops, descriptor, path);
 }
 
-} // namespace machine
+}

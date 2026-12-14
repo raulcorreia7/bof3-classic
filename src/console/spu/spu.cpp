@@ -74,7 +74,6 @@ constexpr unsigned kAdpcmNibbleShift = 12U;
 constexpr unsigned kNibbleBits = 4U;
 constexpr std::uint8_t kNibbleMask = 0x0FU;
 
-// Register halfword indices (byte offset >> 1).
 constexpr std::size_t kRegMainVolL = 0x180U >> 1U;
 constexpr std::size_t kRegMainVolR = 0x182U >> 1U;
 constexpr std::size_t kRegRevVolL = 0x184U >> 1U;
@@ -102,7 +101,6 @@ constexpr std::size_t kRegMainVolCurL = 0x1B8U >> 1U;
 constexpr std::size_t kRegMainVolCurR = 0x1BAU >> 1U;
 constexpr std::size_t kRegRevBaseIdx = 0x1C0U >> 1U;
 
-// Voice register offsets within a 16-byte voice slot (in halfwords).
 constexpr std::size_t kVoiceVolL = 0U;
 constexpr std::size_t kVoiceVolR = 1U;
 constexpr std::size_t kVoicePitch = 2U;
@@ -112,7 +110,6 @@ constexpr std::size_t kVoiceAdsr2 = 5U;
 constexpr std::size_t kVoiceEnvX = 6U;
 constexpr std::size_t kVoiceLoopAddr = 7U;
 
-// SPUCNT / SPUSTAT bit masks.
 constexpr std::uint16_t kCntCdEnable = 1U << 0U;
 constexpr std::uint16_t kCntCdReverb = 1U << 2U;
 constexpr std::uint16_t kCntRevMasterEnable = 1U << 7U;
@@ -128,7 +125,6 @@ constexpr std::uint16_t kVolDecBit = 0x2000U;
 constexpr std::uint16_t kVolNegBit = 0x1000U;
 constexpr std::uint16_t kVolFixedMask = 0x7FFFU;
 
-// Reverb register indices relative to 0x1C0.
 constexpr std::size_t kRevDApf1 = 0U;
 constexpr std::size_t kRevDApf2 = 1U;
 constexpr std::size_t kRevVIir = 2U;
@@ -191,8 +187,6 @@ alignas(64) constexpr std::array<std::int16_t, kReverbUpTaps> kReverbFirTaps20 =
     20492, -5920, 2664, -1232, 532,  -206, 70,    -20,  4,     -2,
 };
 
-// Exact 512-entry psx-spx Gaussian interpolation table (verified against
-// psx-audio/src/spu/gauss.rs).
 constexpr std::array<std::int16_t, kGaussRawSize> kGaussRaw = {
     -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,
     -1,    -1,    -1,    0,     0,     0,     0,     0,     0,     0,     1,     1,     1,
@@ -1569,7 +1563,7 @@ std::int32_t VolumeToQ8(float volume) noexcept
     const float clamped = core::Clamp(volume, 0.0F, 1.0F);
     return core::RoundAwayFromZero(clamped * static_cast<float>(kMixGainUnityQ8));
 }
-} // namespace
+}
 
 void Spu::SetMusicVolume(float volume) noexcept
 {
@@ -2024,7 +2018,6 @@ extern "C"
         if (size <= psx::kSectorSize && size % psx::kDmaBlockBytes != 0U &&
             psx::ActiveArenas() != nullptr)
         {
-            // EMI fills each nonzero AreaWork ring slot with a whole sector, including padding.
             constexpr auto kAreaWork =
                 psx::kArenaTable[static_cast<std::size_t>(psx::ArenaId::AreaWork)];
             const auto slot_offset = psx::ActiveArenas()->GuestAddress(src) - kAreaWork.ps1_base;

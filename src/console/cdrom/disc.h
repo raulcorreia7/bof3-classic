@@ -45,8 +45,6 @@ struct DiscFile
     std::uint32_t size;
 };
 
-// A read-only, path-addressed snapshot of disc files. Paths are normalized using
-// NormalizeDiscPath. Providers expose raw file bytes (including XA subheaders).
 struct DiscFileEntry
 {
     std::string path;
@@ -76,8 +74,6 @@ public:
 
     virtual bool ReadSector(std::uint32_t lba, std::uint8_t* raw) = 0;
 
-    /// Returns a read-only view of @p lba (zero-copy when memory-mapped; uses @p scratch
-    /// otherwise).
     virtual std::span<const std::uint8_t>
     SectorView(std::uint32_t lba, std::span<std::uint8_t, kRawSectorSize> scratch)
     {
@@ -85,7 +81,7 @@ public:
                                                : std::span<const std::uint8_t>{};
     }
 
-    virtual void BindSlotLbas(std::span<const std::uint32_t> /*slot_lbas*/) {}
+    virtual void BindSlotLbas(std::span<const std::uint32_t>) {}
 
     [[nodiscard]] virtual std::filesystem::path Cue() const { return {}; }
 
@@ -104,7 +100,6 @@ std::unique_ptr<IDiscSource> OpenBinImage(const std::filesystem::path& bin);
 
 bool HoldsExtractedDisc(const std::filesystem::path& folder, std::string_view boot_exe);
 
-// Adapt a virtual file tree to the legacy sector-based disc interface.
 std::unique_ptr<IDiscSource> OpenFileDisc(std::unique_ptr<IDiscFileSystem> files,
                                           std::string_view boot_exe);
 

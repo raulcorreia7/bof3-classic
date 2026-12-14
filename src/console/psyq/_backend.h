@@ -2,10 +2,6 @@
 #ifndef PSYQ_BACKEND_H
 #define PSYQ_BACKEND_H
 
-/* The one place that names the PsyQ provider. Port code and the game use the
- * PsxBackend_* names; each maps here to the symbol the provider (PsyZ today)
- * exports or expects. Changing provider means changing this file. */
-
 #define PsxBackend_CdPullSamples Psyz_CdPullSamples
 #define PsxBackend_GteCommand Psyz_GteCommand
 #define PsxBackend_GteDataRead Psyz_GteDataRead

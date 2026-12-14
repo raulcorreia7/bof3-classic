@@ -51,7 +51,7 @@ constexpr int kClearWidth = 960;
 constexpr int kClearHeight = 480;
 constexpr int kVSyncsPerFrame = 2;
 constexpr std::uint8_t kFullVolume = 128;
-constexpr int kExeReadMode = 0x80; // CdlModeSpeed (2x), matches sys_load_exe.c
+constexpr int kExeReadMode = 0x80;
 constexpr std::size_t kSectorWords = psx::kSectorSize / sizeof(std::uint32_t);
 
 struct FrameBuffer
@@ -202,7 +202,6 @@ void PaceLogoExeLoad(psx::IDiscSource& disc, std::string_view exe_path)
     std::vector<std::uint32_t> scratch(
         static_cast<std::size_t>(std::max(body_sectors, 1)) * kSectorWords, 0U);
 
-    // Matches retail SYS_LoadExe: read 1 header sector, then body sectors at 2x via CdRead.
     CdlLOC loc{};
     CdIntToPos(static_cast<int>(exe->lba), &loc);
     CdControl(CdlSetloc, reinterpret_cast<std::uint8_t*>(&loc), nullptr);

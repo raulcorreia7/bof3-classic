@@ -91,4 +91,4 @@ struct ProgramImage
     [[nodiscard]] bool IsActivatable() const { return HasCodeRange() || !data_bindings.empty(); }
 };
 
-} // namespace machine
+}

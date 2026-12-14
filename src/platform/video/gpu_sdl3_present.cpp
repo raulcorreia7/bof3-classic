@@ -155,7 +155,7 @@ void PresentToVisibleSwapchain(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* rgb24)
     }
 }
 
-} // namespace
+}
 
 void PresentFrame(bool flush_pending)
 {
@@ -190,7 +190,7 @@ void PresentFrame(bool flush_pending)
     }
 }
 
-} // namespace gpu_detail
+}
 
 void PresentDisplay(bool flush_pending)
 {
@@ -217,4 +217,4 @@ float ConsoleDisplayAspect(int disp_horiz, int disp_v_lines, bool is_pal) noexce
     return gpu_detail::kAspectFourThirds * (h / active_h) * (active_v / v);
 }
 
-} // namespace host
+}

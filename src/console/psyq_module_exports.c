@@ -1,5 +1,3 @@
-// Retain PsyQ entry points from libpsyz.a in bof3-classic so the dynamically loaded game module
-// resolves them from the host executable without pulling in unimplemented upstream stubs.
 #include <stddef.h>
 
 extern void InitCARD(void);

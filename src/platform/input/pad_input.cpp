@@ -72,7 +72,7 @@ constexpr std::array<PadBtnEntry, 15> kGamepadTable = {{
     {SDL_GAMEPAD_BUTTON_BACK, psx::PadToken::Back, psx::PadBit::kSelect},
     {SDL_GAMEPAD_BUTTON_GUIDE, psx::PadToken::Guide, 0U},
 }};
-} // namespace
+}
 
 std::uint16_t PollDefaultKeyboard()
 {
@@ -357,7 +357,7 @@ std::uint16_t MatchCrossZone(const TouchCrossZone& c, float x, float y) noexcept
     }
     return dy < 0.0F ? c.up : c.down;
 }
-} // namespace
+}
 
 std::uint16_t TouchPointToPadBit(float x, float y) noexcept
 {
@@ -400,7 +400,7 @@ void HandleHostKeyDown(const SDL_KeyboardEvent& key)
         ToggleFullscreen();
     }
 }
-} // namespace
+}
 
 DefaultPadHost::DefaultPadHost()
 {
@@ -505,4 +505,4 @@ std::uint16_t DefaultPadHost::PollPort1() const
     return mask;
 }
 
-} // namespace host
+}

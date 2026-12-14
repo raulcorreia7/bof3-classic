@@ -108,26 +108,21 @@ void TestFaithfulHardwareDefaults()
     CHECK(!host::IsDriverVsyncActive());
     CHECK(!psx::IsFastCdLoadEnabled());
 
-    // PS1 NTSC 320x240 visible area aspect: (2560/2800) * (4/3) = 128/105 (PAR 32/35).
     const float ntsc_aspect = host::ConsoleDisplayAspect(256, 240, false);
     CHECK(std::fabs(ntsc_aspect - (128.0F / 105.0F)) < 1e-4F);
 
-    // PS1 progressive NTSC cadence: 59.826 Hz (29913/500).
     const core::TickRate ntsc = core::TickRateFor(core::VideoStandard::Ntsc);
     CHECK(ntsc.num == 29913 && ntsc.den == 500);
 
-    // Audio defaults: 44.1 kHz SPU, no host low-pass filter, unmuted.
     CHECK(psx::kSpuSampleRate == 44100U);
     host::AudioOut audio;
     CHECK(!audio.IsLowPassEnabled());
     CHECK(!audio.IsOutputMuted());
 
-    // Memory card hardware latency and 128 KB standard image.
     CHECK(psx::kMemCardSize == std::size_t{128U} * 1024U);
     CHECK(psx::kMemCardReadFrameVBlanks == 1 && psx::kMemCardWriteFrameVBlanks == 2);
     CHECK(psx::kMemCardLoadFrames == 16 && psx::kMemCardFormatFrames == 37);
 
-    // Digital pad only: touch pad maps fixed regions cleanly.
     CHECK(host::TouchPointToPadBit(0.05F, 0.72F) == psx::PadBit::kLeft);
     CHECK(host::TouchPointToPadBit(0.95F, 0.72F) == psx::PadBit::kCircle);
     CHECK(host::TouchPointToPadBit(0.85F, 0.85F) == psx::PadBit::kCross);
@@ -142,7 +137,6 @@ void TestDeterministicHBlankGpuModel()
     const int idle_line = VSync(1);
     CHECK(idle_line > 0 && idle_line < 0xF1);
 
-    // Light frame stays below BoF3's encounter-suppression threshold (0xF1 = 241).
     psx::ConsumeOneVBlank();
     psx::NoteGpuCycles(200'000U);
     const int normal_line = VSync(1);
@@ -154,7 +148,6 @@ void TestDeterministicHBlankGpuModel()
     const int heavy_line = VSync(1);
     CHECK(heavy_line >= 0xF1 && heavy_line <= 262);
 
-    // Snapshot preserves accumulated GPU cycles deterministically.
     psx::ConsumeOneVBlank();
     psx::NoteGpuCycles(750'000U);
     std::vector<std::uint8_t> snap;
@@ -235,7 +228,6 @@ void TestSoftwareVideo()
     CHECK(pixel(0, 0) == 15 && pixel(2, 2) == 15 && pixel(3, 3) == 15);
     CHECK(pixel(4, 4) == 0);
 
-    // Texture index 1 in the first 4-bit texel samples the second entry in CLUT row 8.
     video.ClearImage({64, 0, 1, 1}, 8, 0, 0);
     video.ClearImage({1, 8, 1, 1}, 0, 248, 0);
     video.SetTexpageMode({.tex_x = 1});
@@ -280,7 +272,6 @@ void TestMemCardExplicitPathAndSerial()
     CHECK(psx::SerialInSystemCnf("BOOT = cdrom:\\SCES_012.34;1") == "SCES-01234");
     CHECK(!psx::SerialInSystemCnf("BOOT = cdrom:\\GAME.EXE;1").has_value());
 
-    // Endian-independent 16-bit helpers match canonical little-endian byte order.
     const std::array<std::uint8_t, 4> le_bytes = {0x34U, 0x12U, 0xFEU, 0xCAU};
     std::array<std::uint16_t, 2> words{};
     core::CopyLe16ToNative(le_bytes, words);
@@ -294,7 +285,7 @@ void TestMemCardExplicitPathAndSerial()
 class CFailingCardStore final : public psx::ICardStore
 {
 public:
-    psx::CardReadStatus Read(int /*port*/, std::vector<std::uint8_t>& /*out*/) override
+    psx::CardReadStatus Read(int, std::vector<std::uint8_t>&) override
     {
         return psx::CardReadStatus::Missing;
     }
@@ -346,7 +337,6 @@ void TestMemCardFailedPersistRollsBackWrite()
     CHECK(cards->Close(fd) == 0);
     CHECK(store.saved[0] == before);
 
-    // The game's retry reopens, seeks and rewrites the whole buffer.
     const int retry = cards->Open("bu00:BASLUS-00422FAIL", kCardWrite);
     CHECK(cards->Write(retry, save.data(), save.size()) == static_cast<std::int32_t>(save.size()));
     CHECK(cards->Close(retry) == 0);
@@ -386,7 +376,6 @@ void TestSpuDmaTailRounding()
     auto* prev = psx::SetActiveArenas(&arenas);
     auto area_work = arenas.Region(psx::ArenaId::AreaWork);
 
-    // Fill slot 0 (offset 0) and slot 1 (offset 2048) with distinct non-zero patterns.
     std::array<std::uint8_t, 160> stack_src{};
     for (std::size_t i = 0; i < 160U; ++i)
     {
@@ -396,12 +385,9 @@ void TestSpuDmaTailRounding()
         stack_src[i] = v;
     }
 
-    // Clear target SPU RAM ranges before each write.
     std::array<std::uint8_t, 160> zeros{};
     std::array<std::uint8_t, 160> out{};
 
-    // 1. Nonzero AreaWork ring slot 1 with logical size 70 -> rounded up to 128 (2 * 64-byte DMA
-    // blocks).
     PsxBackend_SpuMemWrite(0x2000U, zeros.data(), static_cast<unsigned int>(zeros.size()));
     PsxBackend_SpuDmaWrite(0x2000U, area_work.data() + psx::kSectorSize, 70U);
     PsxBackend_SpuMemRead(0x2000U, out.data(), static_cast<unsigned int>(out.size()));
@@ -410,14 +396,12 @@ void TestSpuDmaTailRounding()
     CHECK(out[127] == static_cast<std::uint8_t>(0x10U + (127U & 0x7FU)));
     CHECK(out[128] == 0U);
 
-    // 2. Non-AreaWork stack buffer with size 70 -> exact unrounded 70 bytes.
     PsxBackend_SpuMemWrite(0x3000U, zeros.data(), static_cast<unsigned int>(zeros.size()));
     PsxBackend_SpuDmaWrite(0x3000U, stack_src.data(), 70U);
     PsxBackend_SpuMemRead(0x3000U, out.data(), static_cast<unsigned int>(out.size()));
     CHECK(out[69] == static_cast<std::uint8_t>(0x10U + (69U & 0x7FU)));
     CHECK(out[70] == 0U);
 
-    // 3. AreaWork slot 0 (offset 0, not a nonzero ring slot) -> exact unrounded 70 bytes.
     PsxBackend_SpuMemWrite(0x4000U, zeros.data(), static_cast<unsigned int>(zeros.size()));
     PsxBackend_SpuDmaWrite(0x4000U, area_work.data(), 70U);
     PsxBackend_SpuMemRead(0x4000U, out.data(), static_cast<unsigned int>(out.size()));
@@ -459,8 +443,8 @@ void TestHotAddedPadsOpenOnePerPoll()
     }
 }
 
-} // namespace
-} // namespace classic::test
+}
+}
 
 int main(int argc, char** argv)
 {
