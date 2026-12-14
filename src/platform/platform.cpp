@@ -226,16 +226,17 @@ void UnmapReadOnlyFilePlatform(MappedFileView& view) noexcept
 namespace
 {
 #if CORE_PLATFORM_LINUX
-struct MainModuleSearch
+struct ModuleSearch
 {
+    std::uintptr_t target_address = 0U;
     std::uintptr_t module_base = 0U;
     std::uintptr_t module_end = 0U;
     bool found = false;
 };
 
-int FindMainModuleCallback(dl_phdr_info* info, [[maybe_unused]] std::size_t size, void* data)
+int FindModuleCallback(dl_phdr_info* info, [[maybe_unused]] std::size_t size, void* data)
 {
-    auto* out = static_cast<MainModuleSearch*>(data);
+    auto* out = static_cast<ModuleSearch*>(data);
     if (info == nullptr || info->dlpi_phdr == nullptr || out == nullptr)
     {
         return 0;
@@ -243,6 +244,8 @@ int FindMainModuleCallback(dl_phdr_info* info, [[maybe_unused]] std::size_t size
     std::uintptr_t min_vaddr = std::numeric_limits<std::uintptr_t>::max();
     std::uintptr_t max_vaddr = 0U;
     bool has_load = false;
+    bool contains_target = out->target_address == 0U;
+    const auto bias = static_cast<std::uintptr_t>(info->dlpi_addr);
     for (ElfW(Half) i = 0; i < info->dlpi_phnum; ++i)
     {
         const ElfW(Phdr) & ph = info->dlpi_phdr[i];
@@ -251,46 +254,74 @@ int FindMainModuleCallback(dl_phdr_info* info, [[maybe_unused]] std::size_t size
             continue;
         }
         const auto vaddr = static_cast<std::uintptr_t>(ph.p_vaddr);
+        const auto seg_begin = bias + vaddr;
+        const auto seg_end = seg_begin + static_cast<std::uintptr_t>(ph.p_memsz);
         min_vaddr = std::min(min_vaddr, vaddr);
         max_vaddr = std::max(max_vaddr, vaddr + static_cast<std::uintptr_t>(ph.p_memsz));
+        if (out->target_address >= seg_begin && out->target_address < seg_end)
+        {
+            contains_target = true;
+        }
         has_load = true;
     }
-    if (has_load)
+    if (has_load && contains_target)
     {
-        const auto bias = static_cast<std::uintptr_t>(info->dlpi_addr);
         out->module_base = bias + min_vaddr;
         out->module_end = bias + max_vaddr;
         out->found = true;
+        return 1;
     }
-    return 1;
+    return out->target_address == 0U ? 1 : 0;
 }
 #endif
 
-ProcessImageRange ComputeMainExecutableImageRange() noexcept
+ProcessImageRange ComputeImageRange(const void* address) noexcept
 {
 #if CORE_PLATFORM_LINUX
-    MainModuleSearch search{};
-    dl_iterate_phdr(&FindMainModuleCallback, &search);
+    ModuleSearch search{.target_address = reinterpret_cast<std::uintptr_t>(address)};
+    dl_iterate_phdr(&FindModuleCallback, &search);
     if (search.found && search.module_base < search.module_end)
     {
         return {.begin = search.module_base, .end = search.module_end};
     }
 #elif CORE_PLATFORM_WINDOWS
+    HMODULE mod_handle = nullptr;
+    if (address == nullptr)
+    {
+        mod_handle = GetModuleHandleW(nullptr);
+    }
+    else
+    {
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           static_cast<LPCWSTR>(address), &mod_handle);
+    }
     MODULEINFO mod{};
-    if (const HMODULE exe = GetModuleHandleW(nullptr);
-        exe != nullptr && GetModuleInformation(GetCurrentProcess(), exe, &mod, sizeof(mod)) != 0)
+    if (mod_handle != nullptr &&
+        GetModuleInformation(GetCurrentProcess(), mod_handle, &mod, sizeof(mod)) != 0)
     {
         const auto base = reinterpret_cast<std::uintptr_t>(mod.lpBaseOfDll);
         return {.begin = base, .end = base + static_cast<std::uintptr_t>(mod.SizeOfImage)};
     }
 #elif CORE_PLATFORM_MACOS
-    const auto* header = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(0U));
-    if (header != nullptr && header->magic == MH_MAGIC_64)
+    const std::uint32_t count = _dyld_image_count();
+    const auto target = reinterpret_cast<std::uintptr_t>(address);
+    for (std::uint32_t idx = 0U; idx < count; ++idx)
     {
-        const auto slide = static_cast<std::uintptr_t>(_dyld_get_image_vmaddr_slide(0U));
+        if (address == nullptr && idx > 0U)
+        {
+            break;
+        }
+        const auto* header = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(idx));
+        if (header == nullptr || header->magic != MH_MAGIC_64)
+        {
+            continue;
+        }
+        const auto slide = static_cast<std::uintptr_t>(_dyld_get_image_vmaddr_slide(idx));
         const auto* cmd = reinterpret_cast<const load_command*>(header + 1);
         std::uintptr_t min_addr = std::numeric_limits<std::uintptr_t>::max();
         std::uintptr_t max_addr = 0U;
+        bool contains_target = address == nullptr;
         for (std::uint32_t i = 0U; i < header->ncmds; ++i)
         {
             if (cmd->cmd == LC_SEGMENT_64)
@@ -302,18 +333,29 @@ ProcessImageRange ComputeMainExecutableImageRange() noexcept
                     const auto seg_end = seg_begin + static_cast<std::uintptr_t>(seg->vmsize);
                     min_addr = std::min(min_addr, seg_begin);
                     max_addr = std::max(max_addr, seg_end);
+                    if (target >= seg_begin && target < seg_end)
+                    {
+                        contains_target = true;
+                    }
                 }
             }
             cmd = reinterpret_cast<const load_command*>(reinterpret_cast<const std::uint8_t*>(cmd) +
                                                         cmd->cmdsize);
         }
-        if (min_addr < max_addr)
+        if (contains_target && min_addr < max_addr)
         {
             return {.begin = min_addr, .end = max_addr};
         }
     }
+#else
+    (void)address;
 #endif
     return {};
+}
+
+ProcessImageRange ComputeMainExecutableImageRange() noexcept
+{
+    return ComputeImageRange(nullptr);
 }
 } // namespace
 
@@ -321,6 +363,11 @@ ProcessImageRange MainExecutableImageRange() noexcept
 {
     static const ProcessImageRange s_range = ComputeMainExecutableImageRange();
     return s_range;
+}
+
+ProcessImageRange ImageRangeForAddress(const void* address) noexcept
+{
+    return address != nullptr ? ComputeImageRange(address) : MainExecutableImageRange();
 }
 
 const char* GetEnv(const char* name) noexcept

@@ -1,4 +1,3 @@
-#include "game/game.h"
 #include "psx/disc.h"
 #include "psx/memcard.h"
 
@@ -9,9 +8,16 @@
 #include "host/input/pad_input.h"
 #include "host/video/video.h"
 #include "host/window/host.h"
+#include "host/window/shared_library.h"
 #include "machine/game.h"
+#include "machine/game_module.h"
+#include "machine/game_module_loader.h"
 #include "machine/machine.h"
 #include "platform/platform.h"
+
+#ifndef BOF3_VERSION
+#define BOF3_VERSION "0.0.0"
+#endif
 
 #include <array>
 #include <cstdio>
@@ -43,12 +49,13 @@ void ConfigureCards(const Config& cfg, const std::filesystem::path& cfg_dir)
     }
 }
 
-void RunPaced(const machine::Game& game, machine::Machine& machine, host::IHostVideo& video,
-              host::IHostAudio& audio, const host::IHostInput& input)
+void RunPaced(const machine::LoadedGameModule& module, machine::Machine& machine,
+              host::IHostVideo& video, host::IHostAudio& audio, const host::IHostInput& input)
 {
     auto close_audio = core::MakeScopeExit([&audio] { audio.Close(); });
     (void)audio.Open();
 
+    const machine::Game& game = module.GameDescriptor();
     const char* retail_timing = core::GetEnv("BOF3_RETAIL_TITLE_TIMING");
     const bool quick_title = retail_timing == nullptr || std::string_view(retail_timing) != "1";
     host::PacedLoop loop(game.is_pal);
@@ -56,7 +63,7 @@ void RunPaced(const machine::Game& game, machine::Machine& machine, host::IHostV
     {
         host::PollHostEvents();
         host::ApplyPendingHostFullscreen();
-        const bool loading_title = quick_title && bof3::IsLoadingTitle();
+        const bool loading_title = quick_title && module.IsLoadingTitle();
         const host::PacedPlan plan = loop.BeginTick(loading_title ? kTitleLoadSpeed : 1U);
         if (plan.slept || plan.vblanks == 0U)
         {
@@ -67,7 +74,7 @@ void RunPaced(const machine::Game& game, machine::Machine& machine, host::IHostV
         {
             const machine::VBlankStep step = machine.RunVBlank({.port1 = input.PollPort1()});
             running = step.running;
-            const bool loading_continues = loading_title && bof3::IsLoadingTitle();
+            const bool loading_continues = loading_title && module.IsLoadingTitle();
             if (running)
             {
                 audio.PushVBlank(machine.Audio(), loading_continues ? kTitleLoadSpeed : 1U);
@@ -126,8 +133,18 @@ int RunApp(int argc, char** argv)
         std::fputs(VersionText().c_str(), stdout);
         return 0;
     }
-    const machine::Game& game = bof3::GameDescriptor();
     const std::filesystem::path exe_dir = host::ExecutableDir();
+    const std::filesystem::path module_path = machine::LoadedGameModule::ResolvePath(exe_dir);
+    const machine::GameModuleHost module_host{.host_version = BOF3_VERSION};
+    std::string module_error;
+    auto game_module = machine::LoadedGameModule::Load(module_path, module_host,
+                                                       host::SdlSharedLibraryOps(), module_error);
+    if (!game_module)
+    {
+        std::fprintf(stderr, "bof3-classic: %s\n", module_error.c_str());
+        return kUsageExitCode;
+    }
+    const machine::Game& game = game_module->GameDescriptor();
     const std::filesystem::path cfg_dir =
         host::ResolveConfigDir(game.config_name, FindConfigName(exe_dir));
     const Config cfg = LoadConfig(exe_dir, cfg_dir);
@@ -153,7 +170,7 @@ int RunApp(int argc, char** argv)
     ConfigureCards(cfg, cfg_dir);
     host::DefaultPadHost input;
     host::AudioOut audio;
-    RunPaced(game, *machine, video, audio, input);
+    RunPaced(*game_module, *machine, video, audio, input);
     machine.reset();
     host::ShutdownPlatform();
     core::Log::Close();
