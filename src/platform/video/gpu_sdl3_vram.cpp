@@ -348,11 +348,20 @@ bool Rgb24Overlaps(const SDL_Rect& r)
 
 void InvalidateUploadCache(const SDL_Rect& dirty) noexcept
 {
+    if (ActiveGpu().upload_cache_valid_count == 0U)
+    {
+        return;
+    }
     for (VramUploadEntry& entry : ActiveGpu().upload_cache)
     {
         if (entry.valid && RectsIntersect(entry.rect, dirty))
         {
             entry.valid = false;
+            --ActiveGpu().upload_cache_valid_count;
+            if (ActiveGpu().upload_cache_valid_count == 0U)
+            {
+                return;
+            }
         }
     }
 }
@@ -386,6 +395,10 @@ void RecordUploadCache(const SDL_Rect& area, std::uint64_t hash) noexcept
             victim = &entry;
         }
     }
+    if (!victim->valid)
+    {
+        ++ActiveGpu().upload_cache_valid_count;
+    }
     victim->rect = area;
     victim->hash = hash;
     victim->last_used = ++ActiveGpu().upload_cache_clock;
@@ -399,6 +412,7 @@ void ClearUploadCache()
         entry.valid = false;
     }
     ActiveGpu().upload_cache_clock = 0U;
+    ActiveGpu().upload_cache_valid_count = 0U;
 }
 
 void MarkShadowTilesValid(const SDL_Rect& rect) noexcept
@@ -486,13 +500,11 @@ bool CreateBuffersAndTextures()
         const SDL_GPUTransferBufferCreateInfo info{usage, static_cast<Uint32>(bytes), 0};
         return {dev, SDL_CreateGPUTransferBuffer(dev, &info)};
     };
-    ActiveGpu().vbuf = make_buf(SDL_GPU_BUFFERUSAGE_VERTEX, kMaxVertices * sizeof(GpuVertex));
-    ActiveGpu().ibuf = make_buf(SDL_GPU_BUFFERUSAGE_INDEX, kMaxIndices * sizeof(std::uint16_t));
+    ActiveGpu().vbuf = make_buf(SDL_GPU_BUFFERUSAGE_VERTEX, kVbufRingBytes);
+    ActiveGpu().ibuf = make_buf(SDL_GPU_BUFFERUSAGE_INDEX, kIbufRingBytes);
     ActiveGpu().clear_vbuf =
         make_buf(SDL_GPU_BUFFERUSAGE_VERTEX, kQuadVertices * sizeof(ClearVertex));
-    ActiveGpu().vtx_transfer =
-        make_xfer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,
-                  (kMaxVertices * sizeof(GpuVertex)) + (kMaxIndices * sizeof(std::uint16_t)));
+    ActiveGpu().vtx_transfer = make_xfer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, kVtxTransferRingBytes);
     ActiveGpu().upload_transfer = make_xfer(SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, kVramBytes);
     ActiveGpu().download_transfer = make_xfer(SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, kVramBytes);
     return ActiveGpu().vbuf && ActiveGpu().ibuf && ActiveGpu().clear_vbuf &&
@@ -572,16 +584,22 @@ void FillTargetRect(SDL_GPUTexture* target, unsigned target_w, unsigned target_h
          g, b, 0},
     }};
     SDL_GPUDevice* dev = ActiveGpu().device.get();
-    void* mapped = SDL_MapGPUTransferBuffer(dev, ActiveGpu().vtx_transfer.Get(), true);
+    Uint32 xfer_off = 0U;
+    bool xfer_cycle = true;
+    AllocGpuRingSlot(static_cast<Uint32>(sizeof(quad)), kVtxTransferRingBytes,
+                     ActiveGpu().vtx_transfer_used, ActiveGpu().vtx_transfer_cycle, xfer_off,
+                     xfer_cycle);
+    auto* mapped = static_cast<std::uint8_t*>(
+        SDL_MapGPUTransferBuffer(dev, ActiveGpu().vtx_transfer.Get(), xfer_cycle));
     if (mapped == nullptr)
     {
         return;
     }
-    std::memcpy(mapped, quad.data(), sizeof(quad));
+    std::memcpy(mapped + xfer_off, quad.data(), sizeof(quad));
     SDL_UnmapGPUTransferBuffer(dev, ActiveGpu().vtx_transfer.Get());
 
     SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
-    const SDL_GPUTransferBufferLocation src{ActiveGpu().vtx_transfer.Get(), 0};
+    const SDL_GPUTransferBufferLocation src{ActiveGpu().vtx_transfer.Get(), xfer_off};
     const SDL_GPUBufferRegion dst{ActiveGpu().clear_vbuf.Get(), 0,
                                   static_cast<Uint32>(sizeof(quad))};
     SDL_UploadToGPUBuffer(copy, &src, &dst, true);

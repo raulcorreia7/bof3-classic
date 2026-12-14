@@ -166,6 +166,12 @@ void ReleaseGpuResources()
     ActiveGpu().download_transfer.Reset();
     ActiveGpu().upload_used = 0;
     ActiveGpu().upload_needs_cycle = true;
+    ActiveGpu().vtx_transfer_used = 0;
+    ActiveGpu().vtx_transfer_cycle = true;
+    ActiveGpu().vbuf_used = 0;
+    ActiveGpu().vbuf_cycle = true;
+    ActiveGpu().ibuf_used = 0;
+    ActiveGpu().ibuf_cycle = true;
     ReleaseRgb24Shadow();
 }
 
@@ -205,6 +211,12 @@ void ResetSubmittedCmd()
     ActiveGpu().cmd = nullptr;
     ActiveGpu().upload_used = 0;
     ActiveGpu().upload_needs_cycle = true;
+    ActiveGpu().vtx_transfer_used = 0;
+    ActiveGpu().vtx_transfer_cycle = true;
+    ActiveGpu().vbuf_used = 0;
+    ActiveGpu().vbuf_cycle = true;
+    ActiveGpu().ibuf_used = 0;
+    ActiveGpu().ibuf_cycle = true;
 }
 
 void WaitFence(SDL_GPUDevice* dev, const GpuFenceHandle& fence)

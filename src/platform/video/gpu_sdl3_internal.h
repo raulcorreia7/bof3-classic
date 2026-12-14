@@ -83,6 +83,8 @@ inline constexpr int kDefaultWindowHeight = 960;
 inline constexpr std::uint32_t kUploadAlign = 16U;
 inline constexpr std::size_t kMaxVertices = 4096;
 inline constexpr std::size_t kMaxIndices = (kMaxVertices / 4) * 6;
+inline constexpr std::uint32_t kGpuRingAlign = 16U;
+inline constexpr std::uint32_t kGpuRingSlots = 4U;
 inline constexpr std::size_t kMaxPendingStores = 16;
 inline constexpr std::uint32_t kReadbackAlign = 512U;
 inline constexpr std::size_t kMaxFramesInFlight = 2;
@@ -263,6 +265,14 @@ struct GpuContext
     gpu_detail::GpuTransferBufferHandle download_transfer;
     std::uint32_t upload_used = 0;
     bool upload_needs_cycle = true;
+    std::uint32_t vtx_transfer_used = 0;
+    bool vtx_transfer_cycle = true;
+    std::uint32_t vbuf_used = 0;
+    bool vbuf_cycle = true;
+    std::uint32_t ibuf_used = 0;
+    bool ibuf_cycle = true;
+    std::uint32_t batch_vbuf_offset = 0;
+    std::uint32_t batch_ibuf_offset = 0;
     gpu_detail::GpuPipelineHandle psx_pipe;
     gpu_detail::GpuPipelineHandle clear_pipe;
     gpu_detail::GpuPipelineHandle present_pipe;
@@ -283,6 +293,8 @@ struct GpuContext
     bool batch_has_texture = false;
     bool batch_has_semitrans = false;
     SDL_Rect pending_box{0, 0, 0, 0};
+    SDL_Rect batch_sample_box{0, 0, 0, 0};
+    std::array<std::uint64_t, gpu_detail::kShadowTileRows> pending_tiles{};
     SDL_Rect vram_dirty{0, 0, 0, 0};
 
     std::uint16_t cur_tpage = 0;
@@ -317,11 +329,45 @@ struct GpuContext
     std::vector<std::uint8_t> vram_rgba_scratch;
     std::array<gpu_detail::VramUploadEntry, gpu_detail::kVramUploadCacheSlots> upload_cache{};
     std::uint64_t upload_cache_clock = 0U;
+    std::size_t upload_cache_valid_count = 0U;
     std::array<std::uint64_t, gpu_detail::kShadowTileRows> shadow_valid_tiles{};
 };
 
 namespace gpu_detail
 {
+inline constexpr std::uint32_t kVbufBatchBytes =
+    static_cast<std::uint32_t>(kMaxVertices * sizeof(GpuVertex));
+inline constexpr std::uint32_t kIbufBatchBytes =
+    static_cast<std::uint32_t>(kMaxIndices * sizeof(std::uint16_t));
+inline constexpr std::uint32_t kVbufRingBytes = kVbufBatchBytes * kGpuRingSlots;
+inline constexpr std::uint32_t kIbufRingBytes = kIbufBatchBytes * kGpuRingSlots;
+inline constexpr std::uint32_t kVtxTransferRingBytes =
+    (((kVbufBatchBytes + kGpuRingAlign - 1U) & ~(kGpuRingAlign - 1U)) +
+     ((kIbufBatchBytes + kGpuRingAlign - 1U) & ~(kGpuRingAlign - 1U))) *
+    kGpuRingSlots;
+
+inline Uint32 AlignRingBytes(Uint32 bytes) noexcept
+{
+    return (bytes + kGpuRingAlign - 1U) & ~(kGpuRingAlign - 1U);
+}
+
+inline void AllocGpuRingSlot(Uint32 bytes, Uint32 capacity, Uint32& used, bool& needs_cycle,
+                             Uint32& out_offset, bool& out_cycle) noexcept
+{
+    const Uint32 aligned_off = AlignRingBytes(used);
+    bool cycle = needs_cycle;
+    Uint32 offset = aligned_off;
+    if (cycle || offset + bytes > capacity)
+    {
+        offset = 0U;
+        cycle = true;
+    }
+    used = offset + bytes;
+    needs_cycle = false;
+    out_offset = offset;
+    out_cycle = cycle;
+}
+
 GpuContext& ActiveGpu();
 
 inline std::uint8_t Color5To8(unsigned c5)
