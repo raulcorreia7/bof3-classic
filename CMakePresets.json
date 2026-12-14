@@ -1,0 +1,149 @@
+{
+    "version": 6,
+    "cmakeMinimumRequired": {
+        "major": 3,
+        "minor": 28,
+        "patch": 0
+    },
+    "configurePresets": [
+        {
+            "name": "windows-msvc-base",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "cl",
+                "CMAKE_CXX_COMPILER": "cl",
+                "CMAKE_RC_COMPILER": "rc",
+                "CMAKE_MT": "mt",
+                "CMAKE_TRY_COMPILE_CONFIGURATION": "Release",
+                "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded",
+                "CMAKE_POLICY_DEFAULT_CMP0141": "NEW",
+                "CMAKE_MSVC_DEBUG_INFORMATION_FORMAT": "Embedded",
+                "CMAKE_EXE_LINKER_FLAGS": "/INCREMENTAL:NO",
+                "CMAKE_SHARED_LINKER_FLAGS": "/INCREMENTAL:NO",
+                "CMAKE_MODULE_LINKER_FLAGS": "/INCREMENTAL:NO",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "CMAKE_VERIFY_INTERFACE_HEADER_SETS": "ON",
+                "BOF3_CCACHE": "OFF"
+            }
+        },
+        {
+            "name": "windows-x64-msvc",
+            "displayName": "Windows x64 (MSVC full game + tests, static CRT)",
+            "inherits": "windows-msvc-base",
+            "architecture": {
+                "value": "x64",
+                "strategy": "external"
+            },
+            "toolset": {
+                "value": "host=x64",
+                "strategy": "external"
+            },
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+                "CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO": "/DEBUG /INCREMENTAL:NO",
+                "CMAKE_SHARED_LINKER_FLAGS_RELWITHDEBINFO": "/DEBUG /INCREMENTAL:NO"
+            }
+        },
+        {
+            "name": "windows-x64-msvc-release",
+            "displayName": "Windows x64 (MSVC Release full game + tests, static CRT)",
+            "inherits": "windows-msvc-base",
+            "architecture": {
+                "value": "x64",
+                "strategy": "external"
+            },
+            "toolset": {
+                "value": "host=x64",
+                "strategy": "external"
+            },
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
+            "name": "windows-x64-msvc-wine",
+            "displayName": "Windows x64 cross-build via msvc-wine (MSVC full game + tests, static CRT)",
+            "inherits": "windows-x64-msvc",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            },
+            "cacheVariables": {
+                "CMAKE_SYSTEM_NAME": "Windows",
+                "CMAKE_SYSTEM_PROCESSOR": "AMD64",
+                "CMAKE_CROSSCOMPILING_EMULATOR": "wine"
+            }
+        },
+        {
+            "name": "windows-x64-mingw",
+            "displayName": "Windows x64 (MSYS2 MinGW64 full game + tests)",
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            },
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "gcc",
+                "CMAKE_CXX_COMPILER": "g++",
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "CMAKE_VERIFY_INTERFACE_HEADER_SETS": "ON"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "windows-x64-msvc",
+            "configurePreset": "windows-x64-msvc"
+        },
+        {
+            "name": "windows-x64-msvc-release",
+            "configurePreset": "windows-x64-msvc-release"
+        },
+        {
+            "name": "windows-x64-msvc-wine",
+            "configurePreset": "windows-x64-msvc-wine"
+        },
+        {
+            "name": "windows-x64-mingw",
+            "configurePreset": "windows-x64-mingw"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "test-base",
+            "hidden": true,
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "jobs": 0
+            }
+        },
+        {
+            "name": "windows-x64-msvc",
+            "inherits": "test-base",
+            "configurePreset": "windows-x64-msvc"
+        },
+        {
+            "name": "windows-x64-msvc-release",
+            "inherits": "test-base",
+            "configurePreset": "windows-x64-msvc-release"
+        },
+        {
+            "name": "windows-x64-msvc-wine",
+            "inherits": "test-base",
+            "configurePreset": "windows-x64-msvc-wine"
+        },
+        {
+            "name": "windows-x64-mingw",
+            "inherits": "test-base",
+            "configurePreset": "windows-x64-mingw"
+        }
+    ]
+}
