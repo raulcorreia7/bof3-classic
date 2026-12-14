@@ -55,6 +55,10 @@ if(NOT MSVC AND NOT APPLE)
     endif()
 endif()
 target_link_options(bof3-classic PRIVATE ${_classic_link_args})
+if(MINGW)
+    # LTO objects hide symbols from the .def generator, so no import library is written without this.
+    target_link_options(bof3-classic PRIVATE -Wl,--export-all-symbols)
+endif()
 
 if(BUILD_TESTING)
     add_executable(classic_test "${PROJECT_SOURCE_DIR}/tests/classic_test.cpp")
