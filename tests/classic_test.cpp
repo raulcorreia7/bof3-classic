@@ -3,6 +3,7 @@
 #include "psx/memcard.h"
 #include "psx/pad_bits.h"
 #include "psx/psyq/libetc.h"
+#include "psx/psyq/libgte.h"
 #include "psx/spu.h"
 #include "psx/vsync.h"
 
@@ -306,6 +307,11 @@ int main(int argc, char** argv)
     classic::test::TestDeterministicHBlankGpuModel();
     classic::test::TestSpuHardwareAccuracy();
     classic::test::TestMemCardExplicitPathAndSerial();
+    CHECK(psx::CdDrive::CyclesPerVBlank(false) == 566'204ULL);
+    CHECK(psx::CdDrive::CyclesPerVBlank(true) == 680'823ULL);
+    CHECK(csqrt(0) == 0);
+    CHECK(csqrt(4096) == 4096);
+    CHECK(csqrt(16384) == 8192);
     if (classic::test::g_failures != 0)
     {
         return 1;

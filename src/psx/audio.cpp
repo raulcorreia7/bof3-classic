@@ -32,13 +32,10 @@ namespace
 {
 constexpr std::size_t kChannels = 2U;
 constexpr std::uint64_t kSampleRate = psx::kSpuSampleRate;
-// PS1 hardware progressive GPU timing (PSX-SPX "GPU Timings"):
-// NTSC: 53,693,175 Hz / (263 lines * 3413 video cycles) = 59.81733 Hz (~737.24 frames/VBlank).
-// PAL:  53,203,425 Hz / (314 lines * 3406 video cycles) = 49.74603 Hz (~886.50 frames/VBlank).
-constexpr std::uint64_t kNtscRateNum = 53'693'175ULL;
-constexpr std::uint64_t kNtscRateDen = 263ULL * 3413ULL;
-constexpr std::uint64_t kPalRateNum = 53'203'425ULL;
-constexpr std::uint64_t kPalRateDen = 314ULL * 3406ULL;
+using psx::kNtscRateDen;
+using psx::kNtscRateNum;
+using psx::kPalRateDen;
+using psx::kPalRateNum;
 
 struct AudioState
 {
