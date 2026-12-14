@@ -5,6 +5,8 @@ This notice covers the bof3-classic engine executable and its host/runtime
 dependencies. Notices for the separately loaded game module (game.so,
 game.dylib, or game.dll) are provided in NOTICE-game.
 
+Contributors to the native port that Classic is based on include masentow.
+
 PsyZ
 ====
 https://github.com/Xeeynamo/psyz/tree/00fb42e6f49c146ad760a1f605b15d2a4ec598f0
