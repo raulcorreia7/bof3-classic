@@ -1,7 +1,5 @@
 #pragma once
 
-// The SDL event listener, for the platform layer and its SDL adapters only; other code takes typed facts.
-
 #include <cstdint>
 
 union SDL_Event;
