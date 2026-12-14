@@ -224,9 +224,11 @@ extern "C" void Area_RunSetupStream(std::uint8_t* script)
     const auto address = reinterpret_cast<std::uintptr_t>(script);
     const auto holds_script = [address](const NativeStateRegion& region)
     { return address - reinterpret_cast<std::uintptr_t>(region.ptr) < region.size; };
-    for (const NativeImage& image : std::span(native_images, native_image_count))
+    for (const NativeImage& image :
+         std::span(native_images, static_cast<std::size_t>(native_image_count)))
     {
-        for (const NativeStateChunk& chunk : std::span(image.state_chunks, image.state_chunk_count))
+        for (const NativeStateChunk& chunk :
+             std::span(image.state_chunks, static_cast<std::size_t>(image.state_chunk_count)))
         {
             const std::span records(chunk.regions, static_cast<std::size_t>(chunk.count));
             auto part = std::ranges::find_if(records, holds_script);
