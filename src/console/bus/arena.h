@@ -104,11 +104,16 @@ private:
     [[nodiscard]] std::uint8_t* ScratchpadData() noexcept;
     [[nodiscard]] const std::uint8_t* ScratchpadData() const noexcept;
 
+    static constexpr std::size_t kArenaHeaderPointers = 3U;
+    static constexpr std::size_t kArenaHeaderPadding =
+        kArenaAlign - ((kArenaHeaderPointers * sizeof(void*)) % kArenaAlign);
+
     mutable std::unique_ptr<AlignedBlock[]> m_slab;
     std::uint8_t* m_external_slab = nullptr;
+    std::uint8_t* m_external_scratchpad = nullptr;
+    [[maybe_unused]] std::array<std::byte, kArenaHeaderPadding> m_scratchpad_padding{};
     alignas(
         kArenaAlign) std::array<std::uint8_t, kArenaScratchpadBytes + kArenaAlign> m_scratchpad{};
-    std::uint8_t* m_external_scratchpad = nullptr;
 };
 
 [[nodiscard]] MemoryArenas* ActiveArenas();
