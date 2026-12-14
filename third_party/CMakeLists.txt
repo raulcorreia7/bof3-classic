@@ -156,6 +156,16 @@ set_source_files_properties(
     PROPERTIES COMPILE_DEFINITIONS "Psyz_SpuMemWrite=Psyz_SpuDmaWrite"
 )
 
+# Direct MSVC host exports cannot pull in these unused PsyQ routines. They reference
+# stream and non-J sequence handlers that Classic does not implement.
+if(MSVC)
+    list(REMOVE_ITEM PSYZ_SOURCES
+        "${PSYZ_ROOT}/../decomp/src/libcd/c_004.c"
+        "${PSYZ_ROOT}/../decomp/src/libsnd/ssopenp.c"
+        "${PSYZ_ROOT}/../decomp/src/libsnd/ssopenq.c"
+    )
+endif()
+
 add_library(psyz STATIC ${PSYZ_SOURCES})
 set_target_properties(
     psyz

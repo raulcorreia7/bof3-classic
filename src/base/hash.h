@@ -33,15 +33,15 @@ template <typename T>
     requires(sizeof(T) == 2U && std::integral<T>)
 [[nodiscard]] constexpr std::uint64_t Fnv1a64Le16(std::span<const T> words) noexcept
 {
-    constexpr std::uint16_t kByteMask = 0xFFU;
-    constexpr unsigned kByteShift = 8U;
+    constexpr std::uint16_t kSampleByteMask = 0xFFU;
+    constexpr unsigned kSampleByteShift = 8U;
     std::uint64_t hash = kFnv1a64OffsetBasis;
     for (const T word : words)
     {
         const auto u = static_cast<std::uint16_t>(word);
-        hash ^= static_cast<std::uint64_t>(u & kByteMask);
+        hash ^= static_cast<std::uint64_t>(u & kSampleByteMask);
         hash *= kFnv1a64Prime;
-        hash ^= static_cast<std::uint64_t>(u >> kByteShift);
+        hash ^= static_cast<std::uint64_t>(u >> kSampleByteShift);
         hash *= kFnv1a64Prime;
     }
     return hash;

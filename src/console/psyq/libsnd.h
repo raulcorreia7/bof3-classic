@@ -150,7 +150,11 @@ PSYQ_ASSERT_SIZE(SndVolume, SndVolume, 4);
 
 PSYQ_EXTERN_C_BEGIN
 
+#if defined(_MSC_VER) && defined(BOF3_PORT)
+extern __declspec(dllimport) _SsFCALL SsFCALL;
+#else
 extern _SsFCALL SsFCALL;
+#endif
 
 void SsInit(void);
 void SsInitHot(void);
