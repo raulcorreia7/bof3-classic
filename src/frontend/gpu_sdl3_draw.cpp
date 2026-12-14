@@ -330,36 +330,10 @@ void FlushForHazard(bool is_textured, bool is_semi, std::uint16_t tpage, std::ui
     }
 }
 
-void TrackFlashPrimitive(const GpuVertex* verts, std::size_t n_verts, bool is_textured,
-                         const SDL_Rect& box)
-{
-    if (!ActiveGpu().flash_reduction || n_verts == 0U || is_textured)
-    {
-        return;
-    }
-    const int disp_area = std::max(1, ActiveGpu().disp_w * ActiveGpu().disp_h);
-    if ((box.w * box.h) * 2 < disp_area)
-    {
-        return;
-    }
-    constexpr int kChannels = 3;
-    constexpr int kFlashThreshold = 216;
-    constexpr float kMaxChannel = 255.0F;
-    const int luma = (static_cast<int>(verts[0].r) + static_cast<int>(verts[0].g) +
-                      static_cast<int>(verts[0].b)) /
-                     kChannels;
-    if (luma >= kFlashThreshold)
-    {
-        const float peak = static_cast<float>(luma) / kMaxChannel;
-        ActiveGpu().frame_flash_peak = std::max(ActiveGpu().frame_flash_peak, peak);
-    }
-}
-
 void AppendVertices(const GpuVertex* verts, std::size_t n_verts, const std::uint16_t* idx,
                     std::size_t n_idx, bool is_textured, bool is_semi, const SDL_Rect& box,
                     const SDL_Rect& wide_box)
 {
-    TrackFlashPrimitive(verts, n_verts, is_textured, box);
     const auto base = static_cast<std::uint16_t>(ActiveGpu().vertex_count);
     for (std::size_t i = 0; i < n_verts; ++i)
     {

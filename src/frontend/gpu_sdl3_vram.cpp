@@ -675,7 +675,7 @@ void SyncVramDisplayBuffersToWide()
 
 bool CanDropDisplayTargetsForWide() noexcept
 {
-    return !ActiveGpu().debug_show_vram && ActiveGpu().disp_x == 0 &&
+    return ActiveGpu().disp_x == 0 &&
            ActiveGpu().disp_w == kWideBaseWidth;
 }
 
