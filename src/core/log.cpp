@@ -1,6 +1,7 @@
 #include "core/log.h"
 
 #include "core/fs.h"
+#include "core/raii.h"
 
 #include <atomic>
 #include <cstdio>

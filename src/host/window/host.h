@@ -47,7 +47,7 @@ void ShutdownHostPlatform();
 [[nodiscard]] bool IsHostInBackground() noexcept;
 /// Who reacts to a timing reset (return from background). Each consumer clears only its own bit,
 /// so the frame pacer and the GPU presenter both see every reset.
-enum class TimingResetConsumer : int
+enum class TimingResetConsumer : std::uint8_t
 {
     Pacer = 1,
     Gpu = 2,
@@ -69,7 +69,6 @@ void ShutdownPlatform();
 [[nodiscard]] std::filesystem::path ExecutableDir();
 [[nodiscard]] std::filesystem::path ResolveConfigDir(std::string_view config_name,
                                                      std::string_view extra_marker = {});
-
 
 struct PacedTickTiming
 {

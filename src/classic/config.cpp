@@ -4,7 +4,6 @@
 
 #include "core/fs.h"
 #include "core/strings.h"
-#include "host/video/video.h"
 #include "host/window/host.h"
 
 #include <cstddef>
@@ -95,16 +94,17 @@ Options ParseOptions(int argc, char** argv)
 
 std::string HelpText(std::string_view exe_name)
 {
-    return std::format("Usage: {} [DISC] [--fullscreen] [--version] [--help]\n\n"
-                       "Faithful PlayStation 1 port of Breath of Fire III.\n\n"
-                       "Arguments:\n"
-                       "  DISC           .cue, raw .bin data track or extracted disc folder\n"
-                       "  --fullscreen   Start in fullscreen (toggle: F11 / Alt+Enter)\n"
-                       "  --version      Print version and exit\n"
-                       "  -h, --help     Show this help\n\n"
-                       "Environment:\n"
-                       "  BOF3_RENDERER  auto (Vulkan with software fallback), software or vulkan\n",
-                       exe_name);
+    return std::format(
+        "Usage: {} [DISC] [--fullscreen] [--version] [--help]\n\n"
+        "Faithful PlayStation 1 port of Breath of Fire III.\n\n"
+        "Arguments:\n"
+        "  DISC           .cue, raw .bin data track or extracted disc folder\n"
+        "  --fullscreen   Start in fullscreen (toggle: F11 / Alt+Enter)\n"
+        "  --version      Print version and exit\n"
+        "  -h, --help     Show this help\n\n"
+        "Environment:\n"
+        "  BOF3_RENDERER  auto (Vulkan with software fallback), software or vulkan\n",
+        exe_name);
 }
 
 std::string VersionText()

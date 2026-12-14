@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Integer rasterization adapted from bof3-player, psx-machine/src/gpu/raster.rs.
 // Copyright (c) 2026 Raúl Correia and BOF3 contributors. See NOTICE.
+#include "psx/video.h"
+
 #include "core/bits.h"
 #include "core/endian.h"
 #include "core/log.h"
@@ -109,7 +111,8 @@ int Blend(int mode, int back, int front)
 
 std::size_t Address(int x, int y)
 {
-    return static_cast<std::size_t>((y & 511) * kWidth + (x & 1023));
+    return (static_cast<std::size_t>(y & 511) * static_cast<std::size_t>(kWidth)) +
+           static_cast<std::size_t>(x & 1023);
 }
 
 class SoftwareVideo final : public IHostVideo
@@ -235,9 +238,9 @@ void SoftwareVideo::HardReset()
 
 void SoftwareVideo::SetDisplayMode(const psx::VideoDisplayMode& mode)
 {
-    constexpr std::array widths{256, 320, 512, 640};
+    constexpr std::array kWidths{256, 320, 512, 640};
     m_frame.display_w =
-        mode.horizontal_resolution_384 ? 384 : widths[mode.horizontal_resolution & 3U];
+        mode.horizontal_resolution_384 ? 384 : kWidths[mode.horizontal_resolution & 3U];
     m_frame.display_h = mode.vertical_resolution ? 480 : 240;
     m_frame.color_24bit = mode.rgb24 != 0;
     m_pal = mode.pal != 0;
@@ -504,8 +507,8 @@ int SoftwareVideo::PushPrim(const Word* packets, int count)
     }
     if (rect)
     {
-        constexpr std::array sizes{0, 1, 8, 16};
-        const int size = sizes[(code >> 3U) & 3U];
+        constexpr std::array kSizes{0, 1, 8, 16};
+        const int size = kSizes[(code >> 3U) & 3U];
         if (!size && at == count)
         {
             return count;

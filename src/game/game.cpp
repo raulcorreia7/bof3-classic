@@ -5,7 +5,6 @@
 #include "psx/address_space.h"
 #include "psx/arena.h"
 #include "psx/kernel.h"
-#include "psx/video.h"
 
 #include "machine/game.h"
 #include "machine/images.h"

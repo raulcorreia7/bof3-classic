@@ -51,7 +51,6 @@ public:
 
     [[nodiscard]] std::span<const std::int16_t> Audio() const noexcept { return m_audio; }
 
-
     [[nodiscard]] static bool PlayLogoMovie();
     static void OnFrameBoundary();
 

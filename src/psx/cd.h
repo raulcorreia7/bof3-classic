@@ -99,7 +99,6 @@ public:
     [[nodiscard]] static std::uint64_t ReadStartOverheadCycles() noexcept;
     [[nodiscard]] static std::uint64_t PauseCycles(bool double_speed) noexcept;
 
-
     [[nodiscard]] static std::uint32_t PosToLba(const CdLocation& pos) noexcept;
 
 private:
@@ -186,6 +185,5 @@ void DeliverCdSectors();
 void SetFastCdLoad(bool enabled);
 
 [[nodiscard]] bool IsFastCdLoadEnabled();
-
 
 } // namespace psx

@@ -1,12 +1,10 @@
 #include "core/bits.h"
 #include "core/log.h"
-#include "core/math.h"
 #include "gpu_sdl3_internal.h"
 #include "host/video/video.h"
 #include "host/window/host.h"
 
 #include <algorithm>
-#include <array>
 
 namespace host
 {
@@ -95,9 +93,9 @@ void BlitDisplayToSwapchain(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* swapchain
     SDL_GPUTexture* tex = rgb24 != nullptr ? rgb24 : gpu.vram_1x.Get();
     const unsigned tex_w = rgb24 != nullptr ? gpu.rgb24_tex_w : static_cast<unsigned>(kVramWidth);
     const unsigned tex_h = rgb24 != nullptr ? gpu.rgb24_tex_h : static_cast<unsigned>(kVramHeight);
-    const PresentRect full_src = rgb24 != nullptr ? PresentRect{0, 0, gpu.disp_w, gpu.disp_h}
-                                                  : PresentRect{gpu.disp_x, gpu.disp_y, gpu.disp_w,
-                                                                gpu.disp_h};
+    const PresentRect full_src = rgb24 != nullptr
+                                     ? PresentRect{0, 0, gpu.disp_w, gpu.disp_h}
+                                     : PresentRect{gpu.disp_x, gpu.disp_y, gpu.disp_w, gpu.disp_h};
     const float aspect = ConsoleDisplayAspect(gpu.disp_horiz, gpu.disp_v_lines, gpu.display_pal);
     const PresentLayout layout =
         ComputePresentLayout(static_cast<int>(sc_w), static_cast<int>(sc_h), full_src, aspect);
@@ -210,8 +208,8 @@ PresentLayout ComputePresentLayout(int win_w, int win_h, PresentRect full_src,
 
 float ConsoleDisplayAspect(int disp_horiz, int disp_v_lines, bool is_pal) noexcept
 {
-    const float active_h = is_pal ? gpu_detail::kPalActiveHorizRange
-                                  : gpu_detail::kNtscActiveHorizRange;
+    const float active_h =
+        is_pal ? gpu_detail::kPalActiveHorizRange : gpu_detail::kNtscActiveHorizRange;
     const float active_v = is_pal ? gpu_detail::kPalVisibleLines : gpu_detail::kNtscVisibleLines;
     const float h = disp_horiz > 0 ? static_cast<float>(disp_horiz) : gpu_detail::kBaseHorizRange;
     const float v = disp_v_lines > 0 ? static_cast<float>(disp_v_lines) : active_v;

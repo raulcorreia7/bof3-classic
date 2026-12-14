@@ -1,22 +1,13 @@
 #include "core/clock.h"
 
 #include "core/math.h"
-#include "core/strings.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
-#include <format>
 #include <limits>
 #include <numeric>
-#include <optional>
-#include <string>
-#include <string_view>
-#include <system_error>
 #include <utility>
-#include <vector>
 
 namespace core
 {

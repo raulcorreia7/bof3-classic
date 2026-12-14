@@ -5,6 +5,7 @@
 #include "psx/psyq/libetc.h"
 #include "psx/psyq/libgte.h"
 #include "psx/spu.h"
+#include "psx/video.h"
 #include "psx/vsync.h"
 
 #include "classic/config.h"
@@ -220,8 +221,8 @@ void TestSoftwareVideo()
     };
 
     // The translucent quad's shared diagonal must be blended exactly once.
-    constexpr std::uint32_t quad[] = {0x2A0000F8, 0, 4, 0x40000, 0x40004};
-    CHECK(video.PushPrim(quad, 5) == 5);
+    constexpr std::uint32_t kQuad[] = {0x2A0000F8, 0, 4, 0x40000, 0x40004};
+    CHECK(video.PushPrim(kQuad, 5) == 5);
     CHECK(pixel(0, 0) == 15 && pixel(2, 2) == 15 && pixel(3, 3) == 15);
     CHECK(pixel(4, 4) == 0);
 
@@ -230,12 +231,12 @@ void TestSoftwareVideo()
     video.ClearImage({1, 8, 1, 1}, 0, 248, 0);
     video.SetTexpageMode({.tex_x = 1});
     video.SetMask(1, 0);
-    constexpr std::uint32_t sprite[] = {0x6D000000, 0x100010, 0x02000000};
-    CHECK(video.PushPrim(sprite, 3) == 3);
+    constexpr std::uint32_t kSprite[] = {0x6D000000, 0x100010, 0x02000000};
+    CHECK(video.PushPrim(kSprite, 3) == 3);
     CHECK(pixel(16, 16) == 0x83E0);
     video.SetMask(0, 1);
-    constexpr std::uint32_t point[] = {0x68FF0000, 0x100010};
-    CHECK(video.PushPrim(point, 2) == 2);
+    constexpr std::uint32_t kPoint[] = {0x68FF0000, 0x100010};
+    CHECK(video.PushPrim(kPoint, 2) == 2);
     CHECK(pixel(16, 16) == 0x83E0);
 
     video.Reset();
@@ -243,9 +244,9 @@ void TestSoftwareVideo()
     CHECK(pixel(17, 16) == 0x83E0);
     video.SetAreaEnd(3, 3);
     video.SetOffset(16, 16);
-    CHECK(video.PushPrim(quad, 5) == 5);
+    CHECK(video.PushPrim(kQuad, 5) == 5);
     CHECK(pixel(16, 16) == 0x83E0);
-    CHECK(video.PushPrim(quad, 3) == 3);
+    CHECK(video.PushPrim(kQuad, 3) == 3);
 
     video.SetDisplayMode({.horizontal_resolution = 1});
     video.DisplayEnable(true);

@@ -6,9 +6,10 @@ CMAKE_ARGS ?=
 JOBS ?= $(shell nproc 2>/dev/null || echo 4)
 DISC ?=
 CLANG_FORMAT ?= $(shell command -v clang-format || echo "uvx --quiet clang-format@20.1.8")
+CLANG_TIDY ?= clang-tidy
 
 .DEFAULT_GOAL := help
-.PHONY: help build release run test format check clean distclean
+.PHONY: help build release run test format lint check clean distclean
 
 ##@ Start
 help: ## Show this list.
@@ -46,9 +47,13 @@ format: ## Format C/C++ sources; CHECK=1 only verifies.
 		fi; \
 	fi
 
-check: ## Run format check, build, and tests.
+lint: $(BUILD_DIR)/build.ninja ## Run clang-tidy on classic C++ sources (excludes decomp and PsyQ).
+	@git ls-files 'src/*.cpp' 'tests/*.cpp' | xargs -P $(JOBS) -n 1 $(CLANG_TIDY) -p $(BUILD_DIR) --quiet
+
+check: ## Run format check, build, lint, and tests.
 	$(MAKE) format CHECK=1
 	$(MAKE) test
+	$(MAKE) lint
 
 ##@ Housekeeping
 clean: ## Remove build directories.
