@@ -3,6 +3,7 @@
 #include "psx/disc.h"
 #include "psx/memcard.h"
 #include "psx/pad_bits.h"
+#include "psx/psyq/_backend.h"
 #include "psx/psyq/libetc.h"
 #include "psx/psyq/libgte.h"
 #include "psx/spu.h"
