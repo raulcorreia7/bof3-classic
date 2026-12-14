@@ -310,7 +310,8 @@ void TestSpuDmaTailRounding()
     std::array<std::uint8_t, 160> zeros{};
     std::array<std::uint8_t, 160> out{};
 
-    // 1. Nonzero AreaWork ring slot 1 with logical size 70 -> rounded up to 128 (2 * 64-byte DMA blocks).
+    // 1. Nonzero AreaWork ring slot 1 with logical size 70 -> rounded up to 128 (2 * 64-byte DMA
+    // blocks).
     PsxBackend_SpuMemWrite(0x2000U, zeros.data(), static_cast<unsigned int>(zeros.size()));
     PsxBackend_SpuDmaWrite(0x2000U, area_work.data() + psx::kSectorSize, 70U);
     PsxBackend_SpuMemRead(0x2000U, out.data(), static_cast<unsigned int>(out.size()));

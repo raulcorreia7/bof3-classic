@@ -2022,12 +2022,15 @@ extern "C"
 
     void PsxBackend_SpuDmaWrite(unsigned int offset, const void* src, unsigned int size)
     {
-        if (size <= psx::kSectorSize && size % psx::kDmaBlockBytes != 0U && psx::ActiveArenas() != nullptr)
+        if (size <= psx::kSectorSize && size % psx::kDmaBlockBytes != 0U &&
+            psx::ActiveArenas() != nullptr)
         {
             // EMI fills each nonzero AreaWork ring slot with a whole sector, including padding.
-            constexpr auto kAreaWork = psx::kArenaTable[static_cast<std::size_t>(psx::ArenaId::AreaWork)];
+            constexpr auto kAreaWork =
+                psx::kArenaTable[static_cast<std::size_t>(psx::ArenaId::AreaWork)];
             const auto slot_offset = psx::ActiveArenas()->GuestAddress(src) - kAreaWork.ps1_base;
-            if (slot_offset >= psx::kSectorSize && slot_offset <= kAreaWork.size - psx::kSectorSize &&
+            if (slot_offset >= psx::kSectorSize &&
+                slot_offset <= kAreaWork.size - psx::kSectorSize &&
                 slot_offset % psx::kSectorSize == 0U)
             {
                 size = core::AlignUp(size, psx::kDmaBlockBytes);
