@@ -172,7 +172,6 @@ inline constexpr int kTextureScaleAlgoMax = static_cast<int>(TextureScaleAlgo::H
 inline constexpr int kAntiAliasModeMax = static_cast<int>(AntiAliasMode::Ssaa2x);
 inline constexpr int kDitherModeMax = static_cast<int>(DitherMode::Deband);
 inline constexpr std::size_t kVramUploadCacheSlots = 256U;
-inline constexpr std::uint64_t kDefaultTexScaleCacheBudgetBytes = 64ULL * 1024ULL * 1024ULL;
 inline constexpr std::size_t kShadowTileRows = 32U;
 
 struct BatchTexRun
@@ -184,44 +183,6 @@ struct BatchTexRun
     int scale = 0;
 };
 
-enum class PostSlot : std::size_t
-{
-    Downsample = 0U,
-    Chroma = 1U,
-    Deband = 2U,
-    Fxaa = 3U,
-    SmaaEdge = 4U,
-    SmaaWeight = 5U,
-    SmaaBlend = 6U,
-    FsrEasu = 7U,
-    FsrRcas = 8U,
-    DisplayPre = 9U,
-    DisplayMid = 10U,
-    DisplayPost = 11U,
-    Count = 12U,
-};
-
-inline constexpr std::size_t kPostSlotCount = static_cast<std::size_t>(PostSlot::Count);
-
-struct PostPassResource
-{
-    GpuPipelineHandle pipe;
-    SDL_GPUTextureFormat pipe_format = SDL_GPU_TEXTUREFORMAT_INVALID;
-    const std::uint8_t* pipe_spv = nullptr;
-    GpuTextureHandle target;
-    unsigned target_w = 0;
-    unsigned target_h = 0;
-
-    void Reset() noexcept
-    {
-        pipe.Reset();
-        pipe_format = SDL_GPU_TEXTUREFORMAT_INVALID;
-        pipe_spv = nullptr;
-        target.Reset();
-        target_w = 0;
-        target_h = 0;
-    }
-};
 
 struct VramUploadEntry
 {
@@ -341,7 +302,6 @@ struct GpuContext
     bool headless_mode = false;
     bool initialized = false;
     bool init_ok = false;
-    bool debug_show_vram = false;
     bool present_linear = false;
     int present_shader = static_cast<int>(OutputFilter::Nearest);
     PostFilter post_filter = PostFilter::None;
@@ -359,8 +319,6 @@ struct GpuContext
     int texture_scale_algo = 0;
     bool display_target_dirty = false;
     bool flash_reduction = false;
-    float frame_flash_peak = 0.0F;
-    float flash_damp_alpha = 0.0F;
     SDL_Rect last_dst_rect{0, 0, 0, 0};
 
     gpu_detail::GpuTextureHandle vram_1x;
@@ -384,10 +342,6 @@ struct GpuContext
     gpu_detail::GpuTextureHandle rgb24_tex;
     unsigned rgb24_tex_w = 0;
     unsigned rgb24_tex_h = 0;
-    gpu_detail::GpuTextureHandle composite_tex;
-    unsigned composite_tex_w = 0;
-    unsigned composite_tex_h = 0;
-    SDL_GPUTextureFormat composite_tex_format = SDL_GPU_TEXTUREFORMAT_INVALID;
     bool rgb24_dirty = true;
     std::vector<std::uint16_t> rgb24_shadow;
     bool rgb24_shadow_valid = false;
@@ -408,7 +362,6 @@ struct GpuContext
     gpu_detail::GpuPipelineHandle clear_pipe;
     gpu_detail::GpuPipelineHandle present_pipe;
     SDL_GPUTextureFormat present_pipe_format = SDL_GPU_TEXTUREFORMAT_INVALID;
-    std::array<gpu_detail::PostPassResource, gpu_detail::kPostSlotCount> post_passes{};
     SDL_GPUCommandBuffer* cmd = nullptr;
     std::array<gpu_detail::GpuFenceHandle, gpu_detail::kMaxFramesInFlight> frame_fences{};
     std::size_t frame_fence_idx = 0;
@@ -492,12 +445,6 @@ struct GpuContext
     std::uint64_t upload_total = 0U;
     std::uint64_t upload_skips = 0U;
     std::array<std::uint64_t, gpu_detail::kShadowTileRows> shadow_valid_tiles{};
-    std::uint64_t tex_scale_cache_bytes = 0U;
-    std::uint64_t tex_scale_budget_bytes = gpu_detail::kDefaultTexScaleCacheBudgetBytes;
-    std::uint64_t tex_scale_hits = 0U;
-    std::uint64_t tex_scale_misses = 0U;
-    std::uint64_t tex_scale_evictions = 0U;
-    double tex_scale_upload_us = 0.0;
     std::vector<gpu_detail::BatchTexRun> batch_tex_runs;
 };
 
@@ -565,12 +512,6 @@ void SubmitCmd();
 void SubmitCmdAndWait();
 void SubmitFrame();
 SDL_GPUGraphicsPipeline* EnsurePresentPipeline(SDL_GPUTextureFormat format);
-SDL_GPUGraphicsPipeline* EnsurePostPipeline(PostPassResource& slot, const std::uint8_t* spv,
-                                            std::size_t spv_len, SDL_GPUTextureFormat format,
-                                            std::uint32_t samplers = 1U);
-SDL_GPUTexture* EnsurePostTarget(PostPassResource& slot, unsigned w, unsigned h);
-PostPassResource& PostPass(PostSlot slot) noexcept;
-void ReleaseUnusedPostPasses();
 bool EnsureMsaaPipelines(SDL_GPUSampleCount samples);
 void ReleaseMsaaPipelines();
 [[nodiscard]] SDL_GPUSampleCount ResolveMsaaSampleCount() noexcept;
@@ -578,7 +519,6 @@ void ReleaseMsaaPipelines();
 [[nodiscard]] unsigned ActiveRenderScale() noexcept;
 [[nodiscard]] bool NeedsDisplayTarget(unsigned logical_res) noexcept;
 [[nodiscard]] unsigned TargetRenderScaleFor(unsigned logical_res) noexcept;
-[[nodiscard]] unsigned SampleCountMultiplier(SDL_GPUSampleCount samples) noexcept;
 SDL_GPUTexture* CreateMsaaTexture2D(SDL_GPUDevice* dev, unsigned w, unsigned h,
                                     SDL_GPUTextureFormat format, SDL_GPUSampleCount samples);
 void ConfigureVSync(double target_fps);
