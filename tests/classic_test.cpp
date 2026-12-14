@@ -1,3 +1,4 @@
+#include "psx/arena.h"
 #include "psx/cd.h"
 #include "psx/disc.h"
 #include "psx/memcard.h"
@@ -282,6 +283,59 @@ void TestMemCardExplicitPathAndSerial()
     CHECK(core::Fnv1a64Le16(std::span<const std::int16_t>(s16_words)) == core::Fnv1a64(le_bytes));
 }
 
+extern "C"
+{
+    void PsxBackend_SpuMemRead(unsigned int offset, void* dst, unsigned int size);
+    void PsxBackend_SpuMemWrite(unsigned int offset, const void* src, unsigned int size);
+    void PsxBackend_SpuDmaWrite(unsigned int offset, const void* src, unsigned int size);
+}
+
+void TestSpuDmaTailRounding()
+{
+    psx::MemoryArenas arenas;
+    auto* prev = psx::SetActiveArenas(&arenas);
+    auto area_work = arenas.Region(psx::ArenaId::AreaWork);
+
+    // Fill slot 0 (offset 0) and slot 1 (offset 2048) with distinct non-zero patterns.
+    std::array<std::uint8_t, 160> stack_src{};
+    for (std::size_t i = 0; i < 160U; ++i)
+    {
+        const auto v = static_cast<std::uint8_t>(0x10U + (i & 0x7FU));
+        area_work[i] = v;
+        area_work[psx::kSectorSize + i] = v;
+        stack_src[i] = v;
+    }
+
+    // Clear target SPU RAM ranges before each write.
+    std::array<std::uint8_t, 160> zeros{};
+    std::array<std::uint8_t, 160> out{};
+
+    // 1. Nonzero AreaWork ring slot 1 with logical size 70 -> rounded up to 128 (2 * 64-byte DMA blocks).
+    PsxBackend_SpuMemWrite(0x2000U, zeros.data(), static_cast<unsigned int>(zeros.size()));
+    PsxBackend_SpuDmaWrite(0x2000U, area_work.data() + psx::kSectorSize, 70U);
+    PsxBackend_SpuMemRead(0x2000U, out.data(), static_cast<unsigned int>(out.size()));
+    CHECK(out[69] == static_cast<std::uint8_t>(0x10U + (69U & 0x7FU)));
+    CHECK(out[70] == static_cast<std::uint8_t>(0x10U + (70U & 0x7FU)));
+    CHECK(out[127] == static_cast<std::uint8_t>(0x10U + (127U & 0x7FU)));
+    CHECK(out[128] == 0U);
+
+    // 2. Non-AreaWork stack buffer with size 70 -> exact unrounded 70 bytes.
+    PsxBackend_SpuMemWrite(0x3000U, zeros.data(), static_cast<unsigned int>(zeros.size()));
+    PsxBackend_SpuDmaWrite(0x3000U, stack_src.data(), 70U);
+    PsxBackend_SpuMemRead(0x3000U, out.data(), static_cast<unsigned int>(out.size()));
+    CHECK(out[69] == static_cast<std::uint8_t>(0x10U + (69U & 0x7FU)));
+    CHECK(out[70] == 0U);
+
+    // 3. AreaWork slot 0 (offset 0, not a nonzero ring slot) -> exact unrounded 70 bytes.
+    PsxBackend_SpuMemWrite(0x4000U, zeros.data(), static_cast<unsigned int>(zeros.size()));
+    PsxBackend_SpuDmaWrite(0x4000U, area_work.data(), 70U);
+    PsxBackend_SpuMemRead(0x4000U, out.data(), static_cast<unsigned int>(out.size()));
+    CHECK(out[69] == static_cast<std::uint8_t>(0x10U + (69U & 0x7FU)));
+    CHECK(out[70] == 0U);
+
+    psx::SetActiveArenas(prev);
+}
+
 } // namespace
 } // namespace classic::test
 
@@ -296,6 +350,7 @@ int main(int argc, char** argv)
     classic::test::TestFaithfulHardwareDefaults();
     classic::test::TestDeterministicHBlankGpuModel();
     classic::test::TestSpuHardwareAccuracy();
+    classic::test::TestSpuDmaTailRounding();
     classic::test::TestMemCardExplicitPathAndSerial();
     CHECK(psx::CdDrive::CyclesPerVBlank(false) == 566'204ULL);
     CHECK(psx::CdDrive::CyclesPerVBlank(true) == 680'823ULL);
