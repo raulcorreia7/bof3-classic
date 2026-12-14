@@ -4,6 +4,7 @@ RELEASE_DIR ?= build-release
 BUILD_TYPE ?= RelWithDebInfo
 CMAKE_ARGS ?=
 JOBS ?= $(shell nproc 2>/dev/null || echo 4)
+LINT_JOBS ?= $(shell j='$(JOBS)'; if [ "$$j" = "1" ]; then echo 1; else echo 2; fi)
 DISC ?=
 CLANG_FORMAT ?= $(shell command -v clang-format || echo "uvx --quiet clang-format@20.1.8")
 CLANG_TIDY ?= clang-tidy
@@ -38,17 +39,12 @@ test: build ## Run all unit and smoke tests.
 
 ##@ Check
 format: ## Format C/C++ sources; CHECK=1 only verifies.
-	@files=$$(git ls-files 'src/*.c' 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h'); \
-	if [ -n "$$files" ]; then \
-		if [ "$(CHECK)" = "1" ]; then \
-			$(CLANG_FORMAT) --dry-run --Werror $$files; \
-		else \
-			$(CLANG_FORMAT) -i $$files; \
-		fi; \
-	fi
+	@git ls-files -z 'src/*.c' 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h' | \
+		xargs -0 -r $(CLANG_FORMAT) $(if $(filter 1,$(CHECK)),--dry-run --Werror,-i)
 
 lint: $(BUILD_DIR)/build.ninja ## Run clang-tidy on classic C++ sources (excludes decomp and PsyQ).
-	@git ls-files 'src/*.cpp' 'tests/*.cpp' | xargs -P $(JOBS) -n 1 $(CLANG_TIDY) -p $(BUILD_DIR) --quiet
+	@git ls-files -z 'src/*.cpp' 'tests/*.cpp' | \
+		xargs -0 -r -P $(LINT_JOBS) -n 1 $(CLANG_TIDY) -p $(BUILD_DIR) --quiet
 
 check: ## Run format check, build, lint, and tests.
 	$(MAKE) format CHECK=1
