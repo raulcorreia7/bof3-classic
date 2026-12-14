@@ -42,7 +42,7 @@ if(MSVC)
     endforeach()
     target_link_options(bof3-classic PRIVATE "/EXPORT:SsFCALL,DATA")
 else()
-    set_property(TARGET bof3-classic PROPERTY LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,bof3_machine,bof3_psx")
+    set_property(TARGET bof3-classic PROPERTY LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,bof3_machine,bof3_psx,psyz")
 endif()
 target_compile_definitions(bof3-classic PRIVATE BOF3_VERSION="${PROJECT_VERSION}")
 target_link_libraries(
