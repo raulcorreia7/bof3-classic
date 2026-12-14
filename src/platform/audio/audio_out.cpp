@@ -33,7 +33,7 @@ bool SDLCALL WatchAudioAppEvent(void* userdata, SDL_Event* event)
 {
     return AudioOut::OnAppEventWatch(userdata, event);
 }
-} // namespace
+}
 
 void AudioStreamDeleter::operator()(SDL_AudioStream* stream) const noexcept
 {
@@ -241,4 +241,4 @@ void AudioOut::SetPaused(bool paused)
     }
 }
 
-} // namespace host
+}

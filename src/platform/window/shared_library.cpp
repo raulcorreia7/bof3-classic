@@ -43,7 +43,7 @@ void CloseSharedLibrary(void* handle) noexcept
     }
 }
 
-} // namespace
+}
 
 machine::SharedLibraryOps SdlSharedLibraryOps() noexcept
 {
@@ -54,4 +54,4 @@ machine::SharedLibraryOps SdlSharedLibraryOps() noexcept
     };
 }
 
-} // namespace host
+}

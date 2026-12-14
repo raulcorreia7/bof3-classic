@@ -99,7 +99,7 @@ void SetPads(const Pads& pads)
     psx::SetPadBuffer(1, disconnected);
 }
 
-} // namespace
+}
 
 Machine::Machine(const Game& game, psx::IVideo& video)
     : m_prev_console(psx::SetActiveConsole(&m_console)), m_game(game), m_video(video),
@@ -244,7 +244,7 @@ bool Machine::PlayLogoMovie()
 
 void Machine::OnFrameBoundary() {}
 
-} // namespace machine
+}
 
 // NOLINTBEGIN(readability-identifier-naming)
 extern "C"

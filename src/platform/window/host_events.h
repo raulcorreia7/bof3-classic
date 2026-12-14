@@ -26,4 +26,4 @@ public:
 void SetHostEventListener(HostEventPriority slot, IEventListener* listener) noexcept;
 void RemoveHostEventListener(HostEventPriority slot, const IEventListener* listener) noexcept;
 
-} // namespace host
+}

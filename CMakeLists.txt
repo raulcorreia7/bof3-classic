@@ -104,7 +104,6 @@ target_include_directories(
 
 add_subdirectory(third_party)
 
-set(BOF3_HAS_SDL TRUE)
 add_subdirectory(src/base)
 add_subdirectory(src/console)
 add_subdirectory(src/runtime)

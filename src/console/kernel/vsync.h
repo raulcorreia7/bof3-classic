@@ -201,4 +201,4 @@ void SetPadBuffer(int port, std::span<const char> buffer);
 
 [[nodiscard]] bool RestoreVSyncSnapshot(std::span<const std::uint8_t> data);
 
-} // namespace psx
+}

@@ -80,7 +80,7 @@ struct Log
     }
 };
 
-} // namespace core
+}
 
 #define BOF3_LOG(level, channel, ...)                                                              \
     do                                                                                             \

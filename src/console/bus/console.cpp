@@ -45,7 +45,6 @@ constexpr int kIrqRCnt2 = 6;
 constexpr int kBaseHBlankLine = 0x20;
 constexpr int kHBlankStep = 0x10;
 constexpr int kMaxIdleHBlankLine = 0xC0;
-// PSX-SPX GPU Video Timings: 3413 GPU cycles/HBlank (263 lines) NTSC, 3406 (314 lines) PAL.
 constexpr std::uint64_t kNtscGpuCyclesPerHBlank = 3413ULL;
 constexpr std::uint64_t kPalGpuCyclesPerHBlank = 3406ULL;
 constexpr int kNtscMaxHBlankLine = 262;
@@ -64,7 +63,7 @@ Console& DefaultConsole()
     return s_default_console;
 }
 
-} // namespace
+}
 
 int EventKernel::NextRand() noexcept
 {

@@ -48,4 +48,4 @@ private:
 bool InstallEmiLoader(machine::OverlayRegistry& registry, psx::IDiscSource& disc,
                       const EmiLoaderBindings& bindings);
 
-} // namespace bof3
+}

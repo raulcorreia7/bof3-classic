@@ -81,7 +81,6 @@ void RunPaced(const machine::LoadedGameModule& module, machine::Machine& machine
             }
             if (loading_title && !loading_continues)
             {
-                // Resume normal pacing before the opening sequence advances farther.
                 break;
             }
         }
@@ -177,8 +176,8 @@ int RunApp(int argc, char** argv)
     return 0;
 }
 
-} // namespace
-} // namespace classic
+}
+}
 
 int main(int argc, char** argv)
 {

@@ -165,7 +165,7 @@ std::uint32_t ScratchGuestToHostOffset(std::uint32_t off, bool external) noexcep
     }
     return off;
 }
-} // namespace
+}
 
 const std::uint8_t* MemoryArenas::Resolve(std::uint32_t ps1_addr) const noexcept
 {
@@ -200,7 +200,7 @@ std::uint32_t ScratchHostToGuestOffset(std::uint32_t host_off, bool external) no
     }
     return host_off;
 }
-} // namespace
+}
 
 std::uint32_t MemoryArenas::GuestAddress(const void* host) const noexcept
 {
@@ -241,7 +241,7 @@ MemoryArenas* SetActiveArenas(MemoryArenas* arenas) noexcept
     return prev;
 }
 
-} // namespace psx
+}
 
 // NOLINTBEGIN(readability-identifier-naming)
 extern "C"

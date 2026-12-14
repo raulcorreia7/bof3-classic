@@ -26,8 +26,6 @@ void ShutdownHostPlatform();
 [[nodiscard]] SDL_Window* HostWindow() noexcept;
 [[nodiscard]] bool IsHostWindowVisible() noexcept;
 [[nodiscard]] bool IsHostInBackground() noexcept;
-/// Who reacts to a timing reset (return from background). Each consumer clears only its own bit,
-/// so the frame pacer and the GPU presenter both see every reset.
 enum class TimingResetConsumer : std::uint8_t
 {
     Pacer = 1,
@@ -91,4 +89,4 @@ private:
     std::chrono::steady_clock::time_point m_prev_frame_tp{};
 };
 
-} // namespace host
+}
