@@ -246,5 +246,10 @@ extern "C"
     {
         _svm_auto_kof_mode = static_cast<char>(mode);
     }
+
+    int32_t Psyq_csqrt(int32_t a)
+    {
+        return static_cast<int32_t>(SquareRoot12(a));
+    }
 }
 // NOLINTEND(bugprone-reserved-identifier,readability-identifier-naming)
