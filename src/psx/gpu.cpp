@@ -1,4 +1,3 @@
-#include "psx/address_space.h"
 #include "psx/psyq/libetc.h"
 #include "psx/psyq/libgpu.h"
 #include "psx/video.h"
@@ -14,8 +13,6 @@
 #include <cstdint>
 #include <cstring>
 #include <span>
-#include <type_traits>
-#include <vector>
 
 namespace
 {
@@ -151,7 +148,6 @@ DRAWENV s_draw_env{};
 DISPENV s_disp_env{};
 
 constexpr std::size_t kGpuGlobalsPadBytes = 3U;
-
 
 std::uint32_t PackXY(int x, int y) noexcept
 {

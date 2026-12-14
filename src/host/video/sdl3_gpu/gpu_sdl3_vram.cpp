@@ -1,13 +1,11 @@
 #include "psx/address_space.h"
 #include "psx/psyq/libgpu.h"
-#include "psx/video.h"
 
 #include "core/endian.h"
 #include "core/hash.h"
-#include "core/log.h"
 #include "core/math.h"
-#include "host/video/video.h"
 #include "gpu_sdl3_internal.h"
+#include "host/video/video.h"
 
 #include <algorithm>
 #include <array>

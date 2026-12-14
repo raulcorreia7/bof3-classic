@@ -112,7 +112,6 @@ bool SeekFilePlatform(std::FILE* file, std::int64_t offset) noexcept;
 bool ReplaceFileAtomicPlatform(const std::filesystem::path& from, const std::filesystem::path& to,
                                std::string* error_out);
 
-
 struct ProcessImageRange
 {
     std::uintptr_t begin = 0U;

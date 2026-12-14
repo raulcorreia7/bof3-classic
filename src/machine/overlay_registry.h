@@ -74,7 +74,6 @@ public:
         return m_pending_transfer_image;
     }
 
-
     void SetOnChange(OnChangeFn on_change, void* user = nullptr)
     {
         m_on_change = on_change;
@@ -88,7 +87,6 @@ public:
             m_on_change(*this, m_on_change_user);
         }
     }
-
 
     void SetSlotHooks(SlotHooks hooks) { m_slot_hooks = hooks; }
 

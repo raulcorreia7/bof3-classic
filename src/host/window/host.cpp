@@ -559,8 +559,7 @@ PacedPlan PacedLoop::BeginTick(unsigned speed, bool uncapped)
     m_clock.SetSpeedRatio(1, 1);
     out.clock_plan = m_clock.Advance(dt_ns);
     out.vblanks = std::min(out.clock_plan.vblanks * mult, kMaxBatchVBlanks);
-    if (out.vblanks == 0U && !IsDriverVsyncActive() &&
-        out.clock_plan.time_to_next_tick_ns > 0)
+    if (out.vblanks == 0U && !IsDriverVsyncActive() && out.clock_plan.time_to_next_tick_ns > 0)
     {
         SleepPacedNs(core::Clamp<std::int64_t>(out.clock_plan.time_to_next_tick_ns, 0,
                                                m_clock.VBlankDurationNs()));

@@ -7,25 +7,20 @@
 #include "psx/console.h"
 #include "psx/disc.h"
 #include "psx/kernel.h"
-#include "psx/memcard.h"
 #include "psx/movie.h"
 #include "psx/psyq_ext.h"
-#include "psx/spu.h"
 #include "psx/video.h"
 #include "psx/vsync.h"
 
 #include "core/log.h"
 #include "machine/game.h"
-#include "machine/images.h"
 #include "machine/overlay_registry.h"
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <span>

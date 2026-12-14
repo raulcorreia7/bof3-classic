@@ -60,7 +60,7 @@ struct PadDeviceState
     float right_trigger = 0.0F;
 };
 
-namespace PadBit
+namespace PadBit // NOLINT(readability-identifier-naming)
 {
 inline constexpr std::uint16_t kSelect = 1U << 0U;
 inline constexpr std::uint16_t kL3 = 1U << 1U;

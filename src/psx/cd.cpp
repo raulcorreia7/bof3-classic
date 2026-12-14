@@ -1,6 +1,5 @@
 #include "psx/cd.h"
 
-#include "psx/address_space.h"
 #include "psx/bcd.h"
 #include "psx/cd_xa.h"
 #include "psx/console.h"
@@ -10,6 +9,7 @@
 #include "psx/psyq/_backend.h"
 #include "psx/psyq/kernel.h"
 #include "psx/psyq/libcd.h"
+#include "psx/vsync.h"
 
 #include "core/memory.h"
 
@@ -22,7 +22,6 @@
 #include <optional>
 #include <span>
 #include <string_view>
-#include <vector>
 
 // NOLINTBEGIN(readability-identifier-naming)
 extern "C"
@@ -81,6 +80,7 @@ constexpr std::size_t kStatusResultBytes = 4;
 // PS1 hardware CD-ROM drive timings in R3000A CPU cycles (33.8688 MHz, PSX-SPX
 // "CDROM - Response Timings" / KSM-440ACM drive specs).
 constexpr std::uint64_t kCpuHz = 33'868'800ULL;
+
 constexpr std::uint64_t RoundedCyclesPerVBlank(std::uint64_t rate_num, std::uint64_t rate_den)
 {
     return ((kCpuHz * rate_den) + (rate_num / 2ULL)) / rate_num;

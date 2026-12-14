@@ -4,14 +4,12 @@
 #include "psx/cd_xa.h"
 #include "psx/console.h"
 #include "psx/spu.h"
-
-#include "core/memory.h"
+#include "psx/vsync.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <libspu.h>
-#include <span>
 #include <vector>
 
 // NOLINTBEGIN(readability-identifier-naming)
