@@ -47,7 +47,6 @@ if(BOF3_HAS_SDL)
         kernel/kernel.cpp
         cdrom/movie.cpp
         kernel/psyq_ext.cpp
-        psyq_module_exports.c
         kernel/vsync.cpp
     )
     list(
