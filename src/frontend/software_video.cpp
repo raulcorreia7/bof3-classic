@@ -181,17 +181,6 @@ public:
 
     psx::FrameInfo GetFrameInfo() const override { return m_frame; }
 
-    // Classic saves through memory cards. GPU snapshots use backend-specific formats.
-    bool CaptureSnapshot(std::vector<std::uint8_t>&, std::vector<std::uint8_t>&) override
-    {
-        return false;
-    }
-
-    bool RestoreSnapshot(std::span<const std::uint8_t>, std::span<const std::uint8_t>) override
-    {
-        return false;
-    }
-
 private:
     Pixel Texel(int u, int v, int clut) const;
     void Plot(int x, int y, const Attributes& attr, const Paint& paint);

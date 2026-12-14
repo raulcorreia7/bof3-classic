@@ -131,13 +131,6 @@ public:
     int Close(int fd);
     std::uint32_t Lseek(int fd, std::uint32_t offset, int flag);
 
-    [[nodiscard]] static constexpr std::size_t SnapshotSize() noexcept
-    {
-        return static_cast<std::size_t>(kPortCount) * kMemCardSize;
-    }
-
-    [[nodiscard]] bool CaptureSnapshot(std::vector<std::uint8_t>& out);
-    [[nodiscard]] bool RestoreSnapshot(std::span<const std::uint8_t> data);
 
 private:
     struct CardImage
