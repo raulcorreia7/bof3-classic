@@ -86,15 +86,6 @@ public:
     [[nodiscard]] const std::uint8_t* Resolve(std::uint32_t ps1_addr) const noexcept;
     [[nodiscard]] std::uint32_t GuestAddress(const void* host) const noexcept;
 
-    [[nodiscard]] static constexpr std::size_t SnapshotSize() noexcept
-    {
-        return kArenaTotalBytes + kArenaScratchpadBytes;
-    }
-
-    [[nodiscard]] bool CanonicalizeScratchpad(std::span<std::uint8_t> out) const noexcept;
-    [[nodiscard]] bool RestoreCanonicalScratchpad(std::span<const std::uint8_t> in) noexcept;
-    [[nodiscard]] bool CaptureSnapshot(std::vector<std::uint8_t>& out) const;
-    [[nodiscard]] bool RestoreSnapshot(std::span<const std::uint8_t> in) noexcept;
 
 private:
     struct alignas(kArenaAlign) AlignedBlock
