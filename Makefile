@@ -5,7 +5,7 @@ BUILD_TYPE ?= RelWithDebInfo
 CMAKE_ARGS ?=
 JOBS ?= $(shell nproc 2>/dev/null || echo 4)
 LINT_JOBS ?=
-LINT_WORKERS = $(shell if [ '$(JOBS)' = 1 ] || [ '$(LINT_JOBS)' = 1 ] || [ '$(HEAVY_JOBS)' = 1 ]; then echo 1; else echo 2; fi)
+override LINT_WORKERS := $(if $(filter 1,$(JOBS) $(LINT_JOBS) $(HEAVY_JOBS)),1,2)
 DISC ?=
 CLANG_FORMAT ?= $(shell command -v clang-format || echo "uvx --quiet clang-format@20.1.8")
 CLANG_TIDY ?= clang-tidy
