@@ -30,7 +30,6 @@ class EmiLoader
 public:
     bool Install(machine::OverlayRegistry& registry, psx::IDiscSource& disc,
                  const EmiLoaderBindings& bindings);
-    void ResetPending();
     int OnLoadEntry(std::uint32_t load_arg, std::uint32_t first_word, std::uint32_t bytes_left);
 
     static EmiLoader* Active() noexcept;
@@ -48,6 +47,5 @@ private:
 
 bool InstallEmiLoader(machine::OverlayRegistry& registry, psx::IDiscSource& disc,
                       const EmiLoaderBindings& bindings);
-void ResetEmiPending();
 
 } // namespace bof3
