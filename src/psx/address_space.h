@@ -17,6 +17,7 @@ void SeedKernelRam();
 bool RestoreLowGuestRam(std::span<const std::uint8_t> bytes) noexcept;
 void ClearResidentRegions() noexcept;
 void RegisterResidentRegion(std::uint8_t* host_base, std::size_t size) noexcept;
+void RegisterModuleImage(const void* address) noexcept;
 
 inline bool InRam(std::uint32_t address)
 {

@@ -1,7 +1,12 @@
-set(_machine_sources overlay_registry.cpp)
+set(_machine_sources
+    game_module_loader.cpp
+    overlay_registry.cpp
+)
 
 set(_machine_headers
     game.h
+    game_module.h
+    game_module_loader.h
     images.h
     overlay_registry.h
 )
