@@ -25,10 +25,10 @@ int Port_PlayLogoMovie(void);
 void Port_OnFrameBoundary(void);
 void Port_SetResumeSite(uint8_t site);
 int Port_ActivateOverlay(uint32_t load_arg, uint32_t first_word, uint32_t bytes_left);
-#define DECOMP_PLAY_LOGO_MOVIE() Port_PlayLogoMovie()
-#define DECOMP_ON_FRAME_BOUNDARY() Port_OnFrameBoundary()
+#define HOOK_LOGO_MOVIE() Port_PlayLogoMovie()
+#define HOOK_FRAME_BOUNDARY() Port_OnFrameBoundary()
 #define HOOK_RESUME_SITE(site) Port_SetResumeSite((uint8_t)(site))
-#define DECOMP_EMI_LOAD_ENTRY(load_arg, first_word, sz)                                            \
+#define HOOK_EMI_LOAD_ENTRY(load_arg, first_word, sz)                                              \
     Port_ActivateOverlay((uint32_t)(load_arg), (uint32_t)(first_word), (uint32_t)(sz))
 
 #include "platform/mem.h"
