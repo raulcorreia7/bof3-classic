@@ -43,21 +43,21 @@ void ConfigureCards(const Config& cfg, const std::filesystem::path& cfg_dir)
     }
 }
 
-void RunPaced(const machine::Game& game, machine::Machine& machine, frontend::IHostVideo& video,
-              frontend::IHostAudio& audio, const frontend::IHostInput& input)
+void RunPaced(const machine::Game& game, machine::Machine& machine, host::IHostVideo& video,
+              host::IHostAudio& audio, const host::IHostInput& input)
 {
     auto close_audio = core::MakeScopeExit([&audio] { audio.Close(); });
     (void)audio.Open();
 
     const char* retail_timing = core::GetEnv("BOF3_RETAIL_TITLE_TIMING");
     const bool quick_title = retail_timing == nullptr || std::string_view(retail_timing) != "1";
-    frontend::PacedLoop loop(game.is_pal);
-    while (!frontend::QuitRequested())
+    host::PacedLoop loop(game.is_pal);
+    while (!host::QuitRequested())
     {
-        frontend::PollHostEvents();
-        frontend::ApplyPendingHostFullscreen();
+        host::PollHostEvents();
+        host::ApplyPendingHostFullscreen();
         const bool loading_title = quick_title && bof3::IsLoadingTitle();
-        const frontend::PacedPlan plan = loop.BeginTick(loading_title ? kTitleLoadSpeed : 1U);
+        const host::PacedPlan plan = loop.BeginTick(loading_title ? kTitleLoadSpeed : 1U);
         if (plan.slept || plan.vblanks == 0U)
         {
             continue;
@@ -106,10 +106,10 @@ std::unique_ptr<psx::IDiscSource> ResolveDisc(const Options& opt, const Config& 
 
 int ReportInitFailure(std::string_view title)
 {
-    const std::string_view err = frontend::LastHostInitError();
-    frontend::ShowHostErrorDialog(title,
+    const std::string_view err = host::LastHostInitError();
+    host::ShowHostErrorDialog(title,
                                   err.empty() ? "Video initialization failed." : err);
-    frontend::ShutdownPlatform();
+    host::ShutdownPlatform();
     return 1;
 }
 
@@ -128,9 +128,9 @@ int RunApp(int argc, char** argv)
         return 0;
     }
     const machine::Game& game = bof3::GameDescriptor();
-    const std::filesystem::path exe_dir = frontend::ExecutableDir();
+    const std::filesystem::path exe_dir = host::ExecutableDir();
     const std::filesystem::path cfg_dir =
-        frontend::ResolveConfigDir(game.config_name, FindConfigName(exe_dir));
+        host::ResolveConfigDir(game.config_name, FindConfigName(exe_dir));
     const Config cfg = LoadConfig(exe_dir, cfg_dir);
     auto disc = ResolveDisc(opt, cfg, exe_dir, game);
     if (!disc)
@@ -141,22 +141,22 @@ int RunApp(int argc, char** argv)
     }
     ApplyFaithfulDefaults(opt.fullscreen || cfg.fullscreen,
                           std::format("{} (Classic)", game.title));
-    if (!frontend::InitHostPlatform())
+    if (!host::InitHostPlatform())
     {
         return ReportInitFailure(game.title);
     }
-    frontend::IHostVideo& video = frontend::HostVideo();
+    host::IHostVideo& video = host::HostVideo();
     auto machine = machine::Machine::Create(*disc, game, video);
     if (!machine)
     {
         return ReportInitFailure(game.title);
     }
     ConfigureCards(cfg, cfg_dir);
-    frontend::DefaultPadHost input;
-    frontend::AudioOut audio;
+    host::DefaultPadHost input;
+    host::AudioOut audio;
     RunPaced(game, *machine, video, audio, input);
     machine.reset();
-    frontend::ShutdownPlatform();
+    host::ShutdownPlatform();
     core::Log::Close();
     return 0;
 }

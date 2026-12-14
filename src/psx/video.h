@@ -16,10 +16,6 @@ inline constexpr std::size_t kCanonicalVramHeight = 512U;
 inline constexpr std::size_t kCanonicalVramBytes =
     kCanonicalVramWidth * kCanonicalVramHeight * sizeof(std::uint16_t);
 inline constexpr int kRetailViewportWidth = 320;
-[[nodiscard]] constexpr int WidescreenHostExtraCols() noexcept
-{
-    return 0;
-}
 
 struct FrameInfo
 {

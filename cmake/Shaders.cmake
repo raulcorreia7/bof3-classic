@@ -1,5 +1,5 @@
 find_program(GLSLANG_VALIDATOR glslangValidator REQUIRED)
-set(_header "#pragma once\n#include <cstddef>\n#include <cstdint>\nnamespace frontend {\n")
+set(_header "#pragma once\n#include <cstddef>\n#include <cstdint>\nnamespace host {\n")
 foreach(_name IN ITEMS Psx Clear Present)
     foreach(_stage IN ITEMS Vert Frag)
         string(TOLOWER "${_name}.${_stage}" _shader)
