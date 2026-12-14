@@ -1,4 +1,4 @@
-#include "frontend/audio_out.h"
+#include "host/audio/audio_out.h"
 
 #include "psx/audio.h"
 

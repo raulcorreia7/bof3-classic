@@ -4,8 +4,8 @@
 #include "core/bits.h"
 #include "core/endian.h"
 #include "core/log.h"
-#include "frontend/host.h"
-#include "frontend/video_sdl3.h"
+#include "host/video/video.h"
+#include "host/window/host.h"
 #include <SDL3/SDL.h>
 
 #include <algorithm>

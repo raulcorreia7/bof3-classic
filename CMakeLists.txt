@@ -85,11 +85,11 @@ add_subdirectory(src/platform)
 add_subdirectory(src/core)
 add_subdirectory(src/psx)
 add_subdirectory(src/machine)
-add_subdirectory(src/frontend)
+add_subdirectory(src/host)
 add_subdirectory(src/game)
 add_subdirectory(src/classic)
 
-foreach(_hot_target IN ITEMS bof3_core bof3_psx bof3_frontend psyz)
+foreach(_hot_target IN ITEMS bof3_core bof3_psx bof3_host psyz)
     bof3_enable_hot_opt(${_hot_target})
 endforeach()
 

@@ -4,8 +4,8 @@
 
 #include "core/fs.h"
 #include "core/strings.h"
-#include "frontend/host.h"
-#include "frontend/video_sdl3.h"
+#include "host/video/video.h"
+#include "host/window/host.h"
 
 #include <cstddef>
 #include <filesystem>

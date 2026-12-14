@@ -2,7 +2,7 @@
 
 #include "core/bits.h"
 #include "core/math.h"
-#include "frontend/video_sdl3.h"
+#include "host/video/video.h"
 #include "gpu_sdl3_internal.h"
 
 #include <algorithm>

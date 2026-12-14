@@ -3,7 +3,7 @@
 #include "psx/pad_bits.h"
 
 #include "core/raii.h"
-#include "frontend/host.h"
+#include "host/window/host.h"
 
 #include <array>
 #include <cstddef>

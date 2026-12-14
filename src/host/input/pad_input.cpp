@@ -1,11 +1,11 @@
-#include "frontend/pad_input.h"
+#include "host/input/pad_input.h"
 
 #include "psx/pad_bits.h"
 
 #include "core/log.h"
 #include "core/math.h"
 #include "core/raii.h"
-#include "frontend/host.h"
+#include "host/window/host.h"
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_hints.h>
