@@ -78,6 +78,55 @@
             }
         },
         {
+            "name": "windows-x86-msvc",
+            "displayName": "Windows x86 (MSVC 32-bit full game + tests, static CRT)",
+            "inherits": "windows-msvc-base",
+            "architecture": {
+                "value": "x86",
+                "strategy": "external"
+            },
+            "toolset": {
+                "value": "host=x64",
+                "strategy": "external"
+            },
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+                "CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO": "/DEBUG /INCREMENTAL:NO",
+                "CMAKE_SHARED_LINKER_FLAGS_RELWITHDEBINFO": "/DEBUG /INCREMENTAL:NO"
+            }
+        },
+        {
+            "name": "windows-x86-msvc-release",
+            "displayName": "Windows x86 (MSVC 32-bit Release full game + tests, static CRT)",
+            "inherits": "windows-msvc-base",
+            "architecture": {
+                "value": "x86",
+                "strategy": "external"
+            },
+            "toolset": {
+                "value": "host=x64",
+                "strategy": "external"
+            },
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release"
+            }
+        },
+        {
+            "name": "windows-x86-msvc-wine",
+            "displayName": "Windows x86 cross-build via msvc-wine (MSVC 32-bit full game + tests, static CRT)",
+            "inherits": "windows-x86-msvc",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            },
+            "cacheVariables": {
+                "CMAKE_SYSTEM_NAME": "Windows",
+                "CMAKE_SYSTEM_PROCESSOR": "x86",
+                "CMAKE_CROSSCOMPILING_EMULATOR": "wine"
+            }
+        },
+        {
             "name": "windows-x64-mingw",
             "displayName": "Windows x64 (MSYS2 MinGW64 full game + tests)",
             "generator": "Ninja",
@@ -110,6 +159,18 @@
             "configurePreset": "windows-x64-msvc-wine"
         },
         {
+            "name": "windows-x86-msvc",
+            "configurePreset": "windows-x86-msvc"
+        },
+        {
+            "name": "windows-x86-msvc-release",
+            "configurePreset": "windows-x86-msvc-release"
+        },
+        {
+            "name": "windows-x86-msvc-wine",
+            "configurePreset": "windows-x86-msvc-wine"
+        },
+        {
             "name": "windows-x64-mingw",
             "configurePreset": "windows-x64-mingw"
         }
@@ -139,6 +200,21 @@
             "name": "windows-x64-msvc-wine",
             "inherits": "test-base",
             "configurePreset": "windows-x64-msvc-wine"
+        },
+        {
+            "name": "windows-x86-msvc",
+            "inherits": "test-base",
+            "configurePreset": "windows-x86-msvc"
+        },
+        {
+            "name": "windows-x86-msvc-release",
+            "inherits": "test-base",
+            "configurePreset": "windows-x86-msvc-release"
+        },
+        {
+            "name": "windows-x86-msvc-wine",
+            "inherits": "test-base",
+            "configurePreset": "windows-x86-msvc-wine"
         },
         {
             "name": "windows-x64-mingw",
