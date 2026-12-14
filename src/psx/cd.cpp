@@ -1,7 +1,7 @@
 #include "psx/cd.h"
 
 #include "psx/bcd.h"
-#include "psx/cd_xa.h"
+#include "psx/xa_decoder.h"
 #include "psx/console.h"
 #include "psx/disc.h"
 #include "psx/event_sink.h"
