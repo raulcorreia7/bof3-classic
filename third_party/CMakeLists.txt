@@ -14,7 +14,6 @@ set(PSYZ_SOURCES
     "${PSYZ_ROOT}/src/psyz/libgte.c"
     "${PSYZ_ROOT}/../decomp/src/libcd/c_002.c"
     "${PSYZ_ROOT}/../decomp/src/libcd/c_003.c"
-    "${PSYZ_ROOT}/../decomp/src/libcd/c_004.c"
     "${PSYZ_ROOT}/../decomp/src/libcd/c_005.c"
     "${PSYZ_ROOT}/../decomp/src/libcd/c_007.c"
     "${PSYZ_ROOT}/../decomp/src/libcd/c_008.c"
@@ -96,9 +95,7 @@ set(PSYZ_SOURCES
     "${PSYZ_ROOT}/../decomp/src/libsnd/ssinit_c.c"
     "${PSYZ_ROOT}/../decomp/src/libsnd/ssinit_h.c"
     "${PSYZ_ROOT}/../decomp/src/libsnd/ssloop.c"
-    "${PSYZ_ROOT}/../decomp/src/libsnd/ssopenp.c"
     "${PSYZ_ROOT}/../decomp/src/libsnd/ssopenpj.c"
-    "${PSYZ_ROOT}/../decomp/src/libsnd/ssopenq.c"
     "${PSYZ_ROOT}/../decomp/src/libsnd/ssopenqj.c"
     "${PSYZ_ROOT}/../decomp/src/libsnd/ssplay.c"
     "${PSYZ_ROOT}/../decomp/src/libsnd/ssquit.c"
@@ -155,16 +152,6 @@ set_source_files_properties(
     "${PSYZ_ROOT}/../decomp/src/libspu/spu.c"
     PROPERTIES COMPILE_DEFINITIONS "Psyz_SpuMemWrite=Psyz_SpuDmaWrite"
 )
-
-# Direct MSVC host exports cannot pull in these unused PsyQ routines. They reference
-# stream and non-J sequence handlers that Classic does not implement.
-if(MSVC)
-    list(REMOVE_ITEM PSYZ_SOURCES
-        "${PSYZ_ROOT}/../decomp/src/libcd/c_004.c"
-        "${PSYZ_ROOT}/../decomp/src/libsnd/ssopenp.c"
-        "${PSYZ_ROOT}/../decomp/src/libsnd/ssopenq.c"
-    )
-endif()
 
 add_library(psyz STATIC ${PSYZ_SOURCES})
 set_target_properties(

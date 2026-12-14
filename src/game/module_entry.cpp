@@ -1,5 +1,5 @@
 #include "console/bus/address_space.h"
-#include "game/game.h"
+#include "game/descriptor.h"
 
 #include "runtime/game.h"
 #include "runtime/game_module.h"
