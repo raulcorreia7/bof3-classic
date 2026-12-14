@@ -253,7 +253,7 @@ std::unique_ptr<IDiscSource> OpenTrack(const std::filesystem::path& image,
         return nullptr;
     }
 
-    core::MappedFile mapped = core::MappedFile::Open(bin, /*sequential=*/true);
+    core::MappedFile mapped = core::MappedFile::Open(bin, true);
     File track;
     if (mapped.IsOpen() && mapped.Size() != bytes)
     {

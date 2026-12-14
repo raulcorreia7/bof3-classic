@@ -29,7 +29,7 @@ SpeedRatio NormalizeSpeed(std::int64_t num, std::int64_t den) noexcept
     const std::int64_t g = std::gcd(q_num, kScaleDen);
     return {q_num / g, kScaleDen / g};
 }
-} // namespace
+}
 
 FrameClock::FrameClock(VideoStandard standard) noexcept : FrameClock(TickRateFor(standard)) {}
 
@@ -178,4 +178,4 @@ StepPlan FrameClock::Advance(std::int64_t host_dt_ns) noexcept
     return {vblanks, Alpha(), TimeToNextTickNs(), clamped};
 }
 
-} // namespace core
+}

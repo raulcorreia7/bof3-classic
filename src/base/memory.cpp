@@ -9,7 +9,7 @@
 namespace
 {
 constexpr std::size_t kMaxFormattedLength = 128;
-} // namespace
+}
 
 namespace core
 {
@@ -68,7 +68,7 @@ int StringCompareN(const char* a, const char* b, std::size_t n)
     return std::strncmp(a != nullptr ? a : "", b != nullptr ? b : "", n);
 }
 
-} // namespace core
+}
 
 extern "C" int CoreWriteFormatted(char* dst, const char* fmt, ...)
 {

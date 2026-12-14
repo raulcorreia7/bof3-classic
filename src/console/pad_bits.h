@@ -91,7 +91,7 @@ constexpr std::uint16_t ToPsyqMask(std::uint16_t wire_mask) noexcept
 {
     return FromPsyqMask(wire_mask);
 }
-} // namespace PadBit
+}
 
 struct DefaultPadBinding
 {
@@ -99,7 +99,6 @@ struct DefaultPadBinding
     std::string_view key;
 };
 
-// Default PlayStation pad map.
 inline constexpr std::array<DefaultPadBinding, 16> kDefaultPadBindings = {{
     {PadBit::kUp, "Up"},
     {PadBit::kDown, "Down"},
@@ -119,4 +118,4 @@ inline constexpr std::array<DefaultPadBinding, 16> kDefaultPadBindings = {{
     {PadBit::kSelect, "Backspace"},
 }};
 
-} // namespace psx
+}

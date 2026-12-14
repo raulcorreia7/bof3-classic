@@ -31,7 +31,7 @@ bool ExpectFailure(const std::filesystem::path& path, const machine::GameModuleH
     return true;
 }
 
-} // namespace
+}
 
 int main(int argc, char** argv)
 {

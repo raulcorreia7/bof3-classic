@@ -34,7 +34,7 @@ constexpr char ToUpperAsciiChar(char ch) noexcept
     return ch;
 }
 
-} // namespace
+}
 
 std::string_view TrimAscii(std::string_view text) noexcept
 {

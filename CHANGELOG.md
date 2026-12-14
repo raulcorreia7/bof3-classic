@@ -2,9 +2,16 @@
 
 ## Unreleased
 
+- Classic now loads the game as a separate shared library (`game.so`, `game.dylib` or `game.dll`)
+  beside the executable.
 - Fixed area setup in areas whose setup data continues past its first array
   (areas 003, 015, 026, 037, 045, 050 and 094).
+- Fixed music looping (sequence controllers 64, 98 and 99) and SPU sound bank DMA tail uploads.
+- Fixed memory card writes so a write that cannot be stored whole fails cleanly and leaves the
+  existing card unchanged.
 - Controllers plugged in during play open one per frame, even if an open fails.
+- Added MIT license, refreshed notices, MSVC build support, and offline builds from pinned
+  submodules plus vendored minicoro.
 
 ## 0.1.1 · 2026-12-13
 

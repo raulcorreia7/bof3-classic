@@ -4,7 +4,7 @@
 namespace
 {
 
-bool DummyOnBoot(psx::IDiscSource& /*disc*/, machine::OverlayRegistry& /*overlays*/)
+bool DummyOnBoot(psx::IDiscSource&, machine::OverlayRegistry&)
 {
     return true;
 }
@@ -27,7 +27,7 @@ const machine::Game kFixtureGame{
     .main = &DummyMain,
 };
 
-} // namespace
+}
 
 extern "C" BOF3_CLASSIC_MODULE_EXPORT bool
 ClassicGameModuleInit(const machine::GameModuleHost* host,

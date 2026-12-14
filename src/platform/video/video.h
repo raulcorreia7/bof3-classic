@@ -86,4 +86,4 @@ private:
 
 [[nodiscard]] CSDL3Video& DefaultVideo() noexcept;
 
-} // namespace host
+}

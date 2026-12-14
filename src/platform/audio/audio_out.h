@@ -73,4 +73,4 @@ private:
     psx::AudioRingResampler m_resampler;
 };
 
-} // namespace host
+}

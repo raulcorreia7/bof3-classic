@@ -38,4 +38,4 @@ struct Game
     void (*main)() = nullptr;
 };
 
-} // namespace machine
+}

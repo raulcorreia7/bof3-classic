@@ -8,8 +8,6 @@
 
 #include <stddef.h>
 
-// A record may contain 0xff operands. Only an opcode at a record boundary
-// can terminate a stream. Carry any partial record into the next region.
 int Bof3SetupPartEndsStream(const u8* bytes, size_t size, size_t* offset)
 {
     while (*offset < size)

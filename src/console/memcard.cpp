@@ -734,7 +734,6 @@ std::int32_t MemoryCards::TransferCardFd(int fd, void* buf, std::size_t count, b
         }
         return -1;
     };
-    // A write is all or nothing: the game treats any count but -1 as a complete save.
     if (is_write && length < count)
     {
         return fail();

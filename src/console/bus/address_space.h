@@ -37,4 +37,4 @@ void* DecodeGpuTagAddress(std::uint64_t addr) noexcept;
 [[nodiscard]] bool HasGpuTagHostFallback() noexcept;
 void ClearGpuTagHostFallback() noexcept;
 
-} // namespace psx
+}

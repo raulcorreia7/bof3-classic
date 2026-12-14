@@ -1,5 +1,6 @@
 set(_machine_sources
     game_module_loader.cpp
+    machine.cpp
     overlay_registry.cpp
 )
 
@@ -8,13 +9,9 @@ set(_machine_headers
     ../api/runtime/game_module.h
     game_module_loader.h
     ../api/runtime/images.h
+    machine.h
     ../api/runtime/overlay_registry.h
 )
-
-if(BOF3_HAS_SDL)
-    list(APPEND _machine_sources machine.cpp)
-    list(APPEND _machine_headers machine.h)
-endif()
 
 add_library(bof3_machine STATIC ${_machine_sources})
 target_sources(

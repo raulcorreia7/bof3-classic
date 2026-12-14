@@ -357,7 +357,7 @@ ProcessImageRange ComputeMainExecutableImageRange() noexcept
 {
     return ComputeImageRange(nullptr);
 }
-} // namespace
+}
 
 ProcessImageRange MainExecutableImageRange() noexcept
 {
