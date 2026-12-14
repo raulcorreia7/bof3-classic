@@ -155,32 +155,14 @@ bool EmiLoader::Install(machine::OverlayRegistry& registry, psx::IDiscSource& di
     registry.SetPendingTransferImage(std::nullopt);
     SetActive(this);
     registry.Activate(*exe);
-    registry.SetAfterRestore(&ResetEmiPending);
     registry.NotifyChanged();
     return true;
-}
-
-void EmiLoader::ResetPending()
-{
-    m_entry_image = nullptr;
-    if (m_registry != nullptr)
-    {
-        m_registry->SetPendingTransferImage(std::nullopt);
-    }
 }
 
 bool InstallEmiLoader(machine::OverlayRegistry& registry, psx::IDiscSource& disc,
                       const EmiLoaderBindings& bindings)
 {
     return DefaultLoader().Install(registry, disc, bindings);
-}
-
-void ResetEmiPending()
-{
-    if (EmiLoader* loader = EmiLoader::Active())
-    {
-        loader->ResetPending();
-    }
 }
 
 } // namespace bof3
