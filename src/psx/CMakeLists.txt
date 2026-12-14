@@ -12,6 +12,7 @@ set(_psx_sources
     resampler.cpp
     cd.cpp
     cd_xa.cpp
+    xa_decoder.cpp
     console.cpp
     disc.cpp
     disc_cue.cpp
@@ -27,6 +28,7 @@ set(_psx_headers
     resampler.h
     cd.h
     cd_xa.h
+    xa_decoder.h
     console.h
     disc.h
     memcard.h
