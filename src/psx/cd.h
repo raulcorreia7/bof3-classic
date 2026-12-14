@@ -99,9 +99,6 @@ public:
     [[nodiscard]] static std::uint64_t ReadStartOverheadCycles() noexcept;
     [[nodiscard]] static std::uint64_t PauseCycles(bool double_speed) noexcept;
 
-    [[nodiscard]] static std::size_t SnapshotSize() noexcept;
-    [[nodiscard]] bool CaptureSnapshot(std::vector<std::uint8_t>& out) const;
-    [[nodiscard]] bool RestoreSnapshot(std::span<const std::uint8_t> data);
 
     [[nodiscard]] static std::uint32_t PosToLba(const CdLocation& pos) noexcept;
 
@@ -190,8 +187,5 @@ void SetFastCdLoad(bool enabled);
 
 [[nodiscard]] bool IsFastCdLoadEnabled();
 
-[[nodiscard]] bool CaptureCdSnapshot(std::vector<std::uint8_t>& out);
-
-[[nodiscard]] bool RestoreCdSnapshot(std::span<const std::uint8_t> data);
 
 } // namespace psx
