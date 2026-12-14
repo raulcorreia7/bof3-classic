@@ -18,6 +18,9 @@
 #include "host/input/pad_input.h"
 #include "host/video/video.h"
 #include "host/window/host.h"
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_joystick.h>
 
 #include <array>
 #include <cmath>
@@ -338,6 +341,38 @@ void TestSpuDmaTailRounding()
     psx::SetActiveArenas(prev);
 }
 
+void TestHotAddedPadsOpenOnePerPoll()
+{
+    host::DefaultPadHost input;
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    const std::array ids{SDL_AttachVirtualJoystick(&desc), SDL_AttachVirtualJoystick(&desc)};
+    for (const SDL_JoystickID id : ids)
+    {
+        SDL_Event event{};
+        event.type = SDL_EVENT_GAMEPAD_ADDED;
+        event.gdevice.which = id;
+        input.OnEvent(event);
+    }
+    const auto open = [&ids]
+    {
+        return static_cast<int>(SDL_GetGamepadFromID(ids[0]) != nullptr) +
+               static_cast<int>(SDL_GetGamepadFromID(ids[1]) != nullptr);
+    };
+    CHECK(open() == 0);
+    (void)input.PollPort1();
+    CHECK(open() == 1);
+    (void)input.PollPort1();
+    CHECK(open() == 2);
+    for (const SDL_JoystickID id : ids)
+    {
+        (void)SDL_DetachVirtualJoystick(id);
+    }
+}
+
 } // namespace
 } // namespace classic::test
 
@@ -354,6 +389,7 @@ int main(int argc, char** argv)
     classic::test::TestSpuHardwareAccuracy();
     classic::test::TestSpuDmaTailRounding();
     classic::test::TestMemCardExplicitPathAndSerial();
+    classic::test::TestHotAddedPadsOpenOnePerPoll();
     CHECK(psx::CdDrive::CyclesPerVBlank(false) == 566'204ULL);
     CHECK(psx::CdDrive::CyclesPerVBlank(true) == 680'823ULL);
     CHECK(csqrt(0) == 0);
