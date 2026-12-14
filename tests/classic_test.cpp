@@ -1,6 +1,7 @@
 #include "psx/arena.h"
 #include "psx/cd.h"
 #include "psx/disc.h"
+#include "psx/event_sink.h"
 #include "psx/memcard.h"
 #include "psx/pad_bits.h"
 #include "psx/psyq/_backend.h"
