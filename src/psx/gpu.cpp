@@ -147,8 +147,6 @@ int s_graph_debug = 0;
 DRAWENV s_draw_env{};
 DISPENV s_disp_env{};
 
-constexpr std::size_t kGpuGlobalsPadBytes = 3U;
-
 std::uint32_t PackXY(int x, int y) noexcept
 {
     return (static_cast<std::uint32_t>(y) << kCoordHighShift) | static_cast<std::uint16_t>(x);
