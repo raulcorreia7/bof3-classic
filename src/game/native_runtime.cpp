@@ -217,6 +217,38 @@ void OnSlotForgetAll()
 
 } // namespace
 
+namespace
+{
+
+// Runs a stream that starts with `size` bytes at `script` and may continue into `rest`.
+// Returns false without running it when no end opcode is found.
+bool RunSetupParts(std::uint8_t* script, std::size_t size, std::span<const NativeStateRegion> rest)
+{
+    const std::uint8_t* bytes = script;
+    std::size_t offset = 0;
+    std::vector<std::uint8_t> joined;
+    while (Bof3SetupPartEndsStream(bytes, size, &offset) == 0)
+    {
+        if (rest.empty())
+        {
+            return false;
+        }
+        joined.insert(joined.end(), bytes, bytes + size);
+        bytes = static_cast<const std::uint8_t*>(rest.front().ptr);
+        size = rest.front().size;
+        rest = rest.subspan(1U);
+    }
+    if (!joined.empty())
+    {
+        joined.insert(joined.end(), bytes, bytes + size);
+        script = joined.data();
+    }
+    Bof3RunContiguousSetup(script);
+    return true;
+}
+
+} // namespace
+
 // Some area setup streams continue into the following arrays of their state chunk.
 // Keep those regions intact for snapshots and give the interpreter a contiguous copy.
 extern "C" void Area_RunSetupStream(std::uint8_t* script)
@@ -224,38 +256,25 @@ extern "C" void Area_RunSetupStream(std::uint8_t* script)
     const auto address = reinterpret_cast<std::uintptr_t>(script);
     const auto holds_script = [address](const NativeStateRegion& region)
     { return address - reinterpret_cast<std::uintptr_t>(region.ptr) < region.size; };
-    for (const NativeImage& image : std::span(native_images, native_image_count))
+    for (const NativeImage& image :
+         std::span(native_images, static_cast<std::size_t>(native_image_count)))
     {
-        for (const NativeStateChunk& chunk : std::span(image.state_chunks, image.state_chunk_count))
+        for (const NativeStateChunk& chunk :
+             std::span(image.state_chunks, static_cast<std::size_t>(image.state_chunk_count)))
         {
             const std::span records(chunk.regions, static_cast<std::size_t>(chunk.count));
-            auto part = std::ranges::find_if(records, holds_script);
+            const auto part = std::ranges::find_if(records, holds_script);
             if (part == records.end())
             {
                 continue;
             }
-            const std::uint8_t* bytes = script;
-            std::size_t size = part->size - (address - reinterpret_cast<std::uintptr_t>(part->ptr));
-            std::size_t offset = 0;
-            std::vector<std::uint8_t> joined;
-            while (Bof3SetupPartEndsStream(bytes, size, &offset) == 0)
+            const std::size_t size =
+                part->size - (address - reinterpret_cast<std::uintptr_t>(part->ptr));
+            const auto next = static_cast<std::size_t>(part - records.begin()) + 1U;
+            if (!RunSetupParts(script, size, records.subspan(next)))
             {
-                joined.insert(joined.end(), bytes, bytes + size);
-                if (++part == records.end())
-                {
-                    core::Log::Error("game", "area setup stream has no end: {}", image.id);
-                    return;
-                }
-                bytes = static_cast<const std::uint8_t*>(part->ptr);
-                size = part->size;
+                core::Log::Error("game", "area setup stream has no end: {}", image.id);
             }
-            if (joined.empty())
-            {
-                Bof3RunContiguousSetup(script);
-                return;
-            }
-            joined.insert(joined.end(), bytes, bytes + size);
-            Bof3RunContiguousSetup(joined.data());
             return;
         }
     }
