@@ -5,6 +5,7 @@
 #include "psx/pad_bits.h"
 #include "psx/psyq/_backend.h"
 #include "psx/psyq/libetc.h"
+#include "psx/psyq/kernel.h"
 #include "psx/psyq/libgte.h"
 #include "psx/spu.h"
 #include "psx/video.h"
@@ -19,6 +20,7 @@
 #include "host/video/video.h"
 #include "host/window/host.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -27,6 +29,7 @@
 #include <memory>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #define CHECK(expr) ::classic::test::Check((expr), #expr, __FILE__, __LINE__)
@@ -284,6 +287,88 @@ void TestMemCardExplicitPathAndSerial()
     CHECK(core::Fnv1a64Le16(std::span<const std::int16_t>(s16_words)) == core::Fnv1a64(le_bytes));
 }
 
+class CFailingCardStore final : public psx::ICardStore
+{
+public:
+    psx::CardReadStatus Read(int /*port*/, std::vector<std::uint8_t>& /*out*/) override
+    {
+        return psx::CardReadStatus::Missing;
+    }
+
+    bool Write(int port, std::span<const std::uint8_t> data) override
+    {
+        if (fail)
+        {
+            return false;
+        }
+        saved[static_cast<std::size_t>(port)].assign(data.begin(), data.end());
+        return true;
+    }
+
+    bool fail = false;
+    std::array<std::vector<std::uint8_t>, psx::kMemCardPortCount> saved{};
+};
+
+class CCardEvents final : public psx::IEventSink
+{
+public:
+    void Raise(std::uint32_t desc, std::uint32_t spec) override { events.emplace_back(desc, spec); }
+
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> events;
+};
+
+constexpr int kCardCreateOneBlock = (1 << 16) | 0x0200;
+constexpr int kCardWrite = 0x0002;
+constexpr int kCardAsync = 0x8000;
+
+void TestMemCardFailedPersistRollsBackWrite()
+{
+    CFailingCardStore store;
+    CCardEvents sink;
+    auto cards = std::make_unique<psx::MemoryCards>();
+    cards->SetStore(&store);
+    cards->SetEventSink(&sink);
+    const int fd = cards->Open("bu00:BASLUS-00422FAIL", kCardCreateOneBlock | kCardAsync);
+    CHECK(fd >= 0);
+    const std::vector<std::uint8_t> before = store.saved[0];
+    const std::vector<char> save(psx::kMemCardFrameSize * 2, 0x5A);
+
+    store.fail = true;
+    CHECK(cards->Write(fd, save.data(), save.size()) == -1);
+    CHECK(sink.events == std::vector{std::pair(static_cast<std::uint32_t>(SwCARD),
+                                               static_cast<std::uint32_t>(EvSpERROR))});
+    CHECK(std::ranges::equal(cards->Data(0), before));
+    store.fail = false;
+    CHECK(cards->Close(fd) == 0);
+    CHECK(store.saved[0] == before);
+
+    // The game's retry reopens, seeks and rewrites the whole buffer.
+    const int retry = cards->Open("bu00:BASLUS-00422FAIL", kCardWrite);
+    CHECK(cards->Write(retry, save.data(), save.size()) == static_cast<std::int32_t>(save.size()));
+    CHECK(cards->Close(retry) == 0);
+    CHECK(std::ranges::equal(store.saved[0], cards->Data(0)));
+    cards->SetStore(nullptr);
+}
+
+void TestMemCardTruncatedWriteFailsAndShortReadSucceeds()
+{
+    auto cards = std::make_unique<psx::MemoryCards>();
+    const int fd = cards->Open("bu00:BASLUS-00422TAIL", kCardCreateOneBlock);
+    CHECK(fd >= 0);
+    const std::vector<std::uint8_t> before(cards->Data(0).begin(), cards->Data(0).end());
+    std::vector<char> tail(psx::kMemCardFrameSize * 2, 0x33);
+    const auto last_frame =
+        static_cast<std::uint32_t>(psx::kMemCardBlockSize - psx::kMemCardFrameSize);
+
+    CHECK(cards->Lseek(fd, last_frame, SEEK_SET) == last_frame);
+    CHECK(cards->Write(fd, tail.data(), tail.size()) == -1);
+    CHECK(std::ranges::equal(cards->Data(0), before));
+    CHECK(cards->Lseek(fd, 0, SEEK_CUR) == last_frame);
+    CHECK(cards->Read(fd, tail.data(), tail.size()) ==
+          static_cast<std::int32_t>(psx::kMemCardFrameSize));
+    CHECK(cards->Close(fd) == 0);
+}
+
 extern "C"
 {
     void PsxBackend_SpuMemRead(unsigned int offset, void* dst, unsigned int size);
@@ -354,6 +439,8 @@ int main(int argc, char** argv)
     classic::test::TestSpuHardwareAccuracy();
     classic::test::TestSpuDmaTailRounding();
     classic::test::TestMemCardExplicitPathAndSerial();
+    classic::test::TestMemCardFailedPersistRollsBackWrite();
+    classic::test::TestMemCardTruncatedWriteFailsAndShortReadSucceeds();
     CHECK(psx::CdDrive::CyclesPerVBlank(false) == 566'204ULL);
     CHECK(psx::CdDrive::CyclesPerVBlank(true) == 680'823ULL);
     CHECK(csqrt(0) == 0);
