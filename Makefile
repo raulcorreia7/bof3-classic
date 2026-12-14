@@ -4,7 +4,8 @@ RELEASE_DIR ?= build-release
 BUILD_TYPE ?= RelWithDebInfo
 CMAKE_ARGS ?=
 JOBS ?= $(shell nproc 2>/dev/null || echo 4)
-LINT_JOBS ?= $(shell j='$(JOBS)'; if [ "$$j" = "1" ]; then echo 1; else echo 2; fi)
+LINT_JOBS ?=
+LINT_WORKERS = $(shell if [ '$(JOBS)' = 1 ] || [ '$(LINT_JOBS)' = 1 ] || [ '$(HEAVY_JOBS)' = 1 ]; then echo 1; else echo 2; fi)
 DISC ?=
 CLANG_FORMAT ?= $(shell command -v clang-format || echo "uvx --quiet clang-format@20.1.8")
 CLANG_TIDY ?= clang-tidy
@@ -44,7 +45,7 @@ format: ## Format C/C++ sources; CHECK=1 only verifies.
 
 lint: $(BUILD_DIR)/build.ninja ## Run clang-tidy on classic C++ sources (excludes decomp and PsyQ).
 	@git ls-files -z 'src/*.cpp' 'tests/*.cpp' | \
-		xargs -0 -r -P $(LINT_JOBS) -n 1 $(CLANG_TIDY) -p $(BUILD_DIR) --quiet
+		xargs -0 -r -P $(LINT_WORKERS) -n 1 $(CLANG_TIDY) -p $(BUILD_DIR) --quiet
 
 check: ## Run format check, build, lint, and tests.
 	$(MAKE) format CHECK=1
