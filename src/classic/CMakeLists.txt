@@ -24,13 +24,19 @@ target_link_libraries(
 target_include_directories(bof3_classic_config PUBLIC "${PROJECT_SOURCE_DIR}/src")
 
 add_executable(bof3-classic main.cpp)
+set_target_properties(
+    bof3-classic
+    PROPERTIES
+        ENABLE_EXPORTS ON
+        WINDOWS_EXPORT_ALL_SYMBOLS ON
+)
+target_compile_definitions(bof3-classic PRIVATE BOF3_VERSION="${PROJECT_VERSION}")
 target_link_libraries(
     bof3-classic
     PRIVATE
         bof3_classic_config
-        bof3_game
-        bof3_code
-        bof3_machine
+        $<LINK_LIBRARY:WHOLE_ARCHIVE,bof3_machine>
+        $<LINK_LIBRARY:WHOLE_ARCHIVE,bof3_psx>
         bof3_host
         ${_classic_psx_link}
         bof3_warnings
@@ -38,7 +44,10 @@ target_link_libraries(
 
 set(_classic_link_args "")
 if(NOT MSVC AND NOT APPLE)
-    list(APPEND _classic_link_args -static-libstdc++ -static-libgcc $<$<BOOL:${MINGW}>:-static>)
+    list(APPEND _classic_link_args -static-libstdc++ -static-libgcc)
+    if(MINGW)
+        list(APPEND _classic_link_args -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic)
+    endif()
 endif()
 target_link_options(bof3-classic PRIVATE ${_classic_link_args})
 
@@ -58,6 +67,33 @@ if(BUILD_TESTING)
     add_test(NAME classic_version COMMAND bof3-classic --version)
     add_test(NAME classic_help COMMAND bof3-classic --help)
     set_tests_properties(classic_test classic_version classic_help PROPERTIES
+        ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+    )
+
+    add_library(classic_valid_module SHARED "${PROJECT_SOURCE_DIR}/tests/fixtures/valid_game_module.cpp")
+    target_link_libraries(classic_valid_module PRIVATE $<COMPILE_ONLY:bof3_machine> bof3_warnings)
+    set_target_properties(classic_valid_module PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test_modules" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test_modules")
+
+    add_library(classic_bad_abi_module SHARED "${PROJECT_SOURCE_DIR}/tests/fixtures/bad_abi_game_module.cpp")
+    target_link_libraries(classic_bad_abi_module PRIVATE $<COMPILE_ONLY:bof3_machine> bof3_warnings)
+    set_target_properties(classic_bad_abi_module PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test_modules" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test_modules")
+
+    add_library(classic_no_entry_module SHARED "${PROJECT_SOURCE_DIR}/tests/fixtures/no_entry_game_module.cpp")
+    target_link_libraries(classic_no_entry_module PRIVATE bof3_warnings)
+    set_target_properties(classic_no_entry_module PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test_modules" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test_modules")
+
+    add_executable(classic_game_module_test "${PROJECT_SOURCE_DIR}/tests/game_module_test.cpp")
+    target_link_libraries(classic_game_module_test PRIVATE bof3_machine bof3_host bof3_warnings)
+    target_link_options(classic_game_module_test PRIVATE ${_classic_link_args})
+    add_test(
+        NAME classic_game_module_test
+        COMMAND
+            classic_game_module_test
+            "$<TARGET_FILE:classic_valid_module>"
+            "$<TARGET_FILE:classic_bad_abi_module>"
+            "$<TARGET_FILE:classic_no_entry_module>"
+    )
+    set_tests_properties(classic_game_module_test PROPERTIES
         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
     )
 endif()
