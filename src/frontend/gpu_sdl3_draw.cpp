@@ -2,7 +2,6 @@
 
 #include "core/bits.h"
 #include "core/math.h"
-#include "core/profile.h"
 #include "frontend/video_sdl3.h"
 #include "gpu_sdl3_internal.h"
 
@@ -1403,7 +1402,6 @@ extern "C"
             Draw_ResetBuffer();
             return;
         }
-        BOF3_ZONE_SCOPED_N("GPU::FlushBatch");
         if (!ActiveGpu().device && !InitPlatform())
         {
             Draw_ResetBuffer();

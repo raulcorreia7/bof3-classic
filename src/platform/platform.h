@@ -152,15 +152,6 @@ bool LocalTimePlatform(std::time_t seconds, std::tm& out) noexcept;
 
 [[nodiscard]] std::int64_t WallClockSecondsPlatform() noexcept;
 
-struct ProcessBinaryInfo
-{
-    bool supported = false;
-    std::uintptr_t module_base = 0U;
-    std::string build_id;
-    std::string executable_path;
-    std::string status;
-};
-
 struct ProcessImageRange
 {
     std::uintptr_t begin = 0U;
@@ -168,29 +159,6 @@ struct ProcessImageRange
 };
 
 [[nodiscard]] ProcessImageRange MainExecutableImageRange() noexcept;
-
-struct SymbolizedFrame
-{
-    std::uintptr_t address = 0U;
-    std::string symbol;
-    std::uintptr_t offset = 0U;
-    bool resolved = false;
-};
-
-struct SymbolizeResult
-{
-    bool supported = false;
-    bool ok = false;
-    std::string status;
-    std::vector<SymbolizedFrame> frames;
-};
-
-[[nodiscard]] ProcessBinaryInfo ReadProcessBinaryInfo();
-
-[[nodiscard]] SymbolizeResult SymbolizeAddressesPlatform(const std::filesystem::path& binary_path,
-                                                         std::string_view expected_build_id,
-                                                         std::uintptr_t module_base,
-                                                         std::span<const std::uintptr_t> addresses);
 
 struct MappedFileView
 {
