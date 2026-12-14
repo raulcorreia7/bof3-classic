@@ -1,5 +1,6 @@
 #include "game/native_runtime.h"
 
+#include "core/log.h"
 #include "machine/images.h"
 #include "machine/overlay_registry.h"
 #include "native_slots.h"
@@ -14,6 +15,9 @@
 // NOLINTBEGIN(readability-identifier-naming)
 extern "C"
 {
+    void Area_RunSetupStream(std::uint8_t* script);
+    int Bof3SetupPartEndsStream(const std::uint8_t* bytes, std::size_t size, std::size_t* offset);
+    void Bof3RunContiguousSetup(std::uint8_t* script);
     std::uint32_t* Bof3NativeEmiStepPtr(void);
     void* Bof3NativeSeqStateA(void);
     void* Bof3NativeSeqStateB(void);
@@ -212,6 +216,51 @@ void OnSlotForgetAll()
 }
 
 } // namespace
+
+// Some area setup streams continue into the following arrays of their state chunk.
+// Keep those regions intact for snapshots and give the interpreter a contiguous copy.
+extern "C" void Area_RunSetupStream(std::uint8_t* script)
+{
+    const auto address = reinterpret_cast<std::uintptr_t>(script);
+    const auto holds_script = [address](const NativeStateRegion& region)
+    { return address - reinterpret_cast<std::uintptr_t>(region.ptr) < region.size; };
+    for (const NativeImage& image : std::span(native_images, native_image_count))
+    {
+        for (const NativeStateChunk& chunk : std::span(image.state_chunks, image.state_chunk_count))
+        {
+            const std::span records(chunk.regions, static_cast<std::size_t>(chunk.count));
+            auto part = std::ranges::find_if(records, holds_script);
+            if (part == records.end())
+            {
+                continue;
+            }
+            const std::uint8_t* bytes = script;
+            std::size_t size = part->size - (address - reinterpret_cast<std::uintptr_t>(part->ptr));
+            std::size_t offset = 0;
+            std::vector<std::uint8_t> joined;
+            while (Bof3SetupPartEndsStream(bytes, size, &offset) == 0)
+            {
+                joined.insert(joined.end(), bytes, bytes + size);
+                if (++part == records.end())
+                {
+                    core::Log::Error("game", "area setup stream has no end: {}", image.id);
+                    return;
+                }
+                bytes = static_cast<const std::uint8_t*>(part->ptr);
+                size = part->size;
+            }
+            if (joined.empty())
+            {
+                Bof3RunContiguousSetup(script);
+                return;
+            }
+            joined.insert(joined.end(), bytes, bytes + size);
+            Bof3RunContiguousSetup(joined.data());
+            return;
+        }
+    }
+    Bof3RunContiguousSetup(script);
+}
 
 std::span<const machine::ProgramImage> NativeProgramImages()
 {

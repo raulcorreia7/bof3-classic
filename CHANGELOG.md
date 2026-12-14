@@ -1,5 +1,10 @@
 # Classic changelog
 
+## Unreleased
+
+- Fixed area setup in areas whose setup data continues past its first array
+  (areas 003, 015, 026, 037, 045, 050 and 094).
+
 ## 0.1.1 · 2026-12-13
 
 - Re-release with the Breath of Fire III decompilation pinned to `2d653ef`,
