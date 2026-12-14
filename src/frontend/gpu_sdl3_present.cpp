@@ -4,7 +4,6 @@
 #include "core/bits.h"
 #include "core/log.h"
 #include "core/math.h"
-#include "core/profile.h"
 #include "core/raii.h"
 #include "frontend/host.h"
 #include "frontend/video_sdl3.h"
@@ -470,7 +469,6 @@ using namespace gpu_detail;
 
 void PresentDisplay(bool flush_pending)
 {
-    BOF3_ZONE_SCOPED_N("GPU::PresentDisplay");
     if (ConsumeHostTimingReset(TimingResetConsumer::Gpu))
     {
         ActiveGpu().last_frame_time = SDL_GetPerformanceCounter();
