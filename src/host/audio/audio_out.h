@@ -20,18 +20,30 @@ struct AudioStreamDeleter
 
 using UniqueAudioStream = core::UniqueHandle<SDL_AudioStream, AudioStreamDeleter>;
 
-class AudioOut
+class IHostAudio
+{
+public:
+    virtual ~IHostAudio() = default;
+
+    virtual bool Open() = 0;
+    virtual void Close() = 0;
+    virtual void PushVBlank(std::span<const std::int16_t> stereo_samples,
+                            unsigned ff_substeps = 1U) = 0;
+};
+
+class AudioOut final : public IHostAudio
 {
 public:
     AudioOut() = default;
-    ~AudioOut();
+    ~AudioOut() override;
 
     AudioOut(const AudioOut&) = delete;
     AudioOut& operator=(const AudioOut&) = delete;
 
-    bool Open();
-    void Close();
-    void PushVBlank(std::span<const std::int16_t> stereo_samples, unsigned ff_substeps = 1U);
+    bool Open() override;
+    void Close() override;
+    void PushVBlank(std::span<const std::int16_t> stereo_samples,
+                    unsigned ff_substeps = 1U) override;
 
     [[nodiscard]] bool IsOutputMuted() const noexcept { return false; }
 
