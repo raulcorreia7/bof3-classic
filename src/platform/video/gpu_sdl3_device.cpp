@@ -216,7 +216,7 @@ void WaitFence(SDL_GPUDevice* dev, const GpuFenceHandle& fence)
     }
 }
 
-} // namespace
+}
 
 GpuContext& ActiveGpu()
 {
@@ -407,7 +407,7 @@ void GpuPrepareForSurfaceChange()
     SDL_WaitForGPUIdle(ActiveGpu().device.get());
 }
 
-} // namespace gpu_detail
+}
 
 using namespace gpu_detail;
 
@@ -576,7 +576,7 @@ CSDL3Video& DefaultVideo() noexcept
     return s_video;
 }
 
-} // namespace host
+}
 
 // NOLINTBEGIN(readability-identifier-naming)
 extern "C"

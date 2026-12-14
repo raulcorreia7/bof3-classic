@@ -216,13 +216,11 @@ void OnSlotForgetAll()
     native_slot_reset();
 }
 
-} // namespace
+}
 
 namespace
 {
 
-// Runs a stream that starts with `size` bytes at `script` and may continue into `rest`.
-// Returns false without running it when no end opcode is found.
 bool RunSetupParts(std::uint8_t* script, std::size_t size, std::span<const NativeStateRegion> rest)
 {
     const std::uint8_t* bytes = script;
@@ -248,10 +246,8 @@ bool RunSetupParts(std::uint8_t* script, std::size_t size, std::span<const Nativ
     return true;
 }
 
-} // namespace
+}
 
-// Some area setup streams continue into the following arrays of their state chunk.
-// Keep those regions intact for snapshots and give the interpreter a contiguous copy.
 extern "C" void Area_RunSetupStream(std::uint8_t* script)
 {
     const auto address = reinterpret_cast<std::uintptr_t>(script);
@@ -316,4 +312,4 @@ void NativeResetAll()
     native_state_reset_all();
 }
 
-} // namespace bof3
+}

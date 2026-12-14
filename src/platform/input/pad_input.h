@@ -96,11 +96,10 @@ private:
     void ReleaseFinger(std::uint64_t id) noexcept;
     [[nodiscard]] std::uint16_t PollTouch() const noexcept;
 
-    // Hot-added pads open one per poll; a slow or failing open must not stack up in one frame.
     mutable GamepadPool m_pads;
     mutable std::vector<std::uint32_t> m_pending_pads;
     std::array<TouchFinger, kMaxTouchFingers> m_fingers{};
     std::size_t m_finger_count = 0U;
 };
 
-} // namespace host
+}

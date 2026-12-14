@@ -234,7 +234,7 @@ struct ReadbackEntry
     GpuPacketWord* dst = nullptr;
 };
 
-} // namespace gpu_detail
+}
 
 struct GpuContext
 {
@@ -418,5 +418,5 @@ bool DownloadTextureRegion(SDL_GPUTexture* tex, int x, int y, int w, int h, std:
 
 void PresentFrame(bool flush_pending = true);
 
-} // namespace gpu_detail
-} // namespace host
+}
+}

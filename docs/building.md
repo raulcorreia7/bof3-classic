@@ -25,7 +25,8 @@ ctest --test-dir build --output-on-failure
 cmake --install build --prefix install
 ```
 
-The install copies the executable with `README.md`, `CHANGELOG.md` and `NOTICE`.
+The install copies the executable, the game module (`game.so`, `game.dylib` or `game.dll`),
+`README.md`, `CHANGELOG.md`, `LICENSE`, `NOTICE` and `NOTICE-game`.
 
 ## Sources
 

@@ -142,7 +142,7 @@ private:
     std::array<std::uint8_t, kResultBytes> m_pending_result{};
     std::size_t m_last_result_size = 0;
     std::size_t m_pending_result_size = 0;
-    int m_last_interrupt = 2; // CdlComplete
+    int m_last_interrupt = 2;
     std::uint32_t m_lba = 0;
     std::uint32_t m_head_lba = 0;
     unsigned m_getsector_calls = 0;
@@ -186,4 +186,4 @@ void SetFastCdLoad(bool enabled);
 
 [[nodiscard]] bool IsFastCdLoadEnabled();
 
-} // namespace psx
+}

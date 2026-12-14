@@ -30,7 +30,7 @@ constexpr int kDither[4][4] = {{-4, 0, -3, 1}, {2, -2, 3, -1}, {-3, 1, -4, 0}, {
 
 using Word = std::uint32_t;
 using Pixel = std::uint16_t;
-using Attributes = std::array<int, 5>; // R, G, B, U, V
+using Attributes = std::array<int, 5>;
 
 struct Vertex
 {
@@ -57,7 +57,6 @@ struct Plane
     int At(int x, int y) const { return static_cast<int>((base + dx * x + dy * y) >> 12); }
 };
 
-// Interpolate from the leftmost vertex, with 12 fractional bits and truncating gradients.
 Plane AttributePlane(const Vertex& a, const Vertex& b, const Vertex& c, int area, std::size_t index)
 {
     const std::int64_t u = (b.attributes[index] - a.attributes[index]) * kOne;
@@ -73,7 +72,6 @@ int FloorDiv(int numerator, int denominator)
     return numerator / denominator - (numerator % denominator < 0 ? 1 : 0);
 }
 
-// A shared edge belongs to exactly one triangle, including for translucent quads.
 void ClipRow(const Vertex& a, const Vertex& b, int y, int& left, int& right)
 {
     const int dx = b.x - a.x;
@@ -618,7 +616,7 @@ void SoftwareVideo::Present(bool)
     }
 }
 
-} // namespace
+}
 
 std::unique_ptr<IHostVideo> CreateSoftwareVideo(SDL_Window* window)
 {
@@ -629,4 +627,4 @@ std::unique_ptr<IHostVideo> CreateSoftwareVideo(SDL_Window* window)
     }
     return video;
 }
-} // namespace host
+}

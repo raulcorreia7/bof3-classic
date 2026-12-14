@@ -99,4 +99,4 @@ public:
 [[nodiscard]] IVideo* ActiveVideo() noexcept;
 IVideo* SetActiveVideo(IVideo* video) noexcept;
 
-} // namespace psx
+}

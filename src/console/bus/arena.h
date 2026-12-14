@@ -115,7 +115,7 @@ private:
 MemoryArenas* SetActiveArenas(MemoryArenas* arenas) noexcept;
 void BindDefaultArenas(std::uint8_t* slab, std::uint8_t* scratchpad) noexcept;
 
-} // namespace psx
+}
 
 // NOLINTBEGIN(readability-identifier-naming)
 extern "C"

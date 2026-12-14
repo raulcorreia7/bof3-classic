@@ -59,7 +59,7 @@ void ApplyConfigEntry(std::string_view key, std::string_view val, Config& out)
     }
 }
 
-} // namespace
+}
 
 Options ParseOptions(int argc, char** argv)
 {
@@ -172,4 +172,4 @@ void ApplyFaithfulDefaults(bool fullscreen, std::string_view title)
     }
 }
 
-} // namespace classic
+}

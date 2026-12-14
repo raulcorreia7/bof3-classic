@@ -77,8 +77,6 @@ constexpr std::size_t kUserOffset = 24;
 constexpr std::size_t kHeaderGetSize = 12;
 constexpr std::size_t kStatusResultBytes = 4;
 
-// PS1 hardware CD-ROM drive timings in R3000A CPU cycles (33.8688 MHz, PSX-SPX
-// "CDROM - Response Timings" / KSM-440ACM drive specs).
 constexpr std::uint64_t kCpuHz = 33'868'800ULL;
 
 constexpr std::uint64_t RoundedCyclesPerVBlank(std::uint64_t rate_num, std::uint64_t rate_den)
@@ -90,23 +88,23 @@ constexpr std::uint64_t kCyclesPerVBlankNtsc =
     RoundedCyclesPerVBlank(psx::kNtscRateNum, psx::kNtscRateDen);
 constexpr std::uint64_t kCyclesPerVBlankPal =
     RoundedCyclesPerVBlank(psx::kPalRateNum, psx::kPalRateDen);
-constexpr std::uint64_t kSectorCycles1x = kCpuHz / 75ULL; // 451,584 cycles (13.33 ms)
-constexpr std::uint64_t kSectorCycles2x = kCpuHz / 150ULL; // 225,792 cycles (6.67 ms)
+constexpr std::uint64_t kSectorCycles1x = kCpuHz / 75ULL;
+constexpr std::uint64_t kSectorCycles2x = kCpuHz / 150ULL;
 constexpr std::uint64_t kMaxBudgetSectors = 16ULL;
-constexpr std::uint64_t kFirstResponseCycles = 0xC4E1ULL; // ~1.49 ms INT3 ACK
-constexpr std::uint64_t kSeekMinCycles = 0x10000ULL; // ~1.94 ms zero-distance settle
+constexpr std::uint64_t kFirstResponseCycles = 0xC4E1ULL;
+constexpr std::uint64_t kSeekMinCycles = 0x10000ULL;
 constexpr std::uint64_t kSeekBaseCycles = 677'376ULL; // 20 ms track jump base
 constexpr std::uint64_t kSeekFullStrokeCycles = 15'240'960ULL; // 450 ms full-disc stroke
-constexpr std::uint64_t kDiscSectors = 333'000ULL; // 74 min disc capacity
-constexpr std::uint64_t kSpinUpCycles = kCpuHz; // 1.0 s spindle spin-up
-constexpr std::uint64_t kSpeedSwitchCycles = 5'080'320ULL; // 150 ms 1x<->2x speed switch
-constexpr std::uint64_t kPauseCycles1x = 0x21181CULL; // ~64.0 ms pause from 1x read
-constexpr std::uint64_t kPauseCycles2x = 0x10BD93ULL; // ~32.4 ms pause from 2x read
-constexpr std::uint64_t kPauseIdleCycles = 0x1DF2ULL; // ~0.23 ms pause while idle
-constexpr std::uint64_t kStopSpinningCycles = 13'863'626ULL; // ~409 ms spindle stop
-constexpr std::uint64_t kStopIdleCycles = 0x18A6ULL; // ~0.19 ms stop while stopped
-constexpr std::uint64_t kInitCycles = 0x40000ULL; // ~7.7 ms CdlReset warm init
-constexpr std::uint64_t kReadStartCycles = 0x30000ULL; // ~5.8 ms read/play lock-on
+constexpr std::uint64_t kDiscSectors = 333'000ULL;
+constexpr std::uint64_t kSpinUpCycles = kCpuHz;
+constexpr std::uint64_t kSpeedSwitchCycles = 5'080'320ULL;
+constexpr std::uint64_t kPauseCycles1x = 0x21181CULL;
+constexpr std::uint64_t kPauseCycles2x = 0x10BD93ULL;
+constexpr std::uint64_t kPauseIdleCycles = 0x1DF2ULL;
+constexpr std::uint64_t kStopSpinningCycles = 13'863'626ULL;
+constexpr std::uint64_t kStopIdleCycles = 0x18A6ULL;
+constexpr std::uint64_t kInitCycles = 0x40000ULL;
+constexpr std::uint64_t kReadStartCycles = 0x30000ULL;
 constexpr std::size_t kSectorUserSize = 2048;
 constexpr std::size_t kSectorRawUserSize = 2328;
 constexpr std::size_t kSectorWholeSize = 2340;
@@ -153,7 +151,7 @@ CdDrive& ActiveCd()
     return console->cd;
 }
 
-} // namespace
+}
 
 std::uint32_t CdDrive::PosToLba(const CdLocation& pos) noexcept
 {
@@ -726,8 +724,6 @@ int CdDrive::ControlWrite(std::uint8_t command, const std::uint8_t* param, std::
     }
     if (m_pending_cmd_cycles > 0U)
     {
-        // Two-response command: INT3 ACK has been returned; INT2 (CdlComplete) will fire after
-        // the modelled mechanical/controller latency elapses in DeliverSectors().
         return 0;
     }
     if (async_ack && (!m_fast_load || (m_mode & CdlModeRT) != 0U))
@@ -977,7 +973,7 @@ bool IsFastCdLoadEnabled()
     return ActiveCd().FastLoadEnabled();
 }
 
-} // namespace psx
+}
 
 // NOLINTBEGIN(readability-identifier-naming)
 extern "C"

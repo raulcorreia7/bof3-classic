@@ -12,12 +12,10 @@
 #define BOF3_CLASSIC_MODULE_EXPORT __attribute__((visibility("default")))
 #endif
 
-// ABI contract: bof3-classic and its game module (game.so / game.dylib / game.dll) are built
-// together by the same toolchain, C++ standard library, and CRT.
 namespace machine
 {
 
-constexpr std::uint32_t kGameModuleMagic = 0x424F4643U; // "BOFC"
+constexpr std::uint32_t kGameModuleMagic = 0x424F4643U;
 constexpr std::uint32_t kGameModuleAbiVersion = 1U;
 constexpr const char* kGameModuleEntrySymbol = "ClassicGameModuleInit";
 constexpr std::string_view kGameModuleId = "bof3-classic";
@@ -46,4 +44,4 @@ struct GameModuleDescriptor
 
 using GameModuleInitFn = bool (*)(const GameModuleHost* host, GameModuleDescriptor* out_descriptor);
 
-} // namespace machine
+}

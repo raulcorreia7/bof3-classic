@@ -7,4 +7,4 @@ namespace host
 
 [[nodiscard]] machine::SharedLibraryOps SdlSharedLibraryOps() noexcept;
 
-} // namespace host
+}

@@ -45,7 +45,7 @@ void WriteLine(std::FILE* out, LogLevel level, std::string_view category, std::s
                  category.data(), static_cast<int>(message.size()), message.data());
 }
 
-} // namespace
+}
 
 void Log::SetLevel(Level level) noexcept
 {
@@ -124,4 +124,4 @@ void Log::Write(Level level, std::string_view category, std::string_view message
     }
 }
 
-} // namespace core
+}
