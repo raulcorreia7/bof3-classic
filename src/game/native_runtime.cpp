@@ -1,9 +1,10 @@
 #include "game/native_runtime.h"
 
-#include "core/log.h"
-#include "machine/images.h"
-#include "machine/overlay_registry.h"
+#include "base/log.h"
+
 #include "native_slots.h"
+#include "runtime/images.h"
+#include "runtime/overlay_registry.h"
 
 #include <algorithm>
 #include <array>

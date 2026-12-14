@@ -146,7 +146,7 @@ set(PSYZ_SOURCES
     "${PSYZ_ROOT}/../decomp/src/libpress/libpress.c"
     "${PSYZ_ROOT}/src/psyz/mdec.c"
     "${PSYZ_ROOT}/src/psyz/vlc.c"
-    "${PROJECT_SOURCE_DIR}/src/psx/snd/libsnd.c"
+    "${PROJECT_SOURCE_DIR}/src/console/spu/libsnd.c"
     "${PSYZ_ROOT}/src/psyz/libgte_sw_sqrt.c"
 )
 
@@ -175,12 +175,12 @@ target_include_directories(
 )
 
 if(MSVC)
-    target_compile_options(psyz PRIVATE "/FI${PROJECT_SOURCE_DIR}/src/psx/psyz_renames.h")
+    target_compile_options(psyz PRIVATE "/FI${PROJECT_SOURCE_DIR}/src/console/kernel/psyz_renames.h")
 else()
     target_compile_options(
         psyz
         PRIVATE
-            "SHELL:-include \"${PROJECT_SOURCE_DIR}/src/psx/psyz_renames.h\""
+            "SHELL:-include \"${PROJECT_SOURCE_DIR}/src/console/kernel/psyz_renames.h\""
             "-fmacro-prefix-map=${psyz_SOURCE_DIR}/="
     )
 endif()

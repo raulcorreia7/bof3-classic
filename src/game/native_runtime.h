@@ -1,7 +1,7 @@
 #pragma once
 
-#include "machine/images.h"
-#include "machine/overlay_registry.h"
+#include "runtime/images.h"
+#include "runtime/overlay_registry.h"
 
 #include <cstdint>
 #include <span>
