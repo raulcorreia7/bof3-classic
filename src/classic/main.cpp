@@ -43,10 +43,9 @@ void ConfigureCards(const Config& cfg, const std::filesystem::path& cfg_dir)
     }
 }
 
-void RunPaced(const machine::Game& game, machine::Machine& machine, frontend::IHostVideo& video)
+void RunPaced(const machine::Game& game, machine::Machine& machine, frontend::IHostVideo& video,
+              frontend::IHostAudio& audio, const frontend::IHostInput& input)
 {
-    frontend::DefaultPadHost input;
-    frontend::AudioOut audio;
     auto close_audio = core::MakeScopeExit([&audio] { audio.Close(); });
     (void)audio.Open();
 
@@ -153,7 +152,9 @@ int RunApp(int argc, char** argv)
         return ReportInitFailure(game.title);
     }
     ConfigureCards(cfg, cfg_dir);
-    RunPaced(game, *machine, video);
+    frontend::DefaultPadHost input;
+    frontend::AudioOut audio;
+    RunPaced(game, *machine, video, audio, input);
     machine.reset();
     frontend::ShutdownPlatform();
     core::Log::Close();
