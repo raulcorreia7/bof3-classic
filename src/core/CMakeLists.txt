@@ -1,7 +1,6 @@
 add_library(
     bof3_core
     STATIC
-    arena.cpp
     clock.cpp
     fs.cpp
     log.cpp
