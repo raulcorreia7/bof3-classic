@@ -11,8 +11,10 @@ Build Classic from source to change the port or run its tests. Players can use t
 - `glslangValidator`
 
 On Linux, install the development packages for your window system and audio devices so SDL can
-build its drivers. On Windows, use a MinGW-w64 shell with the compiler, Python, CMake, Ninja, Git,
-glslang and standard Unix utilities on `PATH`.
+build its drivers. On Windows, use either a Visual Studio x64 Developer shell with the MSVC presets
+(`cmake --preset windows-x64-msvc` or `windows-x64-msvc-release`) or an MSYS2 MinGW-w64 shell
+(`cmake --preset windows-x64-mingw`) with the compiler, Python, CMake, Ninja, Git and glslang on
+`PATH`. For Linux cross-builds through `msvc-wine`, use `windows-x64-msvc-wine`.
 
 ## Build, test and install
 
