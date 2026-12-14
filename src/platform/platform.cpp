@@ -8,7 +8,6 @@
 #include <filesystem>
 #include <limits>
 #include <string>
-#include <string_view>
 #include <system_error>
 
 #if CORE_PLATFORM_LINUX
@@ -21,11 +20,12 @@
 #include <sys/types.h>
 #include <unistd.h>
 #elif CORE_PLATFORM_MACOS
+#include <mach-o/dyld.h>
+#include <mach-o/loader.h>
+
 #include <csignal>
 #include <execinfo.h>
 #include <fcntl.h>
-#include <mach-o/dyld.h>
-#include <mach-o/loader.h>
 #include <mach/mach.h>
 #include <stdio.h> // NOLINT(modernize-deprecated-headers)
 #include <sys/mman.h>
@@ -131,7 +131,6 @@ bool ReplaceFileAtomicPlatform(const std::filesystem::path& from, const std::fil
     return true;
 #endif
 }
-
 
 namespace
 {

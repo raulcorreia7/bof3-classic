@@ -86,7 +86,6 @@ public:
     [[nodiscard]] const std::uint8_t* Resolve(std::uint32_t ps1_addr) const noexcept;
     [[nodiscard]] std::uint32_t GuestAddress(const void* host) const noexcept;
 
-
 private:
     struct alignas(kArenaAlign) AlignedBlock
     {

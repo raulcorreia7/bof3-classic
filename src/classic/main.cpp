@@ -107,8 +107,7 @@ std::unique_ptr<psx::IDiscSource> ResolveDisc(const Options& opt, const Config& 
 int ReportInitFailure(std::string_view title)
 {
     const std::string_view err = host::LastHostInitError();
-    host::ShowHostErrorDialog(title,
-                                  err.empty() ? "Video initialization failed." : err);
+    host::ShowHostErrorDialog(title, err.empty() ? "Video initialization failed." : err);
     host::ShutdownPlatform();
     return 1;
 }

@@ -131,7 +131,6 @@ public:
     int Close(int fd);
     std::uint32_t Lseek(int fd, std::uint32_t offset, int flag);
 
-
 private:
     struct CardImage
     {

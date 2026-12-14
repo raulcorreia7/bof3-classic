@@ -1,8 +1,5 @@
 #include "psx/arena.h"
 
-#include "psx/address_space.h"
-
-#include "core/endian.h"
 #include "core/memory.h"
 #include "platform/platform.h"
 
@@ -11,7 +8,6 @@
 #include <cstring>
 #include <memory>
 #include <span>
-#include <vector>
 
 namespace psx
 {

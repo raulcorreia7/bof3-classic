@@ -6,7 +6,6 @@
 #include "gpu_sdl3_internal.h"
 #include "host/video/sdl3_gpu/psx_spv.h"
 #include "host/video/video.h"
-#include "host/window/host.h"
 #include "platform/platform.h"
 
 #include <array>
@@ -287,12 +286,10 @@ SDL_GPUGraphicsPipeline* EnsurePresentPipeline(SDL_GPUTextureFormat format)
     {
         return ActiveGpu().present_pipe.Get();
     }
-    const GpuShaderHandle vs =
-        CreateSpvShader({host::kPresentVertSpv, host::kPresentVertSpvLen,
-                         SDL_GPU_SHADERSTAGE_VERTEX, 0, 0});
-    const GpuShaderHandle fs =
-        CreateSpvShader({host::kPresentFragSpv, host::kPresentFragSpvLen,
-                         SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1});
+    const GpuShaderHandle vs = CreateSpvShader(
+        {host::kPresentVertSpv, host::kPresentVertSpvLen, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0});
+    const GpuShaderHandle fs = CreateSpvShader(
+        {host::kPresentFragSpv, host::kPresentFragSpvLen, SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1});
     ActiveGpu().present_pipe =
         (vs && fs) ? CreateGraphicsPipeline(vs.Get(), fs.Get(), format,
                                             SDL_GPU_PRIMITIVETYPE_TRIANGLELIST, 0U, {})
