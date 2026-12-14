@@ -24,6 +24,11 @@ target_link_libraries(
 target_include_directories(bof3_classic_config PUBLIC "${PROJECT_SOURCE_DIR}/src")
 
 add_executable(bof3-classic main.cpp)
+foreach(_export_target bof3_core bof3_machine bof3_psx psyz)
+    if(TARGET ${_export_target})
+        set_target_properties(${_export_target} PROPERTIES BOF3_EXPORT_SYMBOLS ON)
+    endif()
+endforeach()
 set_target_properties(
     bof3-classic
     PROPERTIES
