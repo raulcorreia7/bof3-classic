@@ -7,6 +7,7 @@
 ### For Gamers
 
 - Fixed crashes when casting Death and Sudden Death by declaring their full retail orbit buffers.
+- Fixed a 13-byte global buffer overflow during Dragon Gene transformations (`battle/15`).
 - Fixed six 64-bit native crash and state-corruption bugs in Super Combo, Pilfer, Zublo, arena
   boss battles, Beyd's training, and exiting the fishing shop.
 - Fixed garbled Abilities menu help text (Sort, Note, Gene) and out-of-bounds table reads in
@@ -25,7 +26,7 @@
 - Classic stays 1:1 faithful to the original PlayStation release with no mod loader; use Enhanced
   0.2.0 for Luau/native mods and optional QoL features.
 - Classic now loads the retail game code as a separate shared module (`game.so`, `game.dylib` or
-  `game.dll`) beside the host binary, built from pinned `bof3-decomp` `main` (`987a54619a`).
+  `game.dll`) beside the host binary, built from pinned `bof3-decomp` `main` (`e6d16bc5f3`).
 
 ### For Developers
 
