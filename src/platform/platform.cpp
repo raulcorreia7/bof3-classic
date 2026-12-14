@@ -1,39 +1,24 @@
 #include "platform/platform.h"
 
 #include <algorithm>
-#include <array>
-#include <atomic>
-#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <ctime>
 #include <filesystem>
-#include <fstream>
 #include <limits>
-#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
 
 #if CORE_PLATFORM_LINUX
-#include <chrono>
-#include <csignal>
-#include <execinfo.h>
 #include <fcntl.h>
 #include <link.h>
 #include <linux/prctl.h>
-#include <pthread.h>
-#include <stdio.h> // NOLINT(modernize-deprecated-headers)
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
-#include <sys/uio.h>
-#include <thread>
-#include <time.h> // NOLINT(modernize-deprecated-headers)
-#include <ucontext.h> // IWYU pragma: keep
 #include <unistd.h>
 #elif CORE_PLATFORM_MACOS
 #include <csignal>
@@ -78,15 +63,6 @@ extern "C" void __sanitizer_set_death_callback(void (*callback)()) __attribute__
 
 namespace core
 {
-
-bool IsStderrTty()
-{
-#if CORE_PLATFORM_WINDOWS
-    return false;
-#else
-    return isatty(STDERR_FILENO) != 0;
-#endif
-}
 
 void SetHighResolutionTimerSlack() noexcept
 {
@@ -156,19 +132,6 @@ bool ReplaceFileAtomicPlatform(const std::filesystem::path& from, const std::fil
 #endif
 }
 
-bool LocalTimePlatform(std::time_t seconds, std::tm& out) noexcept
-{
-#if CORE_PLATFORM_WINDOWS
-    return localtime_s(&out, &seconds) == 0;
-#else
-    return localtime_r(&seconds, &out) != nullptr;
-#endif
-}
-
-std::int64_t WallClockSecondsPlatform() noexcept
-{
-    return static_cast<std::int64_t>(std::time(nullptr));
-}
 
 namespace
 {

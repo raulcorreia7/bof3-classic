@@ -103,8 +103,6 @@
 namespace core
 {
 
-bool IsStderrTty();
-
 void SetHighResolutionTimerSlack() noexcept;
 
 std::FILE* OpenFilePlatform(const std::filesystem::path& file_path, const char* mode);
@@ -114,9 +112,6 @@ bool SeekFilePlatform(std::FILE* file, std::int64_t offset) noexcept;
 bool ReplaceFileAtomicPlatform(const std::filesystem::path& from, const std::filesystem::path& to,
                                std::string* error_out);
 
-bool LocalTimePlatform(std::time_t seconds, std::tm& out) noexcept;
-
-[[nodiscard]] std::int64_t WallClockSecondsPlatform() noexcept;
 
 struct ProcessImageRange
 {
