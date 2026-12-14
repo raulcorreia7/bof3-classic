@@ -1,11 +1,11 @@
 #include "game/emi.h"
 
-#include "psx/address_space.h"
-#include "psx/disc.h"
+#include "base/log.h"
+#include "console/bus/address_space.h"
+#include "console/cdrom/disc.h"
 
-#include "core/log.h"
-#include "machine/images.h"
-#include "machine/overlay_registry.h"
+#include "runtime/images.h"
+#include "runtime/overlay_registry.h"
 
 #include <algorithm>
 #include <cstddef>

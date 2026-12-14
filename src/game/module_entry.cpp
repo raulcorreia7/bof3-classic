@@ -1,8 +1,8 @@
+#include "console/bus/address_space.h"
 #include "game/game.h"
-#include "psx/address_space.h"
 
-#include "machine/game.h"
-#include "machine/game_module.h"
+#include "runtime/game.h"
+#include "runtime/game_module.h"
 
 #ifndef BOF3_VERSION
 #define BOF3_VERSION "0.0.0"
