@@ -27,6 +27,10 @@ FetchContent_Declare(minicoro
     GIT_TAG 02dad0f8b7cbb12fe6e216ae7a76db15ca55cd7b
     GIT_SUBMODULES "" SOURCE_SUBDIR no-auto-build
 )
+if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_DECOMP AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../decomp/cmake/native.cmake")
+    get_filename_component(_classic_local_decomp "${CMAKE_CURRENT_SOURCE_DIR}/../decomp" ABSOLUTE)
+    set(FETCHCONTENT_SOURCE_DIR_DECOMP "${_classic_local_decomp}" CACHE PATH "Local sibling bof3-decomp checkout")
+endif()
 FetchContent_Declare(decomp
     GIT_REPOSITORY https://github.com/raulcorreia7/bof3-decomp.git
     GIT_TAG f4dcb3a40f1dc52d2907a25476d4f35aed9db111
