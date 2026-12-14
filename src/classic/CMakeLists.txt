@@ -32,6 +32,7 @@ endforeach()
 set_target_properties(
     bof3-classic
     PROPERTIES
+        LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,bof3_machine,bof3_psx"
         ENABLE_EXPORTS ON
         WINDOWS_EXPORT_ALL_SYMBOLS ON
 )
@@ -40,8 +41,7 @@ target_link_libraries(
     bof3-classic
     PRIVATE
         bof3_classic_config
-        $<LINK_LIBRARY:WHOLE_ARCHIVE,bof3_machine>
-        $<LINK_LIBRARY:WHOLE_ARCHIVE,bof3_psx>
+        bof3_machine
         bof3_host
         ${_classic_psx_link}
         bof3_warnings
