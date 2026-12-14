@@ -18,6 +18,7 @@ target_sources(
         BASE_DIRS "${PROJECT_SOURCE_DIR}/src"
         FILES
             window/host.h
+            window/host_events.h
             window/shared_library.h
             audio/audio_out.h
             input/pad_input.h
