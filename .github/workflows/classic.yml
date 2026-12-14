@@ -149,19 +149,19 @@ jobs:
           (
             cd build/package-stage
             cmake -E tar "${archive_flags[0]}" "../packages/$archive" "${archive_flags[1]}" -- \
-              "$binary" "$game_mod" README.md CHANGELOG.md NOTICE NOTICE-game
+              "$binary" "$game_mod" README.md CHANGELOG.md LICENSE NOTICE NOTICE-game
           )
           (
             cd build/package-verify
             cmake -E tar xf "../packages/$archive"
             shopt -s dotglob nullglob
             entries=(*)
-            test "${#entries[@]}" -eq 6
+            test "${#entries[@]}" -eq 7
             test -f "$game_mod"
             for legacy in libgame.so libgame.dylib libgame.dll; do
               test ! -e "$legacy"
             done
-            for doc in README.md CHANGELOG.md NOTICE NOTICE-game; do
+            for doc in README.md CHANGELOG.md LICENSE NOTICE NOTICE-game; do
               test -s "$doc"
               cmake -E compare_files "$doc" "../../$doc"
             done

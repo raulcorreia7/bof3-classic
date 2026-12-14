@@ -118,4 +118,4 @@ foreach(_hot_target IN ITEMS bof3_core bof3_psx bof3_host psyz)
 endforeach()
 
 install(TARGETS bof3-classic bof3_game_module RUNTIME DESTINATION . LIBRARY DESTINATION .)
-install(FILES README.md CHANGELOG.md NOTICE NOTICE-game DESTINATION .)
+install(FILES README.md CHANGELOG.md LICENSE NOTICE NOTICE-game DESTINATION .)

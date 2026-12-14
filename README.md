@@ -118,5 +118,6 @@ Classic is based on the native port by the bof3-decomp-port contributors (revisi
 This edition has its own build, launcher, configuration reader and disc selection.
 It builds the standard game code and the desktop runtime.
 
-Breath of Fire III belongs to Capcom. See [NOTICE](NOTICE) for contributor credits,
-dependency source links and upstream license texts.
+Classic’s original code uses the [MIT license](LICENSE). Breath of Fire III belongs to Capcom.
+See [NOTICE](NOTICE) for engine credits and dependency licenses and [NOTICE-game](NOTICE-game)
+for the separately loaded game module.
