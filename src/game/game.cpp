@@ -1,12 +1,12 @@
-#include "game/game.h"
+#include "runtime/game.h"
 
 #include "console/bus/address_space.h"
 #include "console/bus/arena.h"
 #include "console/kernel/kernel.h"
+#include "game/descriptor.h"
 #include "game/emi.h"
 #include "game/native_runtime.h"
 
-#include "runtime/game.h"
 #include "runtime/images.h"
 #include "runtime/overlay_registry.h"
 
