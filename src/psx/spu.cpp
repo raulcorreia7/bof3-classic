@@ -1,7 +1,9 @@
 #include "psx/spu.h"
 
+#include "psx/arena.h"
 #include "psx/audio.h"
 #include "psx/console.h"
+#include "psx/disc.h"
 #include "psx/psyq/_backend.h"
 
 #include "core/bits.h"
@@ -25,6 +27,8 @@ namespace psx
 namespace
 {
 constexpr std::uint32_t kRamMask = static_cast<std::uint32_t>(kSpuRamSize - 1U);
+constexpr std::uint32_t kDmaBlockBytes = 64U;
+static_assert(kSectorSize % kDmaBlockBytes == 0U);
 constexpr std::size_t kVoiceWindowPrefix = 3U;
 constexpr std::uint32_t kBlockCounterLimit = static_cast<std::uint32_t>(kAdpcmBlockSamples) << 12U;
 constexpr std::size_t kAdpcmDataBytes = 14U;
@@ -2013,6 +2017,22 @@ extern "C"
 
     void PsxBackend_SpuMemWrite(unsigned int offset, const void* src, unsigned int size)
     {
+        psx::GlobalSpu().MemWrite(offset, src, size);
+    }
+
+    void PsxBackend_SpuDmaWrite(unsigned int offset, const void* src, unsigned int size)
+    {
+        if (size <= psx::kSectorSize && size % psx::kDmaBlockBytes != 0U && psx::ActiveArenas() != nullptr)
+        {
+            // EMI fills each nonzero AreaWork ring slot with a whole sector, including padding.
+            constexpr auto kAreaWork = psx::kArenaTable[static_cast<std::size_t>(psx::ArenaId::AreaWork)];
+            const auto slot_offset = psx::ActiveArenas()->GuestAddress(src) - kAreaWork.ps1_base;
+            if (slot_offset >= psx::kSectorSize && slot_offset <= kAreaWork.size - psx::kSectorSize &&
+                slot_offset % psx::kSectorSize == 0U)
+            {
+                size = core::AlignUp(size, psx::kDmaBlockBytes);
+            }
+        }
         psx::GlobalSpu().MemWrite(offset, src, size);
     }
 

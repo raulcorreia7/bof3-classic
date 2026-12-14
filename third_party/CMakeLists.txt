@@ -150,6 +150,12 @@ set(PSYZ_SOURCES
     "${PSYZ_ROOT}/src/psyz/libgte_sw_sqrt.c"
 )
 
+# libspu's DMA path passes the logical byte count instead of a DMA block count.
+set_source_files_properties(
+    "${PSYZ_ROOT}/../decomp/src/libspu/spu.c"
+    PROPERTIES COMPILE_DEFINITIONS "Psyz_SpuMemWrite=Psyz_SpuDmaWrite"
+)
+
 add_library(psyz STATIC ${PSYZ_SOURCES})
 set_target_properties(
     psyz
