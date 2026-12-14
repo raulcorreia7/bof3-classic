@@ -812,44 +812,6 @@ void SetOutputFilter(int mode)
     ReleaseUnusedPostPasses();
 }
 
-void SetPresentShader(int preset)
-{
-    SetOutputFilter(preset);
-}
-
-void SetPostAaMode(int mode)
-{
-    const auto next = static_cast<PostAaMode>(core::Clamp(mode, 0, kPostAaModeMax));
-    if (ActiveGpu().post_aa_mode == next)
-    {
-        return;
-    }
-    ActiveGpu().post_aa_mode = next;
-    ReleaseUnusedPostPasses();
-}
-
-void SetDisplayEffect(int mode)
-{
-    const auto next = static_cast<DisplayEffect>(core::Clamp(mode, 0, kDisplayEffectMax));
-    if (ActiveGpu().display_effect == next)
-    {
-        return;
-    }
-    ActiveGpu().display_effect = next;
-    ReleaseUnusedPostPasses();
-}
-
-void SetTexturePolicy(int mode)
-{
-    const auto next = static_cast<TexturePolicy>(core::Clamp(mode, 0, kTexturePolicyMax));
-    if (ActiveGpu().texture_policy == next)
-    {
-        return;
-    }
-    Draw_FlushBuffer();
-    ActiveGpu().texture_policy = next;
-}
-
 void SetPostFilter(int mode)
 {
     constexpr std::array<std::pair<PostAaMode, DisplayEffect>, 10> kLegacyMap = {{
@@ -936,11 +898,6 @@ void SetAntiAliasMode(int mode)
     ApplyPendingInternalRes();
 }
 
-int GetAntiAliasMode()
-{
-    return static_cast<int>(ActiveGpu().aa_mode);
-}
-
 void SetTextureFilter(int mode)
 {
     const int clamped = core::Clamp(mode, 0, kTextureFilterMax);
@@ -952,11 +909,6 @@ void SetTextureFilter(int mode)
     ActiveGpu().tex_3d_filter = clamped;
     ActiveGpu().display_target_dirty = true;
     ApplyPendingInternalRes();
-}
-
-void SetTexture3DFilter(int mode)
-{
-    SetTextureFilter(mode);
 }
 
 void SetTextureScale(int scale)
@@ -1004,22 +956,6 @@ void SetTextureScaleAlgo(int algo)
     ActiveGpu().tex_scale_upload_us = 0.0;
 }
 
-int GetTextureScaleAlgo()
-{
-    return ActiveGpu().texture_scale_algo;
-}
-
-void SetTextureScaleCacheBudgetBytes(std::uint64_t budget_bytes)
-{
-    constexpr std::uint64_t kMinBudgetBytes = 64ULL * 1024ULL;
-    ActiveGpu().tex_scale_budget_bytes = std::max(budget_bytes, kMinBudgetBytes);
-}
-
-std::uint64_t GetTextureScaleCacheBudgetBytes()
-{
-    return ActiveGpu().tex_scale_budget_bytes;
-}
-
 void SetFlashReduction(bool enabled)
 {
     ActiveGpu().flash_reduction = enabled;
@@ -1028,24 +964,6 @@ void SetFlashReduction(bool enabled)
         ActiveGpu().frame_flash_peak = 0.0F;
         ActiveGpu().flash_damp_alpha = 0.0F;
     }
-}
-
-float GetFlashDampAlpha()
-{
-    return ActiveGpu().flash_damp_alpha;
-}
-
-DisplayViewport GetDisplayViewport()
-{
-    const SDL_Rect& r = ActiveGpu().last_dst_rect;
-    return DisplayViewport{
-        .x = r.x,
-        .y = r.y,
-        .w = r.w,
-        .h = r.h,
-        .disp_w = EffectiveDisplayWidth(),
-        .disp_h = ActiveGpu().disp_h,
-    };
 }
 
 psx::FrameInfo GetFrameInfo()
@@ -1060,16 +978,6 @@ psx::FrameInfo GetFrameInfo()
         .display_on = gpu.disp_on,
         .vsync = 0,
     };
-}
-
-const char* GetGpuDriverName()
-{
-    if (!ActiveGpu().device)
-    {
-        return "none";
-    }
-    const char* name = SDL_GetGPUDeviceDriver(ActiveGpu().device.get());
-    return name != nullptr ? name : "unknown";
 }
 
 void SetVsyncMode(int mode)
@@ -1089,20 +997,6 @@ void SetVsyncMode(int mode)
     else
     {
         PsxBackend_VideoSetVsyncMode(PSYZ_VSYNC_AUTO);
-    }
-}
-
-void SetDebugShowVram(bool show)
-{
-    if (ActiveGpu().debug_show_vram == show)
-    {
-        return;
-    }
-    ActiveGpu().debug_show_vram = show;
-    if (show && !HasDisplayTarget())
-    {
-        ActiveGpu().display_target_dirty = true;
-        ApplyPendingInternalRes();
     }
 }
 
@@ -1142,72 +1036,9 @@ VideoConfigSnapshot GetVideoConfigSnapshot() noexcept
     };
 }
 
-namespace
+bool IsDriverVsyncActive() noexcept
 {
-
-std::uint64_t ComputeGpuMemoryBytes() noexcept
-{
-    constexpr std::uint64_t kRgbaBytes = 4ULL;
-    const auto add_tex = [](const GpuTextureHandle& tex, unsigned w, unsigned h,
-                            unsigned mult = 1U) -> std::uint64_t
-    {
-        return tex ? (static_cast<std::uint64_t>(w) * static_cast<std::uint64_t>(h) * kRgbaBytes *
-                      static_cast<std::uint64_t>(mult))
-                   : 0ULL;
-    };
-    const auto& gpu = ActiveGpu();
-    std::uint64_t bytes = psx::kCanonicalVramBytes;
-    bytes += add_tex(gpu.vram_1x, kVramWidth, kVramHeight);
-    bytes += add_tex(gpu.vram_sample, kVramWidth, kVramHeight);
-    const unsigned disp_w = static_cast<unsigned>(kVramWidth) * gpu.display_nx_scale;
-    const unsigned disp_h = static_cast<unsigned>(kVramHeight) * gpu.display_nx_scale;
-    bytes += add_tex(gpu.display_nx, disp_w, disp_h);
-    bytes += add_tex(gpu.dst_nx, disp_w, disp_h);
-    bytes += add_tex(gpu.msaa_target, disp_w, disp_h, SampleCountMultiplier(gpu.msaa_samples));
-    bytes += add_tex(gpu.wide_target, gpu.wide_target_w, gpu.wide_target_h);
-    bytes += add_tex(gpu.wide_dst, gpu.wide_target_w, gpu.wide_target_h);
-    bytes += add_tex(gpu.wide_msaa_target, gpu.wide_target_w, gpu.wide_target_h,
-                     SampleCountMultiplier(gpu.msaa_samples));
-    bytes += add_tex(gpu.present_tex, gpu.present_tex_w, gpu.present_tex_h);
-    bytes += add_tex(gpu.rgb24_tex, gpu.rgb24_tex_w, gpu.rgb24_tex_h);
-    bytes += add_tex(gpu.composite_tex, gpu.composite_tex_w, gpu.composite_tex_h);
-    for (const PostPassResource& slot : gpu.post_passes)
-    {
-        bytes += add_tex(slot.target, slot.target_w, slot.target_h);
-    }
-    if (gpu.vbuf)
-    {
-        bytes += (kMaxVertices * sizeof(GpuVertex)) + (kMaxIndices * sizeof(std::uint16_t));
-    }
-    bytes += gpu.upload_transfer ? kVramBytes : 0ULL;
-    bytes += gpu.download_transfer ? kVramBytes : 0ULL;
-    return bytes;
-}
-
-}
-
-VideoStats GetVideoStats()
-{
-    const auto& gpu = ActiveGpu();
-    VideoStats out{};
-    out.frame_time_ms = gpu.stats.last_frame_time_us / kMicrosPerMs;
-    out.draw_time_ms = gpu.stats.last_draw_time_us / kMicrosPerMs;
-    out.fps = out.frame_time_ms > 0.0 ? (kMsPerSecond / out.frame_time_ms) : 0.0;
-    out.internal_res = gpu.internal_res;
-    out.gpu_batches = gpu.last_batches;
-    out.gpu_triangles = gpu.last_triangles;
-    out.gpu_hazard_flushes = gpu.last_hazard_flushes;
-    out.vram_used_bytes = ComputeGpuMemoryBytes();
-    out.vram_upload_total = gpu.upload_total;
-    out.vram_upload_skips = gpu.upload_skips;
-    out.tex_scale_cache_hits = gpu.tex_scale_hits;
-    out.tex_scale_cache_misses = gpu.tex_scale_misses;
-    out.tex_scale_evictions = gpu.tex_scale_evictions;
-    out.tex_scale_cache_bytes = gpu.tex_scale_cache_bytes;
-    out.tex_scale_upload_us = gpu.tex_scale_upload_us;
-    out.driver_vsync = gpu.stats.using_driver_vsync;
-    out.display_on = gpu.disp_on;
-    return out;
+    return ActiveGpu().stats.using_driver_vsync;
 }
 
 void ResetGpuForSoftReset()

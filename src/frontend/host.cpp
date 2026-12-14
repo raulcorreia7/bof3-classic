@@ -561,7 +561,7 @@ PacedPlan PacedLoop::BeginTick(unsigned speed, bool uncapped)
     m_clock.SetSpeedRatio(1, 1);
     out.clock_plan = m_clock.Advance(dt_ns);
     out.vblanks = std::min(out.clock_plan.vblanks * mult, kMaxBatchVBlanks);
-    if (out.vblanks == 0U && !GetVideoStats().driver_vsync &&
+    if (out.vblanks == 0U && !IsDriverVsyncActive() &&
         out.clock_plan.time_to_next_tick_ns > 0)
     {
         SleepPacedNs(core::Clamp<std::int64_t>(out.clock_plan.time_to_next_tick_ns, 0,
@@ -577,7 +577,7 @@ PacedTickTiming PacedLoop::EndTick(IHostVideo& video, const PacedPlan& plan, boo
     const auto present_start = std::chrono::steady_clock::now();
     video.Present(flush);
     const auto present_end = std::chrono::steady_clock::now();
-    if (!uncapped && !GetVideoStats().driver_vsync)
+    if (!uncapped && !IsDriverVsyncActive())
     {
         const auto spent_ns =
             std::chrono::duration_cast<std::chrono::nanoseconds>(present_end - plan.sim_start)

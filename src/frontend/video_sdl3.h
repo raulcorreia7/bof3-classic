@@ -166,69 +166,25 @@ struct VideoConfigSnapshot
 
 [[nodiscard]] VideoConfigSnapshot GetVideoConfigSnapshot() noexcept;
 
-struct DisplayViewport
-{
-    int x = 0;
-    int y = 0;
-    int w = 0;
-    int h = 0;
-    int disp_w = 320;
-    int disp_h = 240;
-};
-
-struct VideoStats
-{
-    double frame_time_ms = 0.0;
-    double draw_time_ms = 0.0;
-    double fps = 0.0;
-    std::uint32_t internal_res = 1;
-    std::uint32_t gpu_batches = 0;
-    std::uint32_t gpu_triangles = 0;
-    std::uint32_t gpu_hazard_flushes = 0;
-    std::uint64_t vram_used_bytes = 0;
-    std::uint64_t vram_upload_total = 0;
-    std::uint64_t vram_upload_skips = 0;
-    std::uint64_t tex_scale_cache_hits = 0;
-    std::uint64_t tex_scale_cache_misses = 0;
-    std::uint64_t tex_scale_evictions = 0;
-    std::uint64_t tex_scale_cache_bytes = 0;
-    double tex_scale_upload_us = 0.0;
-    bool driver_vsync = false;
-    bool display_on = false;
-};
-
 void PresentDisplay(bool flush_pending = true);
 void SetInternalResolution(std::uint32_t scale);
 [[nodiscard]] std::uint32_t GetInternalResolution();
 void SetAspectMode(int mode);
 void SetPresentLinearFilter(bool linear);
-void SetPresentShader(int preset);
 void SetOutputFilter(int mode);
 void SetPostFilter(int mode);
-void SetPostAaMode(int mode);
-void SetDisplayEffect(int mode);
-void SetTexturePolicy(int mode);
 void SetDitherMode(int mode);
 void SetColor24Bit(bool enabled);
 void SetChromaSmoothing(bool enabled);
 void SetAntiAliasMode(int mode);
-[[nodiscard]] int GetAntiAliasMode();
 void SetTextureFilter(int mode);
-void SetTexture3DFilter(int mode);
 void SetTextureScale(int scale);
 [[nodiscard]] int GetTextureScale();
 void SetTextureScaleAlgo(int algo);
-[[nodiscard]] int GetTextureScaleAlgo();
-void SetTextureScaleCacheBudgetBytes(std::uint64_t budget_bytes);
-[[nodiscard]] std::uint64_t GetTextureScaleCacheBudgetBytes();
 void SetFlashReduction(bool enabled);
-[[nodiscard]] float GetFlashDampAlpha();
-[[nodiscard]] DisplayViewport GetDisplayViewport();
 [[nodiscard]] psx::FrameInfo GetFrameInfo();
-[[nodiscard]] const char* GetGpuDriverName();
 void SetVsyncMode(int mode);
-void SetDebugShowVram(bool show);
-[[nodiscard]] VideoStats GetVideoStats();
+[[nodiscard]] bool IsDriverVsyncActive() noexcept;
 void ResetGpuForSoftReset();
 [[nodiscard]] bool ReadCanonicalVram16(std::span<std::uint8_t> vram_out);
 
