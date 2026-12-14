@@ -27,11 +27,18 @@ cmake --install build --prefix install
 
 The install copies the executable with `README.md`, `CHANGELOG.md` and `NOTICE`.
 
-## Build offline
+## Sources
 
-The first configure fetches pinned public sources for the game code, PsyZ, SDL3 and minicoro. It
-compiles six GLSL shaders and generates native game sources in the build directory. To use existing
-checkouts offline, pass absolute paths at configure time:
+The game code, PsyZ and SDL3 are pinned submodules; minicoro is vendored. Fetch them once after
+cloning (a source archive of the repository does not contain them):
+
+```sh
+git submodule update --init
+```
+
+Configuring then downloads nothing. It compiles six GLSL shaders and generates native game sources
+in the build directory. A sibling `../decomp` checkout is used for the game code when present. To
+build from other source trees, pass absolute paths at configure time:
 
 ```sh
 cmake -S . -B build -G Ninja \
@@ -40,5 +47,3 @@ cmake -S . -B build -G Ninja \
   -DFETCHCONTENT_SOURCE_DIR_SDL=/abs/path/SDL \
   -DFETCHCONTENT_SOURCE_DIR_MINICORO=/abs/path/minicoro
 ```
-
-Check out the revisions listed in [NOTICE](../NOTICE).

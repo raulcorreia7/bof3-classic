@@ -42,32 +42,29 @@ if(NOT _python_yaml_rc EQUAL 0)
     message(FATAL_ERROR "Python 3.12+ with PyYAML is required (${Python3_EXECUTABLE} lacks 'yaml').")
 endif()
 
-include(FetchContent)
-# Only SDL uses its upstream CMake project directly. The other targets use our build settings.
-FetchContent_Declare(psyz
-    GIT_REPOSITORY https://github.com/Xeeynamo/psyz.git
-    GIT_TAG 00fb42e6f49c146ad760a1f605b15d2a4ec598f0
-    GIT_SUBMODULES "" SOURCE_SUBDIR no-auto-build
-)
-FetchContent_Declare(minicoro
-    GIT_REPOSITORY https://github.com/edubart/minicoro.git
-    GIT_TAG 02dad0f8b7cbb12fe6e216ae7a76db15ca55cd7b
-    GIT_SUBMODULES "" SOURCE_SUBDIR no-auto-build
-)
+# Sources are pinned submodules in third_party (minicoro is vendored); configuring downloads nothing.
+# FETCHCONTENT_SOURCE_DIR_<NAME> points at another source tree.
+function(classic_source name dir marker)
+    string(TOUPPER "${name}" upper)
+    set(source "${CMAKE_CURRENT_SOURCE_DIR}/third_party/${dir}")
+    if(FETCHCONTENT_SOURCE_DIR_${upper})
+        set(source "${FETCHCONTENT_SOURCE_DIR_${upper}}")
+    endif()
+    if(NOT EXISTS "${source}/${marker}")
+        message(FATAL_ERROR "${source}/${marker} is missing. Run 'git submodule update --init' "
+            "or set FETCHCONTENT_SOURCE_DIR_${upper}.")
+    endif()
+    set(${name}_SOURCE_DIR "${source}" PARENT_SCOPE)
+endfunction()
+
 if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_DECOMP AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../decomp/cmake/native.cmake")
     get_filename_component(_classic_local_decomp "${CMAKE_CURRENT_SOURCE_DIR}/../decomp" ABSOLUTE)
     set(FETCHCONTENT_SOURCE_DIR_DECOMP "${_classic_local_decomp}" CACHE PATH "Local sibling bof3-decomp checkout")
 endif()
-FetchContent_Declare(decomp
-    GIT_REPOSITORY https://github.com/raulcorreia7/bof3-decomp.git
-    GIT_TAG 94806b5b7c0496fd689c81f04964e93798458f96
-    GIT_SUBMODULES "" SOURCE_SUBDIR no-auto-build
-)
-FetchContent_Declare(sdl
-    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-    GIT_TAG 4efb4a0d95e8187a77f2574d197e6843e483c5bf
-    GIT_SUBMODULES "" SYSTEM EXCLUDE_FROM_ALL
-)
+classic_source(psyz psyz psyz/src/platform/psyz.c)
+classic_source(minicoro minicoro minicoro.h)
+classic_source(decomp bof3-decomp cmake/native.cmake)
+classic_source(sdl SDL CMakeLists.txt)
 
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
 foreach(
@@ -96,7 +93,7 @@ foreach(
 )
     set(${_sdl_off} OFF CACHE BOOL "" FORCE)
 endforeach()
-FetchContent_MakeAvailable(psyz minicoro decomp sdl)
+add_subdirectory("${sdl_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sdl" SYSTEM EXCLUDE_FROM_ALL)
 
 add_library(bof3_minicoro INTERFACE)
 target_include_directories(
