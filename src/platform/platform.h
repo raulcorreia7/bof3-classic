@@ -103,33 +103,7 @@
 namespace core
 {
 
-using CrashHandlerFn = void (*)(const char* reason, std::span<const std::uintptr_t> stack);
-
 bool IsStderrTty();
-
-void RecordObservedThread();
-
-std::span<const std::uintptr_t> SampleObservedThreadStack();
-
-std::size_t CaptureCurrentStack(std::span<std::uintptr_t> out) noexcept;
-
-void InstallCrashHandlers(CrashHandlerFn handler);
-
-void UninstallCrashHandlers();
-
-bool MakeDirectoryRaw(const char* path) noexcept;
-
-int OpenWriteFileRaw(const char* path) noexcept;
-
-void WriteBytesRaw(int fd, std::span<const char> data) noexcept;
-
-void WriteTextRaw(int fd, std::string_view text) noexcept;
-
-void WriteStderrRaw(std::string_view text) noexcept;
-
-void CloseFileRaw(int fd) noexcept;
-
-void WriteStackTraceRaw(int fd, std::span<const std::uintptr_t> stack) noexcept;
 
 void SetHighResolutionTimerSlack() noexcept;
 
@@ -139,14 +113,6 @@ bool SeekFilePlatform(std::FILE* file, std::int64_t offset) noexcept;
 
 bool ReplaceFileAtomicPlatform(const std::filesystem::path& from, const std::filesystem::path& to,
                                std::string* error_out);
-
-struct RawProcessCounters
-{
-    std::uint64_t rss_bytes = 0U;
-    double cpu_time_sec = 0.0;
-};
-
-RawProcessCounters ReadProcessCountersPlatform() noexcept;
 
 bool LocalTimePlatform(std::time_t seconds, std::tm& out) noexcept;
 
