@@ -13,7 +13,34 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 include(cmake/Toolchain.cmake)
 include(CTest)
 find_package(Python3 3.12 REQUIRED COMPONENTS Interpreter)
-execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import yaml" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(
+    COMMAND "${Python3_EXECUTABLE}" -c "import yaml"
+    RESULT_VARIABLE _python_yaml_rc
+    OUTPUT_QUIET ERROR_QUIET
+)
+if(NOT _python_yaml_rc EQUAL 0)
+    foreach(_py_candidate IN ITEMS
+            "${CMAKE_CURRENT_SOURCE_DIR}/../decomp/.venv/bin/python"
+            "/usr/bin/python3"
+            "/usr/local/bin/python3")
+        if(EXISTS "${_py_candidate}")
+            execute_process(
+                COMMAND "${_py_candidate}" -c "import sys, yaml; assert sys.version_info >= (3, 12)"
+                RESULT_VARIABLE _cand_rc
+                OUTPUT_QUIET ERROR_QUIET
+            )
+            if(_cand_rc EQUAL 0)
+                set(Python3_EXECUTABLE "${_py_candidate}")
+                set(Python3_EXECUTABLE "${_py_candidate}" CACHE FILEPATH "Python 3.12+ with PyYAML" FORCE)
+                set(_python_yaml_rc 0)
+                break()
+            endif()
+        endif()
+    endforeach()
+endif()
+if(NOT _python_yaml_rc EQUAL 0)
+    message(FATAL_ERROR "Python 3.12+ with PyYAML is required (${Python3_EXECUTABLE} lacks 'yaml').")
+endif()
 
 include(FetchContent)
 # Only SDL uses its upstream CMake project directly. The other targets use our build settings.
