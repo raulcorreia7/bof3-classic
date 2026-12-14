@@ -10,10 +10,10 @@
 #include "core/clock.h"
 #include "core/endian.h"
 #include "core/hash.h"
-#include "frontend/audio_out.h"
-#include "frontend/host.h"
-#include "frontend/pad_input.h"
-#include "frontend/video_sdl3.h"
+#include "host/audio/audio_out.h"
+#include "host/input/pad_input.h"
+#include "host/video/video.h"
+#include "host/window/host.h"
 
 #include <array>
 #include <cmath>

@@ -1,4 +1,4 @@
-#include "frontend/host.h"
+#include "host/window/host.h"
 
 #include "psx/backend.h"
 #include "psx/video.h"
@@ -10,7 +10,7 @@
 #include "core/log.h"
 #include "core/math.h"
 #include "core/raii.h"
-#include "frontend/video_sdl3.h"
+#include "host/video/video.h"
 #include "platform/platform.h"
 #include <SDL3/SDL.h>
 

@@ -6,7 +6,7 @@
 
 #include "core/math.h"
 #include "core/raii.h"
-#include "frontend/video_sdl3.h"
+#include "host/video/video.h"
 #include <SDL3/SDL.h>
 
 #include <array>
