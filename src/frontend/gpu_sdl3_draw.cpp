@@ -1385,12 +1385,6 @@ extern "C"
         }
     }
 
-    bool ShouldDrawUpscaledBatch(bool draw_wide) noexcept
-    {
-        const bool has_hi_target = (HasDisplayTarget() && ActiveRenderScale() > 1U) || draw_wide;
-        return ActiveGpu().texture_scale > 1 && ActiveGpu().batch_has_texture && has_hi_target;
-    }
-
     void Draw_FlushBuffer(void)
     {
         if (ActiveGpu().vertex_count == 0 || ActiveGpu().index_count == 0)
@@ -1409,19 +1403,14 @@ extern "C"
         }
         const bool draw_wide = psx::WidescreenHostExtraCols() > 0 && !ActiveGpu().display_rgb24 &&
                                IsMainDisplayScissor(ActiveGpu().scissor) && EnsureWideTarget();
-        const bool draw_upscaled = ShouldDrawUpscaledBatch(draw_wide);
         SDL_GPUCommandBuffer* cmd = AcquireCmd();
         const bool needs_dst = ActiveGpu().batch_has_semitrans || ActiveGpu().check_mask;
         if (cmd == nullptr || !UploadBatchGeometry(cmd, needs_dst, draw_wide))
         {
             return;
         }
-        if (draw_upscaled)
-        {
-            PrepareBatchTexScaleRuns(cmd);
-        }
 
-        DispatchFlushTargets(cmd, needs_dst, draw_wide, draw_upscaled);
+        DispatchFlushTargets(cmd, needs_dst, draw_wide, false);
         ++ActiveGpu().frame_batches;
         ActiveGpu().frame_triangles +=
             static_cast<std::uint32_t>(ActiveGpu().index_count / kTriIndices);
