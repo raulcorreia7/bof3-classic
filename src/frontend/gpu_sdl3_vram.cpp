@@ -27,6 +27,23 @@ namespace gpu_detail
 {
 namespace
 {
+constexpr int kTileShift = 4;
+constexpr int kTileCols = kVramWidth >> kTileShift;
+constexpr int kScale2x = 2;
+constexpr int kScale4x = 4;
+
+std::uint64_t TileRowMask(int x0, int x1) noexcept
+{
+    const int t0 = core::Clamp(x0 >> kTileShift, 0, kTileCols - 1);
+    const int t1 = core::Clamp((x1 - 1) >> kTileShift, t0, kTileCols - 1);
+    const int count = t1 - t0 + 1;
+    if (count >= kTileCols)
+    {
+        return ~0ULL;
+    }
+    return ((1ULL << static_cast<unsigned>(count)) - 1ULL) << static_cast<unsigned>(t0);
+}
+
 GpuTextureHandle CreateVramTexture(unsigned width, unsigned height, SDL_GPUTextureUsageFlags usage)
 {
     SDL_GPUDevice* dev = ActiveGpu().device.get();
@@ -381,6 +398,122 @@ bool Rgb24Overlaps(const SDL_Rect& r)
     const SDL_Rect rgb_rect{ActiveGpu().disp_x, ActiveGpu().disp_y,
                             std::min(words, kVramWidth - ActiveGpu().disp_x), ActiveGpu().disp_h};
     return RectsIntersect(rgb_rect, r);
+}
+
+int NormalizeTextureScale(int scale) noexcept
+{
+    if (scale <= 1)
+    {
+        return 0;
+    }
+    return scale >= kScale4x ? kScale4x : kScale2x;
+}
+
+void InvalidateUploadCache(const SDL_Rect& dirty) noexcept
+{
+    for (VramUploadEntry& entry : ActiveGpu().upload_cache)
+    {
+        if (entry.valid && RectsIntersect(entry.rect, dirty))
+        {
+            entry.valid = false;
+        }
+    }
+}
+
+bool LookupUploadCache(const SDL_Rect& area, std::uint64_t hash) noexcept
+{
+    for (VramUploadEntry& entry : ActiveGpu().upload_cache)
+    {
+        if (entry.valid && entry.hash == hash && entry.rect.x == area.x && entry.rect.y == area.y &&
+            entry.rect.w == area.w && entry.rect.h == area.h)
+        {
+            entry.last_used = ++ActiveGpu().upload_cache_clock;
+            return true;
+        }
+    }
+    return false;
+}
+
+void RecordUploadCache(const SDL_Rect& area, std::uint64_t hash) noexcept
+{
+    VramUploadEntry* victim = ActiveGpu().upload_cache.data();
+    for (VramUploadEntry& entry : ActiveGpu().upload_cache)
+    {
+        if (!entry.valid)
+        {
+            victim = &entry;
+            break;
+        }
+        if (entry.last_used < victim->last_used)
+        {
+            victim = &entry;
+        }
+    }
+    victim->rect = area;
+    victim->hash = hash;
+    victim->last_used = ++ActiveGpu().upload_cache_clock;
+    victim->valid = true;
+}
+
+void ClearUploadCache()
+{
+    for (VramUploadEntry& entry : ActiveGpu().upload_cache)
+    {
+        entry.valid = false;
+    }
+    ActiveGpu().upload_cache_clock = 0U;
+}
+
+void MarkShadowTilesValid(const SDL_Rect& rect) noexcept
+{
+    const SDL_Rect c = ClampToVram(rect);
+    if (c.w <= 0 || c.h <= 0)
+    {
+        return;
+    }
+    const std::uint64_t mask = TileRowMask(c.x, c.x + c.w);
+    const int r0 = c.y >> kTileShift;
+    const int r1 = (c.y + c.h - 1) >> kTileShift;
+    for (int row = r0; row <= r1; ++row)
+    {
+        ActiveGpu().shadow_valid_tiles[static_cast<std::size_t>(row)] |= mask;
+    }
+}
+
+void MarkShadowTilesInvalid(const SDL_Rect& rect) noexcept
+{
+    const SDL_Rect c = ClampToVram(rect);
+    if (c.w <= 0 || c.h <= 0)
+    {
+        return;
+    }
+    const std::uint64_t mask = TileRowMask(c.x, c.x + c.w);
+    const int r0 = c.y >> kTileShift;
+    const int r1 = (c.y + c.h - 1) >> kTileShift;
+    for (int row = r0; row <= r1; ++row)
+    {
+        ActiveGpu().shadow_valid_tiles[static_cast<std::size_t>(row)] &= ~mask;
+    }
+}
+
+bool AreShadowTilesValid(const SDL_Rect& rect) noexcept
+{
+    const SDL_Rect c = ClampToVram(rect);
+    if (c.w <= 0 || c.h <= 0)
+    {
+        return false;
+    }
+    const std::uint64_t mask = TileRowMask(c.x, c.x + c.w);
+    const int r0 = c.y >> kTileShift;
+    const int r1 = (c.y + c.h - 1) >> kTileShift;
+    for (int row = r0; row <= r1; ++row)
+    {
+        if ((ActiveGpu().shadow_valid_tiles[static_cast<std::size_t>(row)] & mask) != mask)
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
 void MarkVramDirty(const SDL_Rect& rect)
@@ -1384,7 +1517,6 @@ extern "C"
         ActiveGpu().cmd = nullptr;
         ActiveGpu().upload_used = 0;
         ActiveGpu().upload_needs_cycle = true;
-        ResetTexScaleTransferCursor();
         ActiveGpu().readbacks[ActiveGpu().readback_count++] = {ActiveGpu().readback_used, rect->w,
                                                                rect->h, p};
         ActiveGpu().readback_used =

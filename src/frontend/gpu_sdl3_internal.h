@@ -175,32 +175,6 @@ inline constexpr std::size_t kVramUploadCacheSlots = 256U;
 inline constexpr std::uint64_t kDefaultTexScaleCacheBudgetBytes = 64ULL * 1024ULL * 1024ULL;
 inline constexpr std::size_t kShadowTileRows = 32U;
 
-struct TexScaleKey
-{
-    std::uint64_t tex_hash = 0U;
-    std::uint64_t clut_hash = 0U;
-    std::uint32_t twin = kDefaultTwin;
-    std::uint16_t tex_w = 0U;
-    std::uint16_t tex_h = 0U;
-    std::uint8_t bpp = 0U;
-    std::uint8_t scale = 0U;
-    std::uint8_t algo = 0U;
-
-    [[nodiscard]] bool operator==(const TexScaleKey&) const noexcept = default;
-};
-
-struct TexScaleKeyHash
-{
-    [[nodiscard]] std::size_t operator()(const TexScaleKey& k) const noexcept;
-};
-
-struct TexScaleEntry
-{
-    GpuTextureHandle texture;
-    std::uint64_t bytes = 0U;
-    std::uint64_t last_used = 0U;
-};
-
 struct BatchTexRun
 {
     std::uint32_t first_index = 0U;
@@ -356,12 +330,6 @@ struct PassSource
     unsigned tex_h = 0;
 };
 
-using DecodePsxFn = void (*)(std::span<const std::uint16_t> vram_shadow, int page_x, int page_y,
-                             int bpp, std::uint16_t clut, int reg_x, int reg_y, int reg_w,
-                             int reg_h, std::span<std::uint32_t> dst);
-using UpscaleRgbaFn = void (*)(std::span<const std::uint32_t> src, int w, int h, int scale,
-                               const TexWindowParams& twin, std::span<std::uint32_t> dst,
-                               TextureScaleAlgo algo, std::span<std::uint32_t> scratch);
 }
 
 struct GpuContext
@@ -524,27 +492,13 @@ struct GpuContext
     std::uint64_t upload_total = 0U;
     std::uint64_t upload_skips = 0U;
     std::array<std::uint64_t, gpu_detail::kShadowTileRows> shadow_valid_tiles{};
-    std::unordered_map<gpu_detail::TexScaleKey, gpu_detail::TexScaleEntry,
-                       gpu_detail::TexScaleKeyHash>
-        tex_scale_cache;
     std::uint64_t tex_scale_cache_bytes = 0U;
     std::uint64_t tex_scale_budget_bytes = gpu_detail::kDefaultTexScaleCacheBudgetBytes;
-    std::uint64_t tex_scale_clock = 0U;
     std::uint64_t tex_scale_hits = 0U;
     std::uint64_t tex_scale_misses = 0U;
     std::uint64_t tex_scale_evictions = 0U;
     double tex_scale_upload_us = 0.0;
-    gpu_detail::GpuTransferBufferHandle tex_scale_transfer;
-    Uint32 tex_scale_transfer_bytes = 0U;
-    Uint32 tex_scale_transfer_used = 0U;
-    bool tex_scale_transfer_cycle = true;
-    std::vector<std::uint32_t> tex_scale_src_scratch;
-    std::vector<std::uint32_t> tex_scale_mid_scratch;
-    std::vector<std::uint32_t> tex_scale_dst_scratch;
     std::vector<gpu_detail::BatchTexRun> batch_tex_runs;
-
-    gpu_detail::DecodePsxFn decode_psx_fn = nullptr;
-    gpu_detail::UpscaleRgbaFn upscale_fn = nullptr;
 };
 
 namespace gpu_detail
@@ -651,9 +605,6 @@ void ClearUploadCache();
 void MarkShadowTilesValid(const SDL_Rect& rect) noexcept;
 void MarkShadowTilesInvalid(const SDL_Rect& rect) noexcept;
 [[nodiscard]] bool AreShadowTilesValid(const SDL_Rect& rect) noexcept;
-void ReleaseTexScaleCache();
-void ResetTexScaleTransferCursor() noexcept;
-void PrepareBatchTexScaleRuns(SDL_GPUCommandBuffer* cmd);
 [[nodiscard]] int NormalizeTextureScale(int scale) noexcept;
 bool EnsureRgb24Shadow();
 void ReleaseRgb24Shadow() noexcept;
