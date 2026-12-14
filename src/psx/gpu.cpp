@@ -152,17 +152,6 @@ DISPENV s_disp_env{};
 
 constexpr std::size_t kGpuGlobalsPadBytes = 3U;
 
-struct GpuGlobalsPod
-{
-    DRAWENV draw_env{};
-    DISPENV disp_env{};
-    std::uint32_t draw_sync_cb_guest = 0U;
-    std::int32_t graph_debug = 0;
-    std::uint8_t gpu_busy = 0U;
-    std::array<std::uint8_t, kGpuGlobalsPadBytes> pad{};
-};
-
-static_assert(std::is_trivially_copyable_v<GpuGlobalsPod>);
 
 std::uint32_t PackXY(int x, int y) noexcept
 {
@@ -553,66 +542,6 @@ void ResetGpuGlobals() noexcept
     s_disp_env = {};
 }
 
-std::size_t GpuGlobalsSnapshotSize() noexcept
-{
-    return sizeof(GpuGlobalsPod);
-}
-
-bool CaptureGpuGlobalsSnapshot(std::vector<std::uint8_t>& out)
-{
-    std::uint32_t cb_guest = 0U;
-    if (s_draw_sync_cb != nullptr)
-    {
-        cb_guest = PackableGuestAddress(
-            reinterpret_cast<const void*>(reinterpret_cast<std::uintptr_t>(s_draw_sync_cb)));
-        if (cb_guest == 0U)
-        {
-            return false;
-        }
-    }
-    const GpuGlobalsPod pod{
-        .draw_env = s_draw_env,
-        .disp_env = s_disp_env,
-        .draw_sync_cb_guest = cb_guest,
-        .graph_debug = s_graph_debug,
-        .gpu_busy = static_cast<std::uint8_t>(s_gpu_busy ? 1U : 0U),
-    };
-    out.resize(sizeof(pod));
-    std::memcpy(out.data(), &pod, sizeof(pod));
-    return true;
-}
-
-bool ValidateGpuGlobalsSnapshot(std::span<const std::uint8_t> data) noexcept
-{
-    if (data.size() != sizeof(GpuGlobalsPod))
-    {
-        return false;
-    }
-    GpuGlobalsPod pod{};
-    std::memcpy(&pod, data.data(), sizeof(pod));
-    return pod.draw_sync_cb_guest == 0U || HostPointer(pod.draw_sync_cb_guest) != nullptr;
-}
-
-bool RestoreGpuGlobalsSnapshot(std::span<const std::uint8_t> data) noexcept
-{
-    if (!ValidateGpuGlobalsSnapshot(data))
-    {
-        return false;
-    }
-    GpuGlobalsPod pod{};
-    std::memcpy(&pod, data.data(), sizeof(pod));
-    s_draw_env = pod.draw_env;
-    s_disp_env = pod.disp_env;
-    s_draw_sync_cb = pod.draw_sync_cb_guest != 0U
-                         ? reinterpret_cast<DrawSyncCbFn>(reinterpret_cast<std::uintptr_t>(
-                               HostPointer(pod.draw_sync_cb_guest)))
-                         : nullptr;
-    s_graph_debug = pod.graph_debug;
-    s_gpu_busy = pod.gpu_busy != 0U;
-    s_pending_stores.fill({});
-    s_pending_store_count = 0U;
-    return true;
-}
 }
 
 // NOLINTBEGIN(readability-identifier-naming)

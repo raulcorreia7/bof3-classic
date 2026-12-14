@@ -232,10 +232,6 @@ void SetDebugShowVram(bool show);
 [[nodiscard]] VideoStats GetVideoStats();
 void ResetGpuForSoftReset();
 [[nodiscard]] bool ReadCanonicalVram16(std::span<std::uint8_t> vram_out);
-[[nodiscard]] bool CaptureVramAndGpuSnapshot(std::vector<std::uint8_t>& vram_out,
-                                             std::vector<std::uint8_t>& gpu_out);
-[[nodiscard]] bool RestoreVramAndGpuSnapshot(std::span<const std::uint8_t> vram_in,
-                                             std::span<const std::uint8_t> gpu_in);
 unsigned char* AllocVramDump(int& width, int& height);
 unsigned char* AllocCapturedFrame(int& width, int& height);
 unsigned char* AllocCapturedCompositeFrame(int& width, int& height);
@@ -281,10 +277,6 @@ public:
     int ExequeSync() override;
 
     [[nodiscard]] psx::FrameInfo GetFrameInfo() const override;
-    [[nodiscard]] bool CaptureSnapshot(std::vector<std::uint8_t>& vram_out,
-                                       std::vector<std::uint8_t>& gpu_out) override;
-    [[nodiscard]] bool RestoreSnapshot(std::span<const std::uint8_t> vram_in,
-                                       std::span<const std::uint8_t> gpu_in) override;
 
 private:
     std::uint64_t m_presents = 0;

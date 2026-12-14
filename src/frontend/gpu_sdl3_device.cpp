@@ -1376,18 +1376,6 @@ psx::FrameInfo CSDL3Video::GetFrameInfo() const
     return frontend::GetFrameInfo();
 }
 
-bool CSDL3Video::CaptureSnapshot(std::vector<std::uint8_t>& vram_out,
-                                 std::vector<std::uint8_t>& gpu_out)
-{
-    return CaptureVramAndGpuSnapshot(vram_out, gpu_out);
-}
-
-bool CSDL3Video::RestoreSnapshot(std::span<const std::uint8_t> vram_in,
-                                 std::span<const std::uint8_t> gpu_in)
-{
-    return RestoreVramAndGpuSnapshot(vram_in, gpu_in);
-}
-
 CSDL3Video& DefaultVideo() noexcept
 {
     static CSDL3Video s_video;

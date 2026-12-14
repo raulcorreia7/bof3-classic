@@ -68,10 +68,6 @@ using Gp0PacketObserverFn = void (*)(std::span<const std::uint32_t> words);
 
 void SetGp0PacketObserver(Gp0PacketObserverFn observer) noexcept;
 void ResetGpuGlobals() noexcept;
-[[nodiscard]] std::size_t GpuGlobalsSnapshotSize() noexcept;
-[[nodiscard]] bool CaptureGpuGlobalsSnapshot(std::vector<std::uint8_t>& out);
-[[nodiscard]] bool ValidateGpuGlobalsSnapshot(std::span<const std::uint8_t> data) noexcept;
-[[nodiscard]] bool RestoreGpuGlobalsSnapshot(std::span<const std::uint8_t> data) noexcept;
 
 class IVideo
 {
@@ -102,10 +98,6 @@ public:
     virtual int ExequeSync() = 0;
 
     [[nodiscard]] virtual FrameInfo GetFrameInfo() const = 0;
-    [[nodiscard]] virtual bool CaptureSnapshot(std::vector<std::uint8_t>& vram_out,
-                                               std::vector<std::uint8_t>& gpu_out) = 0;
-    [[nodiscard]] virtual bool RestoreSnapshot(std::span<const std::uint8_t> vram_in,
-                                               std::span<const std::uint8_t> gpu_in) = 0;
 };
 
 [[nodiscard]] IVideo* ActiveVideo() noexcept;

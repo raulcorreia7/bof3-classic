@@ -325,27 +325,6 @@ void ConvertRgb5551ToRgba(const std::uint16_t* src, std::uint8_t* dst, std::size
     }
 }
 
-void ConvertRgb5551Le16ToRgba(const std::uint8_t* src_le16, std::uint8_t* dst, std::size_t pixels)
-{
-    constexpr std::size_t kSwarPixels = 4U;
-    constexpr std::size_t kSwarOutBytes = 16U;
-
-    std::size_t i = 0;
-    if constexpr (std::endian::native == std::endian::little)
-    {
-        for (; i + kSwarPixels <= pixels; i += kSwarPixels)
-        {
-            ConvertRgb5551QuadSwar(src_le16 + (i * sizeof(std::uint16_t)), dst);
-            dst += kSwarOutBytes;
-        }
-    }
-    for (; i < pixels; ++i)
-    {
-        ConvertRgb5551PixelToRgba(core::ReadLe16(src_le16 + (i * sizeof(std::uint16_t))), dst);
-        dst += kRgbaBytesPerPixel;
-    }
-}
-
 std::uint16_t PackRgbaPixelToRgb5551(const std::uint8_t* src) noexcept
 {
     constexpr unsigned kShiftG = 5U;
@@ -1137,94 +1116,6 @@ void CopyTextureRegion(SDL_GPUCopyPass* copy, SDL_GPUTexture* src_tex, SDL_GPUTe
 
 using namespace gpu_detail;
 
-namespace
-{
-struct GpuSnapshotPod
-{
-    std::int32_t disp_x = 0;
-    std::int32_t disp_y = 0;
-    std::int32_t disp_w = static_cast<std::int32_t>(kDefaultDisplayWidth);
-    std::int32_t disp_h = static_cast<std::int32_t>(kDefaultDisplayHeight);
-    std::int32_t disp_horiz = static_cast<std::int32_t>(kDefaultDisplayWidth);
-    std::int32_t draw_offset_x = 0;
-    std::int32_t draw_offset_y = 0;
-    std::int32_t area_start_x = 0;
-    std::int32_t area_start_y = 0;
-    std::int32_t area_end_x = kVramWidth - 1;
-    std::int32_t area_end_y = kVramHeight - 1;
-    std::uint32_t cur_twin = kDefaultTwin;
-    std::uint16_t cur_tpage = 0;
-    std::uint8_t flags = 0;
-    std::uint8_t pad = 0;
-};
-
-constexpr std::uint8_t kGpuFlagDispOn = 0x01U;
-constexpr std::uint8_t kGpuFlagRgb24 = 0x02U;
-constexpr std::uint8_t kGpuFlagFlipX = 0x04U;
-constexpr std::uint8_t kGpuFlagFlipY = 0x08U;
-constexpr std::uint8_t kGpuFlagDither = 0x10U;
-constexpr std::uint8_t kGpuFlagSetMask = 0x20U;
-constexpr std::uint8_t kGpuFlagCheckMask = 0x40U;
-
-GpuSnapshotPod PackGpuSnapshotPod()
-{
-    GpuSnapshotPod pod{};
-    pod.disp_x = ActiveGpu().disp_x;
-    pod.disp_y = ActiveGpu().disp_y;
-    pod.disp_w = ActiveGpu().disp_w;
-    pod.disp_h = ActiveGpu().disp_h;
-    pod.disp_horiz = ActiveGpu().disp_horiz;
-    pod.draw_offset_x = ActiveGpu().draw_offset_x;
-    pod.draw_offset_y = ActiveGpu().draw_offset_y;
-    pod.area_start_x = ActiveGpu().area_start_x;
-    pod.area_start_y = ActiveGpu().area_start_y;
-    pod.area_end_x = ActiveGpu().area_end_x;
-    pod.area_end_y = ActiveGpu().area_end_y;
-    pod.cur_twin = ActiveGpu().cur_twin;
-    pod.cur_tpage = ActiveGpu().cur_tpage;
-    pod.flags = static_cast<std::uint8_t>((ActiveGpu().disp_on ? kGpuFlagDispOn : 0U) |
-                                          (ActiveGpu().display_rgb24 ? kGpuFlagRgb24 : 0U) |
-                                          (ActiveGpu().tex_flip_x ? kGpuFlagFlipX : 0U) |
-                                          (ActiveGpu().tex_flip_y ? kGpuFlagFlipY : 0U) |
-                                          (ActiveGpu().dither_flag ? kGpuFlagDither : 0U) |
-                                          (ActiveGpu().set_mask ? kGpuFlagSetMask : 0U) |
-                                          (ActiveGpu().check_mask ? kGpuFlagCheckMask : 0U));
-    return pod;
-}
-
-void ApplyGpuSnapshotPod(const GpuSnapshotPod& pod)
-{
-    ActiveGpu().disp_x = pod.disp_x;
-    ActiveGpu().disp_y = pod.disp_y;
-    ActiveGpu().disp_w = pod.disp_w;
-    ActiveGpu().disp_h = pod.disp_h;
-    ActiveGpu().disp_horiz = pod.disp_horiz;
-    ActiveGpu().draw_offset_x = pod.draw_offset_x;
-    ActiveGpu().draw_offset_y = pod.draw_offset_y;
-    ActiveGpu().area_start_x = pod.area_start_x;
-    ActiveGpu().area_start_y = pod.area_start_y;
-    ActiveGpu().area_end_x = pod.area_end_x;
-    ActiveGpu().area_end_y = pod.area_end_y;
-    ActiveGpu().cur_twin = pod.cur_twin;
-    ActiveGpu().cur_tpage = pod.cur_tpage;
-    ActiveGpu().disp_on = (pod.flags & kGpuFlagDispOn) != 0U;
-    ActiveGpu().display_rgb24 = (pod.flags & kGpuFlagRgb24) != 0U;
-    ActiveGpu().tex_flip_x = (pod.flags & kGpuFlagFlipX) != 0U;
-    ActiveGpu().tex_flip_y = (pod.flags & kGpuFlagFlipY) != 0U;
-    ActiveGpu().dither_flag = (pod.flags & kGpuFlagDither) != 0U;
-    ActiveGpu().set_mask = (pod.flags & kGpuFlagSetMask) != 0U;
-    ActiveGpu().check_mask = (pod.flags & kGpuFlagCheckMask) != 0U;
-    ActiveGpu().rgb24_dirty = true;
-    const int sw = ActiveGpu().area_end_x - ActiveGpu().area_start_x + 1;
-    const int sh = ActiveGpu().area_end_y - ActiveGpu().area_start_y + 1;
-    ActiveGpu().scissor =
-        (sw <= 0 || sh <= 0)
-            ? SDL_Rect{0, 0, 0, 0}
-            : ClampToVram({ActiveGpu().area_start_x, ActiveGpu().area_start_y, sw, sh});
-}
-
-}
-
 bool ReadCanonicalVram16(std::span<std::uint8_t> vram_out)
 {
     if (!ActiveGpu().init_ok || !ActiveGpu().vram_1x || vram_out.size() != kVramRgb5551Bytes)
@@ -1239,84 +1130,6 @@ bool ReadCanonicalVram16(std::span<std::uint8_t> vram_out)
         return false;
     }
     ConvertRgbaToRgb5551Le16(ActiveGpu().vram_rgba_scratch.data(), vram_out.data(), kVramPixels);
-    return true;
-}
-
-bool CaptureVramAndGpuSnapshot(std::vector<std::uint8_t>& vram_out,
-                               std::vector<std::uint8_t>& gpu_out)
-{
-    vram_out.resize(kVramRgb5551Bytes);
-    if (!ReadCanonicalVram16(vram_out))
-    {
-        vram_out.clear();
-        return false;
-    }
-    const GpuSnapshotPod pod = PackGpuSnapshotPod();
-    gpu_out.clear();
-    gpu_out.resize(sizeof(pod));
-    std::memcpy(gpu_out.data(), &pod, sizeof(pod));
-    return true;
-}
-
-bool RestoreShadowForSnapshot(std::span<const std::uint8_t> vram_in, std::uint8_t flags)
-{
-    const bool want_shadow = ActiveGpu().texture_scale > 0 || (flags & kGpuFlagRgb24) != 0U;
-    if (want_shadow)
-    {
-        ActiveGpu().rgb24_shadow.resize(kVramPixels);
-        core::CopyLe16ToNative(vram_in, ActiveGpu().rgb24_shadow);
-        ActiveGpu().rgb24_shadow_valid = true;
-    }
-    else
-    {
-        ReleaseRgb24Shadow();
-    }
-    return want_shadow;
-}
-
-bool RestoreVramAndGpuSnapshot(std::span<const std::uint8_t> vram_in,
-                               std::span<const std::uint8_t> gpu_in)
-{
-    if (!ActiveGpu().init_ok || !ActiveGpu().vram_1x || vram_in.size() != kVramRgb5551Bytes ||
-        gpu_in.size() != sizeof(GpuSnapshotPod))
-    {
-        return false;
-    }
-    Draw_FlushBuffer();
-    GpuSnapshotPod pod{};
-    std::memcpy(&pod, gpu_in.data(), sizeof(pod));
-    const bool want_shadow = RestoreShadowForSnapshot(vram_in, pod.flags);
-    Uint32 offset = 0;
-    auto* mapped = MapUploadTransfer(kVramBytes, offset);
-    if (mapped == nullptr)
-    {
-        return false;
-    }
-    ConvertRgb5551Le16ToRgba(vram_in.data(), mapped, kVramPixels);
-    SDL_UnmapGPUTransferBuffer(ActiveGpu().device.get(), ActiveGpu().upload_transfer.Get());
-
-    const SDL_Rect full{0, 0, kVramWidth, kVramHeight};
-    if (!UploadTransferToTexture(ActiveGpu().vram_1x.Get(), offset, static_cast<Uint32>(kVramWidth),
-                                 full))
-    {
-        return false;
-    }
-    MarkVramDirty(full);
-    if (want_shadow)
-    {
-        MarkShadowTilesValid(full);
-    }
-    if (HasDisplayTarget())
-    {
-        BlitTexture(ActiveGpu().vram_1x.Get(), full, ActiveGpu().display_nx.Get(),
-                    ScaleRect(full, ActiveRenderScale()), false);
-        ActiveGpu().msaa_dirty = true;
-    }
-    if (ActiveGpu().wide_target)
-    {
-        SyncVramDisplayBuffersToWide();
-    }
-    ApplyGpuSnapshotPod(pod);
     return true;
 }
 

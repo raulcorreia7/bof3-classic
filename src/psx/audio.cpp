@@ -42,9 +42,6 @@ constexpr std::uint64_t kPalRateDen = 314ULL * 3406ULL;
 
 struct AudioState
 {
-    psx::SndSnapshotSizeFn snd_snap_size = nullptr;
-    psx::SndCaptureSnapshotFn snd_snap_capture = nullptr;
-    psx::SndRestoreSnapshotFn snd_snap_restore = nullptr;
     std::uint64_t rate_remainder = 0;
 };
 
@@ -103,72 +100,6 @@ void SetAudioSfxVolume(float volume)
 std::uint32_t ActiveSpuVoices() noexcept
 {
     return GlobalSpu().ActiveVoiceCount();
-}
-
-bool CaptureSpuSnapshot(std::vector<std::uint8_t>& spu_out)
-{
-    spu_out.assign(Spu::SnapshotSize(), 0U);
-    if (!GlobalSpu().CaptureSnapshot(spu_out.data(), spu_out.size()))
-    {
-        spu_out.clear();
-        return false;
-    }
-    return true;
-}
-
-bool RestoreSpuSnapshot(std::span<const std::uint8_t> spu_in)
-{
-    return GlobalSpu().RestoreSnapshot(spu_in.data(), spu_in.size());
-}
-
-void SetSndSnapshotHooks(SndSnapshotSizeFn size_fn, SndCaptureSnapshotFn capture_fn,
-                         SndRestoreSnapshotFn restore_fn) noexcept
-{
-    s_audio.snd_snap_size = size_fn;
-    s_audio.snd_snap_capture = capture_fn;
-    s_audio.snd_snap_restore = restore_fn;
-}
-
-bool CaptureSndSnapshot(std::vector<std::uint8_t>& out)
-{
-    const std::size_t libsnd_bytes =
-        s_audio.snd_snap_size != nullptr ? s_audio.snd_snap_size() : 0U;
-    out.resize(sizeof(std::uint64_t) + libsnd_bytes);
-    const std::uint64_t rem = s_audio.rate_remainder;
-    core::MemoryCopy(out.data(), &rem, sizeof(rem));
-    if (libsnd_bytes > 0U && s_audio.snd_snap_capture != nullptr)
-    {
-        if (s_audio.snd_snap_capture(out.data() + sizeof(rem), libsnd_bytes) == 0)
-        {
-            out.clear();
-            return false;
-        }
-    }
-    return true;
-}
-
-bool ValidateSndSnapshot(std::span<const std::uint8_t> in) noexcept
-{
-    const std::size_t libsnd_bytes =
-        s_audio.snd_snap_size != nullptr ? s_audio.snd_snap_size() : 0U;
-    return in.size() == sizeof(std::uint64_t) + libsnd_bytes;
-}
-
-bool RestoreSndSnapshot(std::span<const std::uint8_t> in)
-{
-    if (!ValidateSndSnapshot(in))
-    {
-        return false;
-    }
-    std::uint64_t rem = 0U;
-    core::MemoryCopy(&rem, in.data(), sizeof(rem));
-    s_audio.rate_remainder = rem;
-    const std::size_t libsnd_bytes = in.size() - sizeof(rem);
-    if (libsnd_bytes > 0U && s_audio.snd_snap_restore != nullptr)
-    {
-        return s_audio.snd_snap_restore(in.data() + sizeof(rem), libsnd_bytes) != 0;
-    }
-    return true;
 }
 
 void SetSpuWriteObserver(SpuWriteObserverFn observer, void* user)
