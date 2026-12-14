@@ -81,10 +81,15 @@ constexpr std::size_t kStatusResultBytes = 4;
 // PS1 hardware CD-ROM drive timings in R3000A CPU cycles (33.8688 MHz, PSX-SPX
 // "CDROM - Response Timings" / KSM-440ACM drive specs).
 constexpr std::uint64_t kCpuHz = 33'868'800ULL;
-// NTSC progressive 263 lines * 3413 video cycles / 53,693,175 Hz * 33,868,800 Hz.
-constexpr std::uint64_t kCyclesPerVBlankNtsc = 566'193ULL;
-// PAL progressive 314 lines * 3406 video cycles / 53,203,425 Hz * 33,868,800 Hz.
-constexpr std::uint64_t kCyclesPerVBlankPal = 680'829ULL;
+constexpr std::uint64_t RoundedCyclesPerVBlank(std::uint64_t rate_num, std::uint64_t rate_den)
+{
+    return ((kCpuHz * rate_den) + (rate_num / 2ULL)) / rate_num;
+}
+
+constexpr std::uint64_t kCyclesPerVBlankNtsc =
+    RoundedCyclesPerVBlank(psx::kNtscRateNum, psx::kNtscRateDen);
+constexpr std::uint64_t kCyclesPerVBlankPal =
+    RoundedCyclesPerVBlank(psx::kPalRateNum, psx::kPalRateDen);
 constexpr std::uint64_t kSectorCycles1x = kCpuHz / 75ULL; // 451,584 cycles (13.33 ms)
 constexpr std::uint64_t kSectorCycles2x = kCpuHz / 150ULL; // 225,792 cycles (6.67 ms)
 constexpr std::uint64_t kMaxBudgetSectors = 16ULL;
