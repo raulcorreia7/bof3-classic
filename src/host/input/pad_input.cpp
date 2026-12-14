@@ -456,11 +456,17 @@ void DefaultPadHost::OnEvent(const SDL_Event& event)
 {
     if (event.type == SDL_EVENT_GAMEPAD_ADDED)
     {
-        (void)m_pads.Add(static_cast<std::uint32_t>(event.gdevice.which));
+        const auto id = static_cast<std::uint32_t>(event.gdevice.which);
+        if (!m_pads.HasId(id))
+        {
+            m_pending_pads.push_back(id);
+        }
     }
     else if (event.type == SDL_EVENT_GAMEPAD_REMOVED)
     {
-        (void)m_pads.Remove(static_cast<std::uint32_t>(event.gdevice.which));
+        const auto id = static_cast<std::uint32_t>(event.gdevice.which);
+        std::erase(m_pending_pads, id);
+        (void)m_pads.Remove(id);
     }
     else if (event.type == SDL_EVENT_KEY_DOWN)
     {
@@ -479,6 +485,11 @@ void DefaultPadHost::OnEvent(const SDL_Event& event)
 
 std::uint16_t DefaultPadHost::PollPort1() const
 {
+    if (!m_pending_pads.empty())
+    {
+        (void)m_pads.Add(m_pending_pads.front());
+        m_pending_pads.erase(m_pending_pads.begin());
+    }
     if (!IsWindowFocused())
     {
         return 0U;
