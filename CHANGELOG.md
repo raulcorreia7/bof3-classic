@@ -1,5 +1,9 @@
 # Classic changelog
 
+## Unreleased
+
+- Controllers plugged in during play open one per frame, even if an open fails.
+
 ## 0.1.1 · 2026-12-13
 
 - Re-release with the Breath of Fire III decompilation pinned to `2d653ef`,
