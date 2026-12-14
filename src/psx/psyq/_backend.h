@@ -24,6 +24,7 @@
 #define PsxBackend_QuitRequested Psyz_QuitRequested
 #define PsxBackend_SetTitle Psyz_SetTitle
 #define PsxBackend_SpuBindExternalRegs Psyz_SpuBindExternalRegs
+#define PsxBackend_SpuDmaWrite Psyz_SpuDmaWrite
 #define PsxBackend_SpuMemRead Psyz_SpuMemRead
 #define PsxBackend_SpuMemWrite Psyz_SpuMemWrite
 #define PsxBackend_SpuRead Psyz_SpuRead
