@@ -725,8 +725,7 @@ std::int32_t MemoryCards::TransferCardFd(int fd, void* buf, std::size_t count, b
     const std::size_t chain_len = CollectBlockChain(card.data, file->first_slot, chain);
     const std::size_t max_bytes = std::min<std::size_t>(file->size, chain_len * kMemCardBlockSize);
     const std::uint32_t start = file->offset;
-    const std::size_t length =
-        std::min(count, max_bytes - std::min<std::size_t>(start, max_bytes));
+    const std::size_t length = std::min(count, max_bytes - std::min<std::size_t>(start, max_bytes));
     const bool is_async = (file->flags & kFlagAsync) != 0;
     const auto fail = [&]
     {
