@@ -4,9 +4,9 @@
 
 #include "core/log.h"
 #include "core/math.h"
-#include "frontend/host.h"
-#include "frontend/shaders/psx_spv.h"
-#include "frontend/video_sdl3.h"
+#include "host/video/sdl3_gpu/psx_spv.h"
+#include "host/video/video.h"
+#include "host/window/host.h"
 #include "gpu_sdl3_internal.h"
 #include "platform/platform.h"
 
