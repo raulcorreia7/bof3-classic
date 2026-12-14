@@ -1,6 +1,6 @@
 #pragma once
 
-#include "machine/game.h"
+#include "runtime/game.h"
 
 namespace bof3
 {
