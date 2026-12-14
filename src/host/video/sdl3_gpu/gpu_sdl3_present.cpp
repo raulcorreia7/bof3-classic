@@ -1,17 +1,12 @@
-#include "psx/backend.h"
-
 #include "core/bits.h"
 #include "core/log.h"
 #include "core/math.h"
+#include "gpu_sdl3_internal.h"
 #include "host/video/video.h"
 #include "host/window/host.h"
-#include "gpu_sdl3_internal.h"
 
 #include <algorithm>
 #include <array>
-#include <cmath>
-#include <cstdint>
-#include <span>
 
 namespace host
 {
@@ -42,185 +37,73 @@ PresentRect FitRectToWindow(float aspect, int win_w, int win_h) noexcept
     return r;
 }
 
-PresentRect IntegerRectInWindow(int win_w, int win_h, int disp_w, int disp_h,
-                                float fallback_aspect) noexcept
+void DrawPresentPass(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* target_tex,
+                     SDL_GPUTextureFormat target_fmt, SDL_GPUTexture* src_tex,
+                     const SDL_Rect& src_rect, unsigned src_tex_w, unsigned src_tex_h,
+                     const SDL_Rect& dst_rect)
 {
-    if (win_w <= 0 || win_h <= 0 || disp_w <= 0 || disp_h <= 0)
+    if (!ActiveGpu().sampler || dst_rect.w <= 0 || dst_rect.h <= 0 || src_rect.w <= 0 ||
+        src_rect.h <= 0)
     {
-        return FitRectToWindow(fallback_aspect, win_w, win_h);
+        BlitTexture(src_tex, src_rect, target_tex, dst_rect, true);
+        return;
     }
-    const int scale = std::min(win_w / disp_w, win_h / disp_h);
-    if (scale < 1)
+
+    SDL_GPUGraphicsPipeline* pipe = EnsurePresentPipeline(target_fmt);
+    if (pipe == nullptr)
     {
-        return FitRectToWindow(fallback_aspect, win_w, win_h);
+        BlitTexture(src_tex, src_rect, target_tex, dst_rect, true);
+        return;
     }
-    const int w = disp_w * scale;
-    const int h = disp_h * scale;
-    return {(win_w - w) / 2, (win_h - h) / 2, w, h};
-}
 
-PresentLayout Crop16x9Layout(int win_w, int win_h, PresentRect full_src,
-                             float display_aspect) noexcept
-{
-    constexpr float kAspect16x9 = 16.0F / 9.0F;
-    const PresentRect dst = FitRectToWindow(kAspect16x9, win_w, win_h);
-    PresentRect src = full_src;
-    if (display_aspect > 0.0F && display_aspect < kAspect16x9 && full_src.h > 0)
-    {
-        const float keep = display_aspect / kAspect16x9;
-        const int crop_h = core::Clamp(
-            static_cast<int>(std::lround(static_cast<float>(full_src.h) * keep)), 1, full_src.h);
-        src.y = full_src.y + ((full_src.h - crop_h) / 2);
-        src.h = crop_h;
-    }
-    return {src, dst};
-}
-
-}
-
-int EffectiveDisplayWidth() noexcept
-{
-    return ActiveGpu().disp_w;
-}
-
-void DrawFullscreenPassBindings(SDL_GPUCommandBuffer* cmd, SDL_GPUGraphicsPipeline* pipe,
-                                SDL_GPUTexture* target_tex, bool clear_target,
-                                const SDL_Rect& viewport_rect,
-                                std::span<const SDL_GPUTextureSamplerBinding> bindings,
-                                const PresentUbo& ubo)
-{
     SDL_GPUColorTargetInfo color_target{};
     color_target.texture = target_tex;
     color_target.clear_color = {0.0F, 0.0F, 0.0F, 1.0F};
-    color_target.load_op = clear_target ? SDL_GPU_LOADOP_CLEAR : SDL_GPU_LOADOP_DONT_CARE;
+    color_target.load_op = SDL_GPU_LOADOP_CLEAR;
     color_target.store_op = SDL_GPU_STOREOP_STORE;
     SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &color_target, 1, nullptr);
     SDL_BindGPUGraphicsPipeline(pass, pipe);
     const SDL_GPUViewport viewport{
-        .x = static_cast<float>(viewport_rect.x),
-        .y = static_cast<float>(viewport_rect.y),
-        .w = static_cast<float>(viewport_rect.w),
-        .h = static_cast<float>(viewport_rect.h),
+        .x = static_cast<float>(dst_rect.x),
+        .y = static_cast<float>(dst_rect.y),
+        .w = static_cast<float>(dst_rect.w),
+        .h = static_cast<float>(dst_rect.h),
         .min_depth = 0.0F,
         .max_depth = 1.0F,
     };
     SDL_SetGPUViewport(pass, &viewport);
-    SDL_BindGPUFragmentSamplers(pass, 0, bindings.data(), static_cast<Uint32>(bindings.size()));
-    SDL_PushGPUFragmentUniformData(cmd, 0, &ubo, sizeof(ubo));
-    SDL_DrawGPUPrimitives(pass, kPresentTriangleVertices, 1, 0, 0);
-    SDL_EndGPURenderPass(pass);
-}
-
-void DrawFullscreenPass(SDL_GPUCommandBuffer* cmd, SDL_GPUGraphicsPipeline* pipe,
-                        SDL_GPUTexture* target_tex, bool clear_target,
-                        const SDL_Rect& viewport_rect, SDL_GPUTexture* src_tex,
-                        const PresentUbo& ubo)
-{
-    const std::array<SDL_GPUTextureSamplerBinding, 1> bindings = {
-        {{src_tex, ActiveGpu().linear_sampler.Get()}}};
-    DrawFullscreenPassBindings(cmd, pipe, target_tex, clear_target, viewport_rect, bindings, ubo);
-}
-
-PresentUbo MakePresentUbo(const SDL_Rect& src_rect, unsigned src_tex_w, unsigned src_tex_h,
-                          const SDL_Rect& dst_rect, float param0) noexcept
-{
-    return PresentUbo{
+    const SDL_GPUTextureSamplerBinding binding{src_tex, ActiveGpu().sampler.Get()};
+    SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
+    const PresentUbo ubo{
         .src_x = static_cast<float>(src_rect.x),
         .src_y = static_cast<float>(src_rect.y),
         .src_w = static_cast<float>(src_rect.w),
         .src_h = static_cast<float>(src_rect.h),
         .tex_w = static_cast<float>(std::max(1U, src_tex_w)),
         .tex_h = static_cast<float>(std::max(1U, src_tex_h)),
-        .dst_w = static_cast<float>(dst_rect.w),
-        .dst_h = static_cast<float>(dst_rect.h),
-        .preset = param0,
-        .disp_h = static_cast<float>(std::max(1, ActiveGpu().disp_h)),
-        .disp_w = static_cast<float>(std::max(1, EffectiveDisplayWidth())),
-        .pad = 0.0F,
     };
-}
-
-namespace
-{
-void DrawPresentPass(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* target_tex,
-                     SDL_GPUTextureFormat target_fmt, SDL_GPUTexture* src_tex,
-                     const SDL_Rect& src_rect, unsigned src_tex_w, unsigned src_tex_h,
-                     const SDL_Rect& dst_rect)
-{
-    if (!ActiveGpu().linear_sampler || dst_rect.w <= 0 || dst_rect.h <= 0 || src_rect.w <= 0 ||
-        src_rect.h <= 0)
-    {
-        BlitTexture(src_tex, src_rect, target_tex, dst_rect, true, ActiveGpu().present_linear);
-        return;
-    }
-
-    const int output_filter = ActiveGpu().present_shader;
-    PassSource cur{src_tex, src_rect, src_tex_w, src_tex_h};
-
-    SDL_GPUGraphicsPipeline* pipe = EnsurePresentPipeline(target_fmt);
-    if (pipe == nullptr)
-    {
-        BlitTexture(cur.tex, cur.rect, target_tex, dst_rect, true, ActiveGpu().present_linear);
-        return;
-    }
-    DrawFullscreenPass(cmd, pipe, target_tex, true, dst_rect, cur.tex,
-                       MakePresentUbo(cur.rect, cur.tex_w, cur.tex_h, dst_rect,
-                                      static_cast<float>(output_filter)));
-}
-
-struct PresentSourceSpec
-{
-    SDL_GPUTexture* tex = nullptr;
-    unsigned tex_w = 0;
-    unsigned tex_h = 0;
-    PresentRect full_src{};
-    int disp_w = 0;
-    int disp_h = 0;
-    float aspect = kAspectFourThirds;
-    AspectMode mode = AspectMode::FourThree;
-};
-
-PresentSourceSpec ResolvePresentSource(SDL_GPUTexture* rgb24) noexcept
-{
-    const GpuContext& gpu = ActiveGpu();
-    PresentSourceSpec out{};
-    out.disp_w = gpu.disp_w;
-    out.disp_h = gpu.disp_h;
-    out.aspect = gpu.present_aspect_mode == AspectMode::ConsolePar
-                     ? ConsoleDisplayAspect(gpu.disp_horiz, gpu.disp_v_lines, gpu.display_pal)
-                     : kAspectFourThirds * (static_cast<float>(gpu.disp_horiz) / kBaseHorizRange);
-    out.mode = gpu.present_aspect_mode;
-    if (rgb24 != nullptr)
-    {
-        out.tex = rgb24;
-        out.tex_w = gpu.rgb24_tex_w;
-        out.tex_h = gpu.rgb24_tex_h;
-        out.full_src = {0, 0, gpu.disp_w, gpu.disp_h};
-        return out;
-    }
-    const unsigned n = ActiveRenderScale();
-    const auto scale = static_cast<int>(n);
-    out.tex = HasDisplayTarget() ? gpu.display_nx.Get() : gpu.vram_1x.Get();
-    out.tex_w = static_cast<unsigned>(kVramWidth) * n;
-    out.tex_h = static_cast<unsigned>(kVramHeight) * n;
-    out.full_src = {gpu.disp_x * scale, gpu.disp_y * scale, gpu.disp_w * scale, gpu.disp_h * scale};
-    return out;
+    SDL_PushGPUFragmentUniformData(cmd, 0, &ubo, sizeof(ubo));
+    SDL_DrawGPUPrimitives(pass, kPresentTriangleVertices, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
 }
 
 void BlitDisplayToSwapchain(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* swapchain,
                             SDL_GPUTextureFormat target_fmt, Uint32 sc_w, Uint32 sc_h,
                             SDL_GPUTexture* rgb24)
 {
-    const PresentSourceSpec src = ResolvePresentSource(rgb24);
-    const PresentRect safe = DrawableSafeArea(static_cast<int>(sc_w), static_cast<int>(sc_h));
-    const PresentLayout layout = ComputePresentLayout(src.mode, safe.w, safe.h, src.full_src,
-                                                      src.disp_w, src.disp_h, src.aspect);
+    const GpuContext& gpu = ActiveGpu();
+    SDL_GPUTexture* tex = rgb24 != nullptr ? rgb24 : gpu.vram_1x.Get();
+    const unsigned tex_w = rgb24 != nullptr ? gpu.rgb24_tex_w : static_cast<unsigned>(kVramWidth);
+    const unsigned tex_h = rgb24 != nullptr ? gpu.rgb24_tex_h : static_cast<unsigned>(kVramHeight);
+    const PresentRect full_src = rgb24 != nullptr ? PresentRect{0, 0, gpu.disp_w, gpu.disp_h}
+                                                  : PresentRect{gpu.disp_x, gpu.disp_y, gpu.disp_w,
+                                                                gpu.disp_h};
+    const float aspect = ConsoleDisplayAspect(gpu.disp_horiz, gpu.disp_v_lines, gpu.display_pal);
+    const PresentLayout layout =
+        ComputePresentLayout(static_cast<int>(sc_w), static_cast<int>(sc_h), full_src, aspect);
     const SDL_Rect src_rect{layout.src.x, layout.src.y, layout.src.w, layout.src.h};
-    const int dst_x = layout.dst.x + safe.x;
-    const int dst_y = layout.dst.y + safe.y;
-    const SDL_Rect dst_rect{dst_x, dst_y, layout.dst.w, layout.dst.h};
-    ActiveGpu().last_dst_rect = dst_rect;
-    DrawPresentPass(cmd, swapchain, target_fmt, src.tex, src_rect, src.tex_w, src.tex_h, dst_rect);
+    const SDL_Rect dst_rect{layout.dst.x, layout.dst.y, layout.dst.w, layout.dst.h};
+    DrawPresentPass(cmd, swapchain, target_fmt, tex, src_rect, tex_w, tex_h, dst_rect);
 }
 
 void PresentToSwapchain(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* swapchain,
@@ -235,29 +118,14 @@ void PresentToSwapchain(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* swapchain,
         blank.load_op = SDL_GPU_LOADOP_CLEAR;
         blank.store_op = SDL_GPU_STOREOP_STORE;
         SDL_EndGPURenderPass(SDL_BeginGPURenderPass(cmd, &blank, 1, nullptr));
+        return;
     }
-    else
-    {
-        BlitDisplayToSwapchain(cmd, swapchain, target_fmt, sc_w, sc_h, rgb24);
-    }
-}
-
-SDL_GPUTexture* PrepareFrameTargets(bool flush_pending, bool need_rgb24 = true)
-{
-    if (flush_pending)
-    {
-        Draw_FlushBuffer();
-    }
-    ApplyPendingInternalRes();
-    ApplyPendingDisplaySettings();
-    return (need_rgb24 && ActiveGpu().disp_on && ActiveGpu().display_rgb24) ? PrepareRgb24()
-                                                                            : nullptr;
+    BlitDisplayToSwapchain(cmd, swapchain, target_fmt, sc_w, sc_h, rgb24);
 }
 
 bool HasVisibleSwapchain() noexcept
 {
-    if (!ActiveGpu().window_claim || ActiveGpu().window == nullptr ||
-        !host::IsHostWindowVisible())
+    if (!ActiveGpu().window_claim || ActiveGpu().window == nullptr || !host::IsHostWindowVisible())
     {
         return false;
     }
@@ -270,11 +138,7 @@ void PresentToVisibleSwapchain(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* rgb24)
     SDL_GPUTexture* swapchain = nullptr;
     Uint32 sc_w = 0;
     Uint32 sc_h = 0;
-    const std::uint64_t acquire_start = SDL_GetPerformanceCounter();
-    const bool acquired =
-        SDL_WaitAndAcquireGPUSwapchainTexture(cmd, ActiveGpu().window, &swapchain, &sc_w, &sc_h);
-    ActiveGpu().acquire_wait_ticks = SDL_GetPerformanceCounter() - acquire_start;
-    if (!acquired)
+    if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, ActiveGpu().window, &swapchain, &sc_w, &sc_h))
     {
         if (!ActiveGpu().swapchain_acquire_warned)
         {
@@ -292,22 +156,26 @@ void PresentToVisibleSwapchain(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* rgb24)
     }
 }
 
-}
+} // namespace
 
 void PresentFrame(bool flush_pending)
 {
-    ActiveGpu().acquire_wait_ticks = 0;
     if (!ActiveGpu().device && !InitPlatform())
     {
         return;
     }
     if (host::IsHostInBackground())
     {
-        ActiveGpu().finish_time = SDL_GetPerformanceCounter();
         return;
     }
     const bool visible = HasVisibleSwapchain();
-    SDL_GPUTexture* rgb24 = PrepareFrameTargets(flush_pending, visible);
+    if (flush_pending)
+    {
+        Draw_FlushBuffer();
+    }
+    ApplyPendingHostFullscreen();
+    SDL_GPUTexture* rgb24 =
+        (visible && ActiveGpu().disp_on && ActiveGpu().display_rgb24) ? PrepareRgb24() : nullptr;
     if (visible)
     {
         SDL_GPUCommandBuffer* cmd = AcquireCmd();
@@ -317,119 +185,37 @@ void PresentFrame(bool flush_pending)
         }
         PresentToVisibleSwapchain(cmd, rgb24);
     }
-    if (ActiveGpu().frame_batches > 0U || ActiveGpu().frame_triangles > 0U)
-    {
-        ActiveGpu().last_batches = ActiveGpu().frame_batches;
-        ActiveGpu().last_triangles = ActiveGpu().frame_triangles;
-        ActiveGpu().last_hazard_flushes = ActiveGpu().frame_hazard_flushes;
-    }
-    ActiveGpu().frame_batches = 0;
-    ActiveGpu().frame_triangles = 0;
-    ActiveGpu().frame_hazard_flushes = 0;
-    ActiveGpu().finish_time = SDL_GetPerformanceCounter();
-    // Only submit if a visible swapchain or GPU draw batches actually acquired a command buffer.
     if (ActiveGpu().cmd != nullptr)
     {
         SubmitFrame();
     }
-    // Change the game render extent only after the previous frame has been submitted.
 }
 
-}
-
-namespace
-{
-}
-
-using namespace gpu_detail;
+} // namespace gpu_detail
 
 void PresentDisplay(bool flush_pending)
 {
-    if (ConsumeHostTimingReset(TimingResetConsumer::Gpu))
+    if (ConsumeHostTimingReset(TimingResetConsumer::Gpu) && gpu_detail::ActiveGpu().init_ok)
     {
-        ActiveGpu().last_frame_time = SDL_GetPerformanceCounter();
-        ActiveGpu().finish_time = ActiveGpu().last_frame_time;
-        if (ActiveGpu().init_ok)
-        {
-            ConfigureVSync(ActiveGpu().target_fps);
-        }
+        gpu_detail::ConfigureVSync();
     }
-    const std::uint64_t draw_start = SDL_GetPerformanceCounter();
-    PresentFrame(flush_pending);
-    if (ActiveGpu().perf_freq == 0)
-    {
-        return;
-    }
-    const std::uint64_t end = SDL_GetPerformanceCounter();
-    const auto to_us = [](std::uint64_t a, std::uint64_t b)
-    {
-        return static_cast<double>(b - a) * kMicrosPerSecond /
-               static_cast<double>(ActiveGpu().perf_freq);
-    };
-    ActiveGpu().stats.last_frame_time_us = to_us(ActiveGpu().last_frame_time, end);
-    // finish_time stays stale when PresentFrame bails early; count that frame as zero.
-    const std::uint64_t finish = std::max(draw_start, ActiveGpu().finish_time);
-    const std::uint64_t draw_ticks = finish - draw_start;
-    ActiveGpu().stats.last_draw_time_us =
-        to_us(0U, draw_ticks - std::min(draw_ticks, ActiveGpu().acquire_wait_ticks));
-    ActiveGpu().stats.target_frame_time_us = ActiveGpu().target_frame_us;
-    ++ActiveGpu().stats.total_frames;
-    ActiveGpu().stats.using_driver_vsync = ActiveGpu().use_driver_vsync;
-    ActiveGpu().last_frame_time = end;
+    gpu_detail::PresentFrame(flush_pending);
 }
 
-
-PresentLayout ComputePresentLayout(AspectMode mode, int win_w, int win_h, PresentRect full_src,
-                                   int disp_w, int disp_h, float display_aspect) noexcept
+PresentLayout ComputePresentLayout(int win_w, int win_h, PresentRect full_src,
+                                   float display_aspect) noexcept
 {
-    if (mode == AspectMode::Stretch)
-    {
-        return {full_src, {0, 0, win_w, win_h}};
-    }
-    if (mode == AspectMode::Integer)
-    {
-        return {full_src,
-                gpu_detail::IntegerRectInWindow(win_w, win_h, disp_w, disp_h, display_aspect)};
-    }
-    if (mode == AspectMode::Crop16x9)
-    {
-        return gpu_detail::Crop16x9Layout(win_w, win_h, full_src, display_aspect);
-    }
     return {full_src, gpu_detail::FitRectToWindow(display_aspect, win_w, win_h)};
-}
-
-PresentRect MapSafeAreaToDrawable(PresentRect safe, int window_w, int window_h, int drawable_w,
-                                  int drawable_h) noexcept
-{
-    const PresentRect full{0, 0, drawable_w, drawable_h};
-    if (window_w <= 0 || window_h <= 0 || drawable_w <= 0 || drawable_h <= 0 || safe.w <= 0 ||
-        safe.h <= 0)
-    {
-        return full;
-    }
-    const auto scale_edge = [](int pos, int window, int drawable, bool round_up)
-    {
-        const auto numerator = static_cast<std::int64_t>(core::Clamp(pos, 0, window)) * drawable;
-        return static_cast<int>((numerator + (round_up ? window - 1 : 0)) / window);
-    };
-    const int left = scale_edge(safe.x, window_w, drawable_w, true);
-    const int top = scale_edge(safe.y, window_h, drawable_h, true);
-    const int right = scale_edge(safe.x + safe.w, window_w, drawable_w, false);
-    const int bottom = scale_edge(safe.y + safe.h, window_h, drawable_h, false);
-    if (right <= left || bottom <= top)
-    {
-        return full;
-    }
-    return {left, top, right - left, bottom - top};
 }
 
 float ConsoleDisplayAspect(int disp_horiz, int disp_v_lines, bool is_pal) noexcept
 {
-    const float active_h = is_pal ? kPalActiveHorizRange : kNtscActiveHorizRange;
-    const float active_v = is_pal ? kPalVisibleLines : kNtscVisibleLines;
-    const float h = disp_horiz > 0 ? static_cast<float>(disp_horiz) : kBaseHorizRange;
+    const float active_h = is_pal ? gpu_detail::kPalActiveHorizRange
+                                  : gpu_detail::kNtscActiveHorizRange;
+    const float active_v = is_pal ? gpu_detail::kPalVisibleLines : gpu_detail::kNtscVisibleLines;
+    const float h = disp_horiz > 0 ? static_cast<float>(disp_horiz) : gpu_detail::kBaseHorizRange;
     const float v = disp_v_lines > 0 ? static_cast<float>(disp_v_lines) : active_v;
-    return kAspectFourThirds * (h / active_h) * (active_v / v);
+    return gpu_detail::kAspectFourThirds * (h / active_h) * (active_v / v);
 }
 
-}
+} // namespace host
