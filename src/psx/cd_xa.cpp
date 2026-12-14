@@ -1,4 +1,5 @@
 #include "psx/cd_xa.h"
+#include "psx/xa_decoder.h"
 
 #include "psx/console.h"
 #include "psx/psyq/_backend.h"
