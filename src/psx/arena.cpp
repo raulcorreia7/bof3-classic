@@ -27,17 +27,6 @@ constexpr std::uint32_t kScratchAfterAreaLoadHostOffset =
     kScratchAfterAreaLoadPs1Offset + kScratchPtrDelta1;
 constexpr std::uint32_t kScratchAfterSelfHostOffset =
     kScratchAfterSelfPs1Offset + kScratchPtrDelta2;
-constexpr std::size_t kScratchCellsBytes = 0x10U;
-constexpr std::size_t kScratchVectorsBytes = 0x30U;
-constexpr std::size_t kScratchTailBytes = 0x3B8U;
-constexpr std::size_t kScratchPs1AreaLoadOff = 0x10U;
-constexpr std::size_t kScratchPs1VecOff = 0x14U;
-constexpr std::size_t kScratchPs1SelfOff = 0x44U;
-constexpr std::size_t kScratchPs1TailOff = 0x48U;
-constexpr std::size_t kScratchHostAreaLoadOff = 0x10U;
-constexpr std::size_t kScratchHostVecOff = kScratchPs1VecOff + kScratchPtrDelta1;
-constexpr std::size_t kScratchHostSelfOff = kScratchPs1SelfOff + kScratchPtrDelta1;
-constexpr std::size_t kScratchHostTailOff = kScratchPs1TailOff + kScratchPtrDelta2;
 
 }
 
