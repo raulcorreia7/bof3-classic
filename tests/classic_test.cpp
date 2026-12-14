@@ -94,18 +94,7 @@ void TestPlainConfigAndStrictCli()
 void TestFaithfulHardwareDefaults()
 {
     ApplyFaithfulDefaults(false, "Breath of Fire III (Classic)");
-    const host::VideoConfigSnapshot v = host::GetVideoConfigSnapshot();
-    CHECK(v.internal_res == 1U);
-    CHECK(v.aspect_mode == host::AspectMode::ConsolePar);
-    CHECK(v.output_filter == static_cast<int>(host::OutputFilter::Nearest));
-    CHECK(v.post_filter == static_cast<int>(host::PostFilter::None));
-    CHECK(v.tex_3d_filter == static_cast<int>(host::TextureFilter::Nearest));
-    CHECK(host::GetTextureScale() == 0);
-    CHECK(v.dither_mode == 0);
-    CHECK(!v.color_24bit);
-    CHECK(!v.present_linear);
-    CHECK(!v.flash_reduction);
-    CHECK(v.vsync_mode == host::kVsyncOff);
+    CHECK(!host::IsDriverVsyncActive());
     CHECK(!psx::IsFastCdLoadEnabled());
 
     // PS1 NTSC 320x240 visible area aspect: (2560/2800) * (4/3) = 128/105 (PAR 32/35).

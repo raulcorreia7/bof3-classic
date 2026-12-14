@@ -6,117 +6,10 @@
 #include <memory>
 #include <span>
 
-struct SDL_GPUCommandBuffer;
-struct SDL_GPUDevice;
-struct SDL_GPURenderPass;
 struct SDL_Window;
 
 namespace host
 {
-
-inline constexpr int kVsyncAuto = 0;
-inline constexpr int kVsyncOff = 1;
-inline constexpr int kVsyncOn = 2;
-inline constexpr int kVsyncLimitless = 3;
-
-enum class AspectMode : int
-{
-    FourThree = 0,
-    Integer = 1,
-    Stretch = 2,
-    Crop16x9 = 3,
-    ConsolePar = 4,
-};
-
-enum class TextureFilter : int
-{
-    Nearest = 0,
-    Bilinear = 1,
-    SharpBilinear = 2,
-    PixelArtAA = 3,
-};
-
-enum class TextureScale : int
-{
-    Off = 0,
-    Scale2x = 2,
-    Scale4x = 4,
-};
-
-enum class TextureScaleAlgo : int
-{
-    Xbrz = 0,
-    Mmpx = 1,
-    ScaleFx = 2,
-    Hqx = 3,
-};
-
-enum class AntiAliasMode : int
-{
-    Off = 0,
-    Msaa2x = 1,
-    Msaa4x = 2,
-    Ssaa2x = 3,
-};
-
-enum class DitherMode : int
-{
-    Auto = 0,
-    Off = 1,
-    On = 2,
-    Deband = 3,
-};
-
-enum class OutputFilter : int
-{
-    SharpBilinear = 0,
-    Nearest = 1,
-    Bilinear = 2,
-    Bicubic = 3,
-    PixelArtAA = 4,
-    Lanczos = 5,
-    Cas = 6,
-    Fsr1 = 7,
-};
-
-enum class PostAaMode : int
-{
-    None = 0,
-    Fxaa = 1,
-    Smaa = 2,
-};
-
-enum class DisplayEffect : int
-{
-    None = 0,
-    Crt = 1,
-    CrtHeavy = 2,
-    Ntsc = 3,
-    Lcd = 4,
-    NtscCrt = 5,
-    NtscCrtHeavy = 6,
-};
-
-enum class TexturePolicy : int
-{
-    All = 0,
-    PolysOnly = 1,
-    SpritesOnly = 2,
-};
-
-enum class PostFilter : int
-{
-    None = 0,
-    Fxaa = 1,
-    Crt = 2,
-    FxaaCrt = 3,
-    Smaa = 4,
-    CrtHeavy = 5,
-    Ntsc = 6,
-    Lcd = 7,
-    SmaaCrt = 8,
-    SmaaCrtHeavy = 9,
-};
 
 struct PresentRect
 {
@@ -136,53 +29,12 @@ struct PresentLayout
     [[nodiscard]] constexpr bool operator==(const PresentLayout&) const noexcept = default;
 };
 
-[[nodiscard]] PresentLayout ComputePresentLayout(AspectMode mode, int win_w, int win_h,
-                                                 PresentRect full_src, int disp_w, int disp_h,
+[[nodiscard]] PresentLayout ComputePresentLayout(int win_w, int win_h, PresentRect full_src,
                                                  float display_aspect) noexcept;
 [[nodiscard]] float ConsoleDisplayAspect(int disp_horiz, int disp_v_lines, bool is_pal) noexcept;
-[[nodiscard]] PresentRect MapSafeAreaToDrawable(PresentRect safe, int window_w, int window_h,
-                                                int drawable_w, int drawable_h) noexcept;
-
-struct VideoConfigSnapshot
-{
-    std::uint32_t internal_res = 1;
-    AspectMode aspect_mode = AspectMode::FourThree;
-    int output_filter = 0;
-    int post_filter = 0;
-    int post_aa_mode = 0;
-    int display_effect = 0;
-    int tex_3d_filter = 0;
-    int texture_policy = 0;
-    int dither_mode = 0;
-    bool color_24bit = false;
-    bool chroma_smooth = false;
-    int aa_mode = 0;
-    int tex_scale_algo = 0;
-    bool present_linear = false;
-    bool flash_reduction = false;
-    int vsync_mode = kVsyncAuto;
-};
-
-[[nodiscard]] VideoConfigSnapshot GetVideoConfigSnapshot() noexcept;
 
 void PresentDisplay(bool flush_pending = true);
-void SetInternalResolution(std::uint32_t scale);
-[[nodiscard]] std::uint32_t GetInternalResolution();
-void SetAspectMode(int mode);
-void SetPresentLinearFilter(bool linear);
-void SetOutputFilter(int mode);
-void SetPostFilter(int mode);
-void SetDitherMode(int mode);
-void SetColor24Bit(bool enabled);
-void SetChromaSmoothing(bool enabled);
-void SetAntiAliasMode(int mode);
-void SetTextureFilter(int mode);
-void SetTextureScale(int scale);
-[[nodiscard]] int GetTextureScale();
-void SetTextureScaleAlgo(int algo);
-void SetFlashReduction(bool enabled);
 [[nodiscard]] psx::FrameInfo GetFrameInfo();
-void SetVsyncMode(int mode);
 [[nodiscard]] bool IsDriverVsyncActive() noexcept;
 void ResetGpuForSoftReset();
 [[nodiscard]] bool ReadCanonicalVram16(std::span<std::uint8_t> vram_out);
