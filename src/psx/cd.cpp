@@ -1,7 +1,6 @@
 #include "psx/cd.h"
 
 #include "psx/bcd.h"
-#include "psx/xa_decoder.h"
 #include "psx/console.h"
 #include "psx/disc.h"
 #include "psx/event_sink.h"
@@ -10,6 +9,7 @@
 #include "psx/psyq/kernel.h"
 #include "psx/psyq/libcd.h"
 #include "psx/vsync.h"
+#include "psx/xa_decoder.h"
 
 #include "core/memory.h"
 
