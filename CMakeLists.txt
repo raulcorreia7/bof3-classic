@@ -60,7 +60,7 @@ if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_DECOMP AND EXISTS "${CMAKE_CURRENT_SOURCE
 endif()
 FetchContent_Declare(decomp
     GIT_REPOSITORY https://github.com/raulcorreia7/bof3-decomp.git
-    GIT_TAG f4dcb3a40f1dc52d2907a25476d4f35aed9db111
+    GIT_TAG 7ad3fbd9c053acf79f1e66224b16afb75ae4db5b
     GIT_SUBMODULES "" SOURCE_SUBDIR no-auto-build
 )
 FetchContent_Declare(sdl
