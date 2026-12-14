@@ -81,3 +81,64 @@ target_sources(
         $<TARGET_OBJECTS:native_game>
         $<TARGET_OBJECTS:native_slots>
 )
+
+set_target_properties(
+    bof3_game
+    bof3_native_bindings
+    bof3_native_runtime
+    native_game
+    native_slots
+    PROPERTIES POSITION_INDEPENDENT_CODE ON
+)
+
+add_library(bof3_game_module SHARED module_entry.cpp)
+set_target_properties(
+    bof3_game_module
+    PROPERTIES
+        OUTPUT_NAME "game"
+        PREFIX ""
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+target_compile_definitions(bof3_game_module PRIVATE BOF3_VERSION="${PROJECT_VERSION}")
+target_link_libraries(
+    bof3_game_module
+    PRIVATE
+        $<COMPILE_ONLY:bof3_game>
+        $<TARGET_FILE:bof3_game>
+        bof3_code
+        bof3_warnings
+)
+add_dependencies(bof3_game_module bof3_game)
+
+if(APPLE)
+    target_link_options(bof3_game_module PRIVATE -Wl,-undefined,dynamic_lookup)
+    add_dependencies(bof3-classic bof3_game_module)
+elseif(WIN32)
+    target_link_libraries(bof3_game_module PRIVATE bof3-classic)
+else()
+    add_dependencies(bof3-classic bof3_game_module)
+endif()
+
+if(NOT MSVC AND NOT APPLE)
+    set(_game_mod_link_args -static-libstdc++ -static-libgcc)
+    if(MINGW)
+        list(APPEND _game_mod_link_args -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic)
+    endif()
+    target_link_options(bof3_game_module PRIVATE ${_game_mod_link_args})
+endif()
+
+if(BUILD_TESTING)
+    add_test(
+        NAME classic_game_module_runtime_test
+        COMMAND
+            "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/game_module_runtime_test.py"
+            --engine "$<TARGET_FILE:bof3-classic>"
+            --module "$<TARGET_FILE:bof3_game_module>"
+            --bad-abi "$<TARGET_FILE:classic_bad_abi_module>"
+    )
+    set_tests_properties(
+        classic_game_module_runtime_test
+        PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+    )
+endif()

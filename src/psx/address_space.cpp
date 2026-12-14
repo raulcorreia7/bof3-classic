@@ -24,8 +24,10 @@ constexpr std::size_t kMaxResidentRegions = 16384U;
 constexpr std::uint32_t kResidentWindowBase = 0x40000000U;
 constexpr std::uint32_t kResidentWindowSize = 0x40000000U;
 constexpr std::size_t kResidentAlign = 16U;
+constexpr std::uint32_t kModuleWindowBase = 0x20000000U;
+constexpr std::uint32_t kModuleWindowSize = 0x08000000U;
 constexpr std::uint32_t kStaticWindowBase = 0x30000000U;
-constexpr std::uint32_t kStaticWindowHalf = 0x10000000U;
+constexpr std::uint32_t kStaticWindowHalf = 0x08000000U;
 constexpr std::uint64_t kGpuTagTermAddr = 0x00FFFFFFFFFFFFFFULL;
 constexpr unsigned kHighWordShift = 32U;
 
@@ -55,6 +57,7 @@ bool s_resident_host_index_dirty = false;
 std::uintptr_t s_resident_min = std::numeric_limits<std::uintptr_t>::max();
 std::uintptr_t s_resident_max = 0U;
 bool s_gpu_tag_host_fallback = false;
+core::ProcessImageRange s_module_image{};
 
 void EnsureResidentHostIndex() noexcept
 {
@@ -84,8 +87,22 @@ bool InMainExecutableImage(std::uintptr_t addr) noexcept
     return img.begin < img.end && addr >= img.begin && addr < img.end;
 }
 
+bool InModuleImage(std::uintptr_t addr) noexcept
+{
+    return s_module_image.begin < s_module_image.end && addr >= s_module_image.begin &&
+           addr < s_module_image.end;
+}
+
 std::uint32_t PackStaticAddress(std::uintptr_t addr) noexcept
 {
+    if (InModuleImage(addr))
+    {
+        const std::uintptr_t offset = addr - s_module_image.begin;
+        if (offset < kModuleWindowSize)
+        {
+            return kModuleWindowBase + static_cast<std::uint32_t>(offset);
+        }
+    }
     if (!InMainExecutableImage(addr))
     {
         return 0U;
@@ -107,6 +124,26 @@ std::uint8_t* UnpackStaticAddress(std::uint32_t address) noexcept
                                                    static_cast<std::int64_t>(kStaticWindowBase));
     return InMainExecutableImage(reinterpret_cast<std::uintptr_t>(host)) ? host : nullptr;
 }
+
+std::uint8_t* UnpackModuleAddress(std::uint32_t address) noexcept
+{
+    if (s_module_image.begin >= s_module_image.end)
+    {
+        return nullptr;
+    }
+    const std::uintptr_t offset = static_cast<std::uintptr_t>(address - kModuleWindowBase);
+    if (offset >= s_module_image.end - s_module_image.begin)
+    {
+        return nullptr;
+    }
+    return reinterpret_cast<std::uint8_t*>(s_module_image.begin + offset);
+}
+}
+
+void RegisterModuleImage(const void* address) noexcept
+{
+    s_module_image =
+        address != nullptr ? core::ImageRangeForAddress(address) : core::ProcessImageRange{};
 }
 
 void ClearResidentRegions() noexcept
@@ -157,6 +194,10 @@ std::uint8_t* HostPointer(std::uint32_t address)
             }
         }
         return nullptr;
+    }
+    if (address - kModuleWindowBase < kModuleWindowSize)
+    {
+        return UnpackModuleAddress(address);
     }
     if (address - (kStaticWindowBase - kStaticWindowHalf) < 2U * kStaticWindowHalf)
     {

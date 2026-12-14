@@ -119,6 +119,7 @@ struct ProcessImageRange
 };
 
 [[nodiscard]] ProcessImageRange MainExecutableImageRange() noexcept;
+[[nodiscard]] ProcessImageRange ImageRangeForAddress(const void* address) noexcept;
 
 struct MappedFileView
 {

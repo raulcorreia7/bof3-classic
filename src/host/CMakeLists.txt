@@ -2,6 +2,7 @@ add_library(
     bof3_host
     STATIC
     window/host.cpp
+    window/shared_library.cpp
     audio/audio_out.cpp
     input/pad_input.cpp
     video/software/software_video.cpp
@@ -17,6 +18,7 @@ target_sources(
         BASE_DIRS "${PROJECT_SOURCE_DIR}/src"
         FILES
             window/host.h
+            window/shared_library.h
             audio/audio_out.h
             input/pad_input.h
             video/video.h
