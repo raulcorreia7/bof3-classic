@@ -166,27 +166,49 @@ jobs:
             done
             "./$binary" --version
             "./$binary" --help
-            mv "$game_mod" "$game_mod.bak"
-            if "./$binary" /tmp/no-such-disc.cue >/dev/null 2>&1; then
-              echo "Packaged binary unexpectedly succeeded without $game_mod" >&2
+            rc=0
+            with_mod_out="$("./$binary" /tmp/no-such-disc.cue 2>&1)" || rc=$?
+            if [ "$rc" -ne 2 ] || ! grep -Fq "no valid Breath of Fire III" <<<"$with_mod_out" || grep -Fq "failed to load game module" <<<"$with_mod_out"; then
+              echo "Expected exit 2 with missing-disc error when $game_mod is present, got rc=$rc:" >&2
+              printf '%s\n' "$with_mod_out" >&2
               exit 1
             fi
+            mv "$game_mod" "$game_mod.bak"
+            rc=0
+            missing_mod_out="$("./$binary" /tmp/no-such-disc.cue 2>&1)" || rc=$?
             mv "$game_mod.bak" "$game_mod"
+            if [ "$rc" -ne 2 ] || ! grep -Fq "failed to load game module" <<<"$missing_mod_out" || ! grep -Fq "$game_mod" <<<"$missing_mod_out"; then
+              echo "Expected exit 2 with missing-module diagnostic without $game_mod, got rc=$rc:" >&2
+              printf '%s\n' "$missing_mod_out" >&2
+              exit 1
+            fi
             case "$TARGET" in
               linux-x64)
-                notes="$(readelf --notes "$binary")" || grep -Fq 'ISA needed: x86-64' <<<"$notes"
-                if grep -Eq 'ISA needed:.*x86-64-v[2-9]' <<<"$notes"; then
-                  echo "Packaged executable requires a newer x86-64 ISA" >&2
-                  exit 1
-                fi
+                for elf in "$binary" "$game_mod"; do
+                  notes="$(readelf --notes "$elf")" || grep -Fq 'ISA needed: x86-64' <<<"$notes"
+                  if grep -Eq 'ISA needed:.*x86-64-v[2-9]' <<<"$notes"; then
+                    echo "Packaged ELF $elf requires a newer x86-64 ISA" >&2
+                    exit 1
+                  fi
+                done
                 timeout 60 qemu-x86_64 -cpu qemu64 "./$binary" --version
                 ;;
               linux-arm64)
-                header="$(readelf -h "$binary")"
-                grep -Eq 'Machine:[[:space:]]+AArch64' <<<"$header"
+                for elf in "$binary" "$game_mod"; do
+                  header="$(readelf -h "$elf")"
+                  grep -Eq 'Machine:[[:space:]]+AArch64' <<<"$header"
+                done
                 ;;
-              macos-x64) lipo "$binary" -verify_arch x86_64 ;;
-              macos-arm64) lipo "$binary" -verify_arch arm64 ;;
+              macos-x64)
+                for macho in "$binary" "$game_mod"; do
+                  lipo "$macho" -verify_arch x86_64
+                done
+                ;;
+              macos-arm64)
+                for macho in "$binary" "$game_mod"; do
+                  lipo "$macho" -verify_arch arm64
+                done
+                ;;
               windows-x64)
                 for pe in "$binary" "$game_mod"; do
                   header="$(objdump -f "$pe")"
