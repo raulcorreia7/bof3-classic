@@ -2,15 +2,36 @@
 
 ## Unreleased
 
-- Classic now loads the game as a separate shared library (`game.so`, `game.dylib` or `game.dll`)
-  beside the executable.
+## 0.2.0 · 2026-12-14
+
+### For Gamers
+
+- Fixed crashes when casting Death and Sudden Death by declaring their full retail orbit buffers.
+- Fixed garbled Abilities menu help text (Sort, Note, Gene) and out-of-bounds table reads in
+  fishing (`area030`), fairy village (`commu01`), and scenario (`scena03`, `scena04`) overlays.
 - Fixed area setup in areas whose setup data continues past its first array
   (areas 003, 015, 026, 037, 045, 050 and 094).
 - Fixed music looping (sequence controllers 64, 98 and 99) and SPU sound bank DMA tail uploads.
-- Fixed memory card writes so a write that cannot be stored whole fails cleanly and leaves the
-  existing card unchanged.
-- Controllers plugged in during play open one per frame, even if an open fails.
-- Added MIT license, refreshed notices, MSVC build support, and offline builds from pinned
+- Fixed memory card writes so an incomplete or failed write fails cleanly and leaves the existing
+  card intact.
+- Controllers connected during play now open one per frame without stalling even if an open fails.
+- Ships verified Linux x64 (glibc 2.31 baseline) and Windows x64 (MSVC static runtime) builds;
+  keep `game.so` / `game.dll` beside `bof3-classic`.
+
+### For Modders
+
+- Classic stays 1:1 faithful to the original PlayStation release with no mod loader; use Enhanced
+  0.2.0 for Luau/native mods and optional QoL features.
+- Classic now loads the retail game code as a separate shared module (`game.so`, `game.dylib` or
+  `game.dll`) beside the host binary, built from pinned `bof3-decomp` `main` (`5e150410a4`).
+
+### For Developers
+
+- Reorganized the source tree by console device, platform backend, and runtime (`src/base`,
+  `src/console`, `src/platform`, `src/runtime`, `src/api`, `src/game`, `src/app/classic`) with
+  134/134 path parity with Enhanced and removed `psyq_module_exports.c`.
+- Added Windows MSVC and `msvc-wine` CMake presets (`CMakePresets.json`), CMake 3.28 minimum
+  support, MIT `LICENSE`, refreshed `NOTICE` / `NOTICE-game`, and offline builds from pinned
   submodules plus vendored minicoro.
 
 ## 0.1.1 · 2026-12-13
