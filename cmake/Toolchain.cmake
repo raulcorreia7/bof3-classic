@@ -91,7 +91,7 @@ else()
         -fno-omit-frame-pointer
         -ffunction-sections
         -fdata-sections
-        -fvisibility=hidden
+        $<IF:$<BOOL:$<TARGET_PROPERTY:BOF3_EXPORT_SYMBOLS>>,-fvisibility=default,-fvisibility=hidden>
     )
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         list(APPEND _bof3_port_rel_flags -fno-semantic-interposition)
@@ -124,7 +124,15 @@ function(bof3_enable_hot_opt target)
     endif()
     set(_hot_flags -O3)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        list(APPEND _hot_flags -fno-omit-frame-pointer -ffunction-sections -fdata-sections -fvisibility=hidden -fno-semantic-interposition)
+        list(
+            APPEND
+            _hot_flags
+            -fno-omit-frame-pointer
+            -ffunction-sections
+            -fdata-sections
+            $<IF:$<BOOL:$<TARGET_PROPERTY:BOF3_EXPORT_SYMBOLS>>,-fvisibility=default,-fvisibility=hidden>
+            -fno-semantic-interposition
+        )
         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
             list(APPEND _hot_flags -fno-plt)
         endif()
