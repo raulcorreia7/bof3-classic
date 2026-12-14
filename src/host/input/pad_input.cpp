@@ -6,6 +6,7 @@
 #include "core/math.h"
 #include "core/raii.h"
 #include "host/window/host.h"
+#include "host/window/host_events.h"
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_hints.h>

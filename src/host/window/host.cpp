@@ -1,4 +1,5 @@
 #include "host/window/host.h"
+#include "host/window/host_events.h"
 
 #include "psx/backend.h"
 #include "psx/video.h"
