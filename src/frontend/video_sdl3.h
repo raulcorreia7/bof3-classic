@@ -198,7 +198,6 @@ struct VideoStats
 };
 
 void PresentDisplay(bool flush_pending = true);
-void PresentPausedFrame();
 void SetInternalResolution(std::uint32_t scale);
 [[nodiscard]] std::uint32_t GetInternalResolution();
 void SetAspectMode(int mode);
@@ -232,10 +231,6 @@ void SetDebugShowVram(bool show);
 [[nodiscard]] VideoStats GetVideoStats();
 void ResetGpuForSoftReset();
 [[nodiscard]] bool ReadCanonicalVram16(std::span<std::uint8_t> vram_out);
-unsigned char* AllocVramDump(int& width, int& height);
-unsigned char* AllocCapturedFrame(int& width, int& height);
-unsigned char* AllocCapturedCompositeFrame(int& width, int& height);
-unsigned char* AllocCapturedPresentFrame(int width, int height);
 
 class IHostVideo : public psx::IVideo
 {

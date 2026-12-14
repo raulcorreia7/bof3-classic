@@ -84,36 +84,6 @@ PresentLayout Crop16x9Layout(int win_w, int win_h, PresentRect full_src,
 
 }
 
-unsigned char* AllocRgb24Region(int x, int y, int w, int h)
-{
-    if (w <= 0 || h <= 0 || w > kVramWidth || h > kVramHeight)
-    {
-        return nullptr;
-    }
-    const auto width_u = static_cast<std::size_t>(w);
-    const auto height_u = static_cast<std::size_t>(h);
-    core::UniqueMalloc<unsigned char> pixels =
-        core::MakeUniqueCalloc<unsigned char>(width_u * height_u * kRgb24BytesPerPixel);
-    if (!pixels || x < 0 || x >= kVramWidth || y >= kVramHeight || y <= -h ||
-        !ActiveGpu().rgb24_shadow_valid || ActiveGpu().rgb24_shadow.size() != kVramPixels)
-    {
-        return pixels.release();
-    }
-    const int words = std::min(((w * kRgb24BytesPerPixel) + 1) / 2, kVramWidth - x);
-    const auto words_u = static_cast<std::size_t>(words);
-    const int first = y < 0 ? -y : 0;
-    const int last = std::min(h, kVramHeight - y);
-    const std::size_t row_bytes = std::min(words_u * 2U, width_u * kRgb24BytesPerPixel);
-    for (int row = first; row < last; ++row)
-    {
-        const auto row_u = static_cast<std::size_t>(row);
-        const auto src_y = static_cast<std::size_t>(y) + static_cast<std::size_t>(row);
-        const auto* src_words = ActiveGpu().rgb24_shadow.data() + (src_y * kVramWidth) + x;
-        std::memcpy(pixels.get() + (row_u * width_u * kRgb24BytesPerPixel), src_words, row_bytes);
-    }
-    return pixels.release();
-}
-
 int EffectiveDisplayWidth() noexcept
 {
     return ActiveGpu().disp_w;
@@ -302,57 +272,6 @@ SDL_GPUTexture* PrepareFrameTargets(bool flush_pending, bool need_rgb24 = true)
                : nullptr;
 }
 
-unsigned char* AllocRgb888Region(SDL_GPUTexture* tex, int x, int y, int w, int h,
-                                 bool swap_rb = false)
-{
-    if (!ActiveGpu().device || tex == nullptr || w <= 0 || h <= 0)
-    {
-        return nullptr;
-    }
-    const std::size_t pixels = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
-    core::UniqueMalloc<unsigned char> out =
-        core::MakeUniqueMalloc<unsigned char>(pixels * kRgb24BytesPerPixel);
-    std::vector<std::uint8_t> rgba(pixels * kRgbaBytesPerPixel);
-    if (!out || !DownloadTextureRegion(tex, x, y, w, h, rgba.data()))
-    {
-        return nullptr;
-    }
-    const std::size_t r_idx = swap_rb ? 2U : 0U;
-    const std::size_t b_idx = swap_rb ? 0U : 2U;
-    unsigned char* dst = out.get();
-    for (std::size_t i = 0; i < pixels; ++i)
-    {
-        const std::size_t src_off = i * kRgbaBytesPerPixel;
-        const std::size_t dst_off = i * kRgb24BytesPerPixel;
-        dst[dst_off] = rgba[src_off + r_idx];
-        dst[dst_off + 1U] = rgba[src_off + 1U];
-        dst[dst_off + 2U] = rgba[src_off + b_idx];
-    }
-    return out.release();
-}
-
-SDL_GPUTexture* EnsureCompositeTexture(unsigned w, unsigned h, SDL_GPUTextureFormat format)
-{
-    if (!ActiveGpu().device || w == 0U || h == 0U || format == SDL_GPU_TEXTUREFORMAT_INVALID)
-    {
-        return nullptr;
-    }
-    if (ActiveGpu().composite_tex && ActiveGpu().composite_tex_w == w &&
-        ActiveGpu().composite_tex_h == h && ActiveGpu().composite_tex_format == format)
-    {
-        return ActiveGpu().composite_tex.Get();
-    }
-    SDL_GPUDevice* dev = ActiveGpu().device.get();
-    ActiveGpu().composite_tex.Reset(
-        dev, CreateTexture2D(dev, w, h, format,
-                             SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER));
-    ActiveGpu().composite_tex_w = ActiveGpu().composite_tex ? w : 0U;
-    ActiveGpu().composite_tex_h = ActiveGpu().composite_tex ? h : 0U;
-    ActiveGpu().composite_tex_format =
-        ActiveGpu().composite_tex ? format : SDL_GPU_TEXTUREFORMAT_INVALID;
-    return ActiveGpu().composite_tex.Get();
-}
-
 void UpdateFlashDamping()
 {
     if (ActiveGpu().flash_reduction)
@@ -462,7 +381,6 @@ void PresentFrame(bool flush_pending)
 
 namespace
 {
-constexpr Uint64 kPausedFallbackNs = 16666667ULL;
 }
 
 using namespace gpu_detail;
@@ -502,14 +420,6 @@ void PresentDisplay(bool flush_pending)
     ActiveGpu().last_frame_time = end;
 }
 
-void PresentPausedFrame()
-{
-    PresentDisplay(false);
-    if (!ActiveGpu().use_driver_vsync)
-    {
-        SDL_DelayPrecise(kPausedFallbackNs);
-    }
-}
 
 PresentLayout ComputePresentLayout(AspectMode mode, int win_w, int win_h, PresentRect full_src,
                                    int disp_w, int disp_h, float display_aspect) noexcept
@@ -564,84 +474,4 @@ float ConsoleDisplayAspect(int disp_horiz, int disp_v_lines, bool is_pal) noexce
     return kAspectFourThirds * (h / active_h) * (active_v / v);
 }
 
-unsigned char* AllocVramDump(int& width, int& height)
-{
-    return PsxBackend_VideoAllocVramDump(&width, &height);
 }
-
-unsigned char* AllocCapturedFrame(int& width, int& height)
-{
-    return PsxBackend_VideoAllocCapturedFrame(&width, &height);
-}
-
-namespace
-{
-unsigned char* CapturePresentedTarget(int width, int height, SDL_GPUTextureFormat fmt, bool bgra)
-{
-    SDL_GPUTexture* target =
-        EnsureCompositeTexture(static_cast<unsigned>(width), static_cast<unsigned>(height), fmt);
-    if (target == nullptr)
-    {
-        return nullptr;
-    }
-    SDL_GPUTexture* rgb24 = PrepareFrameTargets(true);
-    SDL_GPUCommandBuffer* cmd = AcquireCmd();
-    if (cmd == nullptr)
-    {
-        return nullptr;
-    }
-    PresentToSwapchain(cmd, target, fmt, static_cast<Uint32>(width), static_cast<Uint32>(height),
-                       rgb24);
-    SubmitCmdAndWait();
-    return AllocRgb888Region(target, 0, 0, width, height, bgra);
-}
-} // namespace
-
-unsigned char* AllocCapturedCompositeFrame(int& width, int& height)
-{
-    return AllocCapturedFrame(width, height);
-}
-
-unsigned char* AllocCapturedPresentFrame(int width, int height)
-{
-    if (!ActiveGpu().device || width <= 0 || height <= 0)
-    {
-        return nullptr;
-    }
-    return CapturePresentedTarget(width, height, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, false);
-}
-
-}
-
-// NOLINTBEGIN(readability-identifier-naming)
-extern "C"
-{
-    using namespace frontend::gpu_detail;
-
-    unsigned char* PsxBackend_VideoAllocVramDump(int* w, int* h)
-    {
-        Draw_FlushBuffer();
-        *w = kVramWidth;
-        *h = kVramHeight;
-        return AllocRgb888Region(ActiveGpu().vram_1x.Get(), 0, 0, kVramWidth, kVramHeight);
-    }
-
-    unsigned char* PsxBackend_VideoAllocCapturedFrame(int* w, int* h)
-    {
-        Draw_FlushBuffer();
-        if (ActiveGpu().display_rgb24)
-        {
-            *w = ActiveGpu().disp_w;
-            *h = ActiveGpu().disp_h;
-            return AllocRgb24Region(ActiveGpu().disp_x, ActiveGpu().disp_y, *w, *h);
-        }
-        const unsigned n = ActiveRenderScale();
-        *w = ActiveGpu().disp_w * static_cast<int>(n);
-        *h = ActiveGpu().disp_h * static_cast<int>(n);
-        SDL_GPUTexture* src =
-            HasDisplayTarget() ? ActiveGpu().display_nx.Get() : ActiveGpu().vram_1x.Get();
-        return AllocRgb888Region(src, ActiveGpu().disp_x * static_cast<int>(n),
-                                 ActiveGpu().disp_y * static_cast<int>(n), *w, *h);
-    }
-}
-// NOLINTEND(readability-identifier-naming)
