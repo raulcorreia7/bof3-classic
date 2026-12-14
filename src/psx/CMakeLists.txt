@@ -17,7 +17,6 @@ set(_psx_sources
     disc_cue.cpp
     disc_tree.cpp
     memcard.cpp
-    snapshot.cpp
     spu.cpp
 )
 
@@ -32,7 +31,6 @@ set(_psx_headers
     disc.h
     memcard.h
     pad_bits.h
-    snapshot.h
     spu.h
     vsync.h
 )
