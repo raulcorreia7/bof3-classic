@@ -14,9 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <span>
 #include <utility>
-#include <vector>
 
 namespace host
 {
@@ -595,9 +593,8 @@ bool SoftwareVideo::Scanout()
     {
         return false;
     }
-    const auto layout =
-        ComputePresentLayout(AspectMode::ConsolePar, width, height, {0, 0, w, h}, w, h,
-                             ConsoleDisplayAspect(m_horizontal, m_vertical, m_pal));
+    const auto layout = ComputePresentLayout(width, height, {0, 0, w, h},
+                                             ConsoleDisplayAspect(m_horizontal, m_vertical, m_pal));
     const SDL_FRect src{0, 0, static_cast<float>(w), static_cast<float>(h)};
     const SDL_FRect dst{static_cast<float>(layout.dst.x), static_cast<float>(layout.dst.y),
                         static_cast<float>(layout.dst.w), static_cast<float>(layout.dst.h)};

@@ -165,20 +165,6 @@ void ApplyFaithfulDefaults(bool fullscreen, std::string_view title)
     const std::string title_str(title);
     host::SetHeadlessMode(false);
     host::SetWindowTitle(title_str.c_str());
-    host::SetInternalResolution(1U);
-    host::SetAspectMode(static_cast<int>(host::AspectMode::ConsolePar));
-    host::SetPresentLinearFilter(false);
-    host::SetOutputFilter(static_cast<int>(host::OutputFilter::Nearest));
-    host::SetPostFilter(static_cast<int>(host::PostFilter::None));
-    host::SetDitherMode(0);
-    host::SetColor24Bit(false);
-    host::SetChromaSmoothing(false);
-    host::SetAntiAliasMode(0);
-    host::SetTextureFilter(static_cast<int>(host::TextureFilter::Nearest));
-    host::SetTextureScaleAlgo(0);
-    host::SetTextureScale(0);
-    host::SetFlashReduction(false);
-    host::SetVsyncMode(host::kVsyncOff);
     psx::SetFastCdLoad(false);
     if (fullscreen)
     {
