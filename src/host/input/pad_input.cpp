@@ -24,7 +24,7 @@
 #include <span>
 #include <string>
 
-namespace frontend
+namespace host
 {
 namespace
 {
@@ -493,4 +493,4 @@ std::uint16_t DefaultPadHost::PollPort1() const
     return mask;
 }
 
-} // namespace frontend
+} // namespace host

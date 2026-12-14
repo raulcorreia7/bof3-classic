@@ -11,7 +11,7 @@
 
 struct SDL_Gamepad;
 
-namespace frontend
+namespace host
 {
 
 [[nodiscard]] std::uint16_t PollDefaultKeyboard();
@@ -99,4 +99,4 @@ private:
     std::size_t m_finger_count = 0U;
 };
 
-} // namespace frontend
+} // namespace host

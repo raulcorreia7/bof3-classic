@@ -5,13 +5,12 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
-#include <span>
 #include <string_view>
 
 struct SDL_Window;
 union SDL_Event;
 
-namespace frontend
+namespace host
 {
 
 class IHostVideo;
@@ -112,4 +111,4 @@ private:
     std::chrono::steady_clock::time_point m_prev_frame_tp{};
 };
 
-} // namespace frontend
+} // namespace host

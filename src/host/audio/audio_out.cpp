@@ -17,7 +17,7 @@
 #include <cstdint>
 #include <span>
 
-namespace frontend
+namespace host
 {
 namespace
 {
@@ -241,4 +241,4 @@ void AudioOut::SetPaused(bool paused)
     }
 }
 
-} // namespace frontend
+} // namespace host
