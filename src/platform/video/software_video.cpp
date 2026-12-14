@@ -53,6 +53,7 @@ constexpr int kDepth8 = 1;
 constexpr int kDepth16 = 2;
 constexpr int kNibbleMask = 15;
 constexpr int kByteMaskInt = 255;
+constexpr int kNeutralTint = 128;
 
 using Word = std::uint32_t;
 using Pixel = std::uint16_t;
@@ -327,6 +328,37 @@ void DrawTexturedSpan(Pixel* dst_row, int start, int end, const int* dither_row,
     const int flat_r = static_cast<int>(r_cur);
     const int flat_g = static_cast<int>(g_cur);
     const int flat_b = static_cast<int>(b_cur);
+    if (v_dx == 0)
+    {
+        const int v = (static_cast<int>(v_cur >> kFracBits) & st.keep_v) | st.set_v;
+        const Pixel* tex_row =
+            st.vram + (static_cast<std::size_t>((st.page_y + v) & kYMask) * kWidth);
+        for (int x = start; x <= end; ++x)
+        {
+            Pixel& dest = dst_row[x];
+            if (check == 0 || (dest & check) == 0)
+            {
+                const Pixel texel =
+                    SampleTexelRow<Depth>(st, tex_row, static_cast<int>(u_cur >> kFracBits));
+                if (texel != 0)
+                {
+                    const int cr = Shaded ? static_cast<int>(r_cur >> kFracBits) : flat_r;
+                    const int cg = Shaded ? static_cast<int>(g_cur >> kFracBits) : flat_g;
+                    const int cb = Shaded ? static_cast<int>(b_cur >> kFracBits) : flat_b;
+                    const int d = Dither ? dither_row[x & kDitherMask] : 0;
+                    ShadeAndStoreTexel<Raw, Semi, Dither>(dest, texel, cr, cg, cb, d, st);
+                }
+            }
+            u_cur += u_dx;
+            if constexpr (Shaded)
+            {
+                r_cur += r_dx;
+                g_cur += g_dx;
+                b_cur += b_dx;
+            }
+        }
+        return;
+    }
     for (int x = start; x <= end; ++x)
     {
         Pixel& dest = dst_row[x];
@@ -777,13 +809,15 @@ void SoftwareVideo::Rect(Vertex a, int w, int h, const Paint& paint)
         }
         return;
     }
+    const bool effective_raw =
+        paint.raw || (cr == kNeutralTint && cg == kNeutralTint && cb == kNeutralTint);
     const int du = m_flip_x ? -1 : 1;
     const int u0 = a.attributes[3] + (m_flip_x ? (1 + a.x - x0) : (x0 - a.x));
     const auto dispatch_row = [&](Pixel* dst_row, const Pixel* tex_row)
     {
         const auto run_depth = [&]<int Depth>()
         {
-            if (paint.raw)
+            if (effective_raw)
             {
                 if (paint.semi)
                 {
@@ -885,7 +919,10 @@ void SoftwareVideo::TriangleTexturedDepth(const Vertex& a, const Vertex& b, cons
                                           int area, int y0, int y1, int left, int right,
                                           const Paint& paint, const RasterState& st)
 {
-    if (paint.raw)
+    const bool effective_raw =
+        paint.raw || (!paint.shaded && !paint.dither && a.attributes[0] == kNeutralTint &&
+                      a.attributes[1] == kNeutralTint && a.attributes[2] == kNeutralTint);
+    if (effective_raw)
     {
         if (paint.semi)
         {
