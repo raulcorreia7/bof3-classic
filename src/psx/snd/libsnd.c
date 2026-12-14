@@ -423,6 +423,18 @@ static void Stop(short access, short seq)
     _SsVmSeqKeyOff(SEQ_SEP(access, seq));
 }
 
+enum
+{
+    RETAIL_CC_DATAENTRY = 2,
+    RETAIL_CC_MAINVOL = 3,
+    RETAIL_CC_PANPOT = 4,
+    RETAIL_CC_DAMPER = 5,
+    RETAIL_CC_NRPN1 = 6,
+    RETAIL_CC_NRPN2 = 7,
+    RETAIL_CC_RPN1 = 8,
+    RETAIL_CC_RPN2 = 9,
+};
+
 static int ControlSlot(int cc)
 {
     static const struct
@@ -430,10 +442,10 @@ static int ControlSlot(int cc)
         unsigned char cc;
         signed char slot;
     } kSlots[] = {
-        {MIDI_CC_DATA_ENTRY, CC_DATAENTRY}, {MIDI_CC_MAIN_VOLUME, CC_MAINVOL},
-        {MIDI_CC_PAN, CC_PANPOT},           {MIDI_CC_DAMPER, CC_DAMPER},
-        {MIDI_CC_NRPN_LSB, CC_NRPN2},       {MIDI_CC_NRPN_MSB, CC_NRPN1},
-        {MIDI_CC_RPN_LSB, CC_RPN2},         {MIDI_CC_RPN_MSB, CC_RPN1},
+        {MIDI_CC_DATA_ENTRY, RETAIL_CC_DATAENTRY}, {MIDI_CC_MAIN_VOLUME, RETAIL_CC_MAINVOL},
+        {MIDI_CC_PAN, RETAIL_CC_PANPOT},           {MIDI_CC_DAMPER, RETAIL_CC_DAMPER},
+        {MIDI_CC_NRPN_LSB, RETAIL_CC_NRPN1},       {MIDI_CC_NRPN_MSB, RETAIL_CC_NRPN2},
+        {MIDI_CC_RPN_LSB, RETAIL_CC_RPN1},         {MIDI_CC_RPN_MSB, RETAIL_CC_RPN2},
     };
 
     for (int i = 0; i < LEN(kSlots); i++)
@@ -483,6 +495,16 @@ void _SsContPanpot(short access, short seq, unsigned char value)
 
 void _SsContNrpn1(short access, short seq, unsigned char value)
 {
+    if (ValidScoreIndex(access, seq))
+    {
+        s_nrpn[access][seq].lsb = value;
+        s_nrpn[access][seq].has_lsb = 1;
+        s_nrpn[access][seq].has_msb = 0;
+    }
+}
+
+void _SsContNrpn2(short access, short seq, unsigned char value)
+{
     struct SeqStruct* score = Score(access, seq);
     SeqNrpnState* st = ValidScoreIndex(access, seq) ? &s_nrpn[access][seq] : NULL;
 
@@ -520,16 +542,6 @@ void _SsContNrpn1(short access, short seq, unsigned char value)
         {
             Rewind(score);
         }
-    }
-}
-
-void _SsContNrpn2(short access, short seq, unsigned char value)
-{
-    if (ValidScoreIndex(access, seq))
-    {
-        s_nrpn[access][seq].lsb = value;
-        s_nrpn[access][seq].has_lsb = 1;
-        s_nrpn[access][seq].has_msb = 0;
     }
 }
 
