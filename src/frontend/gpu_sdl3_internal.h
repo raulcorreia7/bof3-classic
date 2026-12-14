@@ -642,7 +642,6 @@ void HandleRgb24ModeTransition(bool prev_rgb24);
 bool DownloadTextureRegion(SDL_GPUTexture* tex, int x, int y, int w, int h, std::uint8_t* out);
 
 void PresentFrame(bool flush_pending = true);
-unsigned char* AllocRgb24Region(int x, int y, int w, int h);
 void DrawFullscreenPassBindings(SDL_GPUCommandBuffer* cmd, SDL_GPUGraphicsPipeline* pipe,
                                 SDL_GPUTexture* target_tex, bool clear_target,
                                 const SDL_Rect& viewport_rect,

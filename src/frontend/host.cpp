@@ -62,42 +62,6 @@ template <auto DestroyFn> struct SdlDeleter
 using UniqueWindow = core::UniqueHandle<SDL_Window, SdlDeleter<SDL_DestroyWindow>>;
 using UniqueSurface = core::UniqueHandle<SDL_Surface, SdlDeleter<SDL_DestroySurface>>;
 
-constexpr int kRgbBpp = 3;
-constexpr int kRgbaBpp = 4;
-
-bool SavePngSurface(const std::filesystem::path& path, SDL_PixelFormat format,
-                    std::span<const std::uint8_t> pixels, int stride_bytes, int x, int y, int w,
-                    int h, int bpp)
-{
-    if (w <= 0 || h <= 0 || x < 0 || y < 0 || stride_bytes < (x + w) * bpp)
-    {
-        return false;
-    }
-    const std::size_t required =
-        (static_cast<std::size_t>(y + h - 1) * static_cast<std::size_t>(stride_bytes)) +
-        (static_cast<std::size_t>(x + w) * static_cast<std::size_t>(bpp));
-    if (pixels.size() < required)
-    {
-        return false;
-    }
-    const UniqueSurface surf(SDL_CreateSurface(w, h, format));
-    if (!surf)
-    {
-        return false;
-    }
-    const std::size_t row_bytes = static_cast<std::size_t>(w) * static_cast<std::size_t>(bpp);
-    auto* dst = static_cast<std::uint8_t*>(surf->pixels);
-    for (int row = 0; row < h; ++row)
-    {
-        const std::size_t src_off =
-            (static_cast<std::size_t>(y + row) * static_cast<std::size_t>(stride_bytes)) +
-            (static_cast<std::size_t>(x) * static_cast<std::size_t>(bpp));
-        std::memcpy(dst + (static_cast<std::size_t>(row) * static_cast<std::size_t>(surf->pitch)),
-                    pixels.data() + src_off, row_bytes);
-    }
-    return SDL_SavePNG(surf.get(), path.string().c_str());
-}
-
 struct HostPlatformState
 {
     UniqueWindow window;
@@ -501,19 +465,6 @@ void ShutdownPlatform()
     ShutdownHostPlatform();
 }
 
-bool SaveRgb24Png(const std::filesystem::path& path, std::span<const std::uint8_t> rgb,
-                  int stride_w, int x, int y, int w, int h)
-{
-    return SavePngSurface(path, SDL_PIXELFORMAT_RGB24, rgb, stride_w * kRgbBpp, x, y, w, h,
-                          kRgbBpp);
-}
-
-bool SaveRgba32Png(const std::filesystem::path& path, std::span<const std::uint8_t> rgba, int w,
-                   int h)
-{
-    return SavePngSurface(path, SDL_PIXELFORMAT_RGBA32, rgba, w * kRgbaBpp, 0, 0, w, h, kRgbaBpp);
-}
-
 std::filesystem::path ExecutableDir()
 {
     const char* base = SDL_GetBasePath();
@@ -535,50 +486,6 @@ std::filesystem::path ResolveConfigDir(std::string_view config_name, std::string
     const core::UniqueHandle<char, SdlDeleter<SDL_free>> pref(
         SDL_GetPrefPath("", pref_app.c_str()));
     return pref ? std::filesystem::path(pref.get()) : std::filesystem::path{};
-}
-
-bool SaveCapturedFramePng(const std::filesystem::path& path, bool composite)
-{
-    int w = 0;
-    int h = 0;
-    const core::UniqueMalloc<unsigned char> rgb(composite ? AllocCapturedCompositeFrame(w, h)
-                                                          : AllocCapturedFrame(w, h));
-    if (!rgb || w <= 0 || h <= 0 || !core::EnsureParentDir(path))
-    {
-        return false;
-    }
-    return SaveRgb24Png(path,
-                        {rgb.get(), static_cast<std::size_t>(w) * static_cast<std::size_t>(h) *
-                                        static_cast<std::size_t>(kRgbBpp)},
-                        w, 0, 0, w, h);
-}
-
-bool SaveVramPpm(const std::filesystem::path& path, int* width_out, int* height_out)
-{
-    int w = 0;
-    int h = 0;
-    const core::UniqueMalloc<unsigned char> rgb(AllocVramDump(w, h));
-    if (width_out != nullptr)
-    {
-        *width_out = w;
-    }
-    if (height_out != nullptr)
-    {
-        *height_out = h;
-    }
-    if (!rgb || w <= 0 || h <= 0 || !core::EnsureParentDir(path))
-    {
-        return false;
-    }
-    const core::UniqueFile out = core::OpenFile(path, "wb");
-    if (!out)
-    {
-        return false;
-    }
-    std::fprintf(out.get(), "P6\n%d %d\n255\n", w, h);
-    std::fwrite(rgb.get(), static_cast<std::size_t>(kRgbBpp),
-                static_cast<std::size_t>(w) * static_cast<std::size_t>(h), out.get());
-    return true;
 }
 
 namespace
