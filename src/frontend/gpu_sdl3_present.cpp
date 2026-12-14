@@ -154,8 +154,7 @@ void DrawPresentPass(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* target_tex,
         return;
     }
 
-    const bool dbg_vram = ActiveGpu().debug_show_vram;
-    const int output_filter = dbg_vram ? 1 : ActiveGpu().present_shader;
+    const int output_filter = ActiveGpu().present_shader;
     PassSource cur{src_tex, src_rect, src_tex_w, src_tex_h};
 
     SDL_GPUGraphicsPipeline* pipe = EnsurePresentPipeline(target_fmt);
@@ -204,15 +203,6 @@ PresentSourceSpec ResolvePresentSource(SDL_GPUTexture* rgb24) noexcept
     out.tex = HasDisplayTarget() ? gpu.display_nx.Get() : gpu.vram_1x.Get();
     out.tex_w = static_cast<unsigned>(kVramWidth) * n;
     out.tex_h = static_cast<unsigned>(kVramHeight) * n;
-    if (gpu.debug_show_vram)
-    {
-        out.full_src = {0, 0, kVramWidth * scale, kVramHeight * scale};
-        out.disp_w = kVramWidth;
-        out.disp_h = kVramHeight;
-        out.aspect = static_cast<float>(kVramWidth) / static_cast<float>(kVramHeight);
-        out.mode = AspectMode::FourThree;
-        return out;
-    }
     out.full_src = {gpu.disp_x * scale, gpu.disp_y * scale, gpu.disp_w * scale, gpu.disp_h * scale};
     return out;
 }
@@ -260,33 +250,8 @@ SDL_GPUTexture* PrepareFrameTargets(bool flush_pending, bool need_rgb24 = true)
     }
     ApplyPendingInternalRes();
     ApplyPendingDisplaySettings();
-    return (need_rgb24 && ActiveGpu().disp_on && ActiveGpu().display_rgb24 &&
-            !ActiveGpu().debug_show_vram)
-               ? PrepareRgb24()
-               : nullptr;
-}
-
-void UpdateFlashDamping()
-{
-    if (ActiveGpu().flash_reduction)
-    {
-        constexpr float kFlashDecayPerFrame = 0.08F;
-        if (ActiveGpu().frame_flash_peak > 0.0F)
-        {
-            ActiveGpu().flash_damp_alpha =
-                std::max(ActiveGpu().flash_damp_alpha, ActiveGpu().frame_flash_peak);
-        }
-        else
-        {
-            ActiveGpu().flash_damp_alpha =
-                std::max(0.0F, ActiveGpu().flash_damp_alpha - kFlashDecayPerFrame);
-        }
-    }
-    else
-    {
-        ActiveGpu().flash_damp_alpha = 0.0F;
-    }
-    ActiveGpu().frame_flash_peak = 0.0F;
+    return (need_rgb24 && ActiveGpu().disp_on && ActiveGpu().display_rgb24) ? PrepareRgb24()
+                                                                            : nullptr;
 }
 
 bool HasVisibleSwapchain() noexcept
@@ -352,7 +317,6 @@ void PresentFrame(bool flush_pending)
         }
         PresentToVisibleSwapchain(cmd, rgb24);
     }
-    UpdateFlashDamping();
     if (ActiveGpu().frame_batches > 0U || ActiveGpu().frame_triangles > 0U)
     {
         ActiveGpu().last_batches = ActiveGpu().frame_batches;
