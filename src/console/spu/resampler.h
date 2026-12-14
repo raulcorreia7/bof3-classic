@@ -73,6 +73,11 @@ private:
     template <typename SampleT>
     void PullImpl(SampleT* dst, std::uint32_t out_frames, bool paused, float target_gain);
 
+    using Position = std::atomic<std::uint32_t>;
+    alignas(kCacheLine) Position m_write_pos{0U};
+    [[maybe_unused]] std::array<std::byte, kCacheLine - sizeof(Position)> m_cursor_padding{};
+    alignas(kCacheLine) Position m_read_pos{0U};
+
     std::uint32_t m_dev_freq = kSourceRate;
     std::uint32_t m_dev_frames = 512U;
     std::atomic<std::uint32_t> m_target_fill{1024U};
@@ -83,9 +88,6 @@ private:
     std::atomic<float> m_last_drc_ratio{1.0F};
     std::atomic<std::uint32_t> m_underrun_count{0U};
     std::atomic<std::uint32_t> m_overflow_count{0U};
-
-    alignas(kCacheLine) std::atomic<std::uint32_t> m_write_pos{0U};
-    alignas(kCacheLine) std::atomic<std::uint32_t> m_read_pos{0U};
 
     std::array<std::int16_t, static_cast<std::size_t>(kRingFrames) * kChannels> m_ring{};
 

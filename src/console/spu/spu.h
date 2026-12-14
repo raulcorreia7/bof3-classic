@@ -51,6 +51,7 @@ struct alignas(64) SpuVoice
     bool loop_addr_written = false;
     bool ended = false;
     bool key_off_pending = false;
+    std::array<std::byte, alignof(std::int64_t) == 8 ? 62 : 6> padding{};
 };
 
 struct SpuReverbState

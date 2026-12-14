@@ -32,10 +32,18 @@ endforeach()
 set_target_properties(
     bof3-classic
     PROPERTIES
-        LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,bof3_machine,bof3_psx"
         ENABLE_EXPORTS ON
         WINDOWS_EXPORT_ALL_SYMBOLS ON
 )
+if(MSVC)
+    # Automatic exports scan object files, not members of linked archives.
+    foreach(runtime IN ITEMS bof3_machine bof3_psx bof3_core psyz)
+        target_sources(bof3-classic PRIVATE "$<TARGET_OBJECTS:${runtime}>")
+    endforeach()
+    target_link_options(bof3-classic PRIVATE "/EXPORT:SsFCALL,DATA")
+else()
+    set_property(TARGET bof3-classic PROPERTY LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,bof3_machine,bof3_psx")
+endif()
 target_compile_definitions(bof3-classic PRIVATE BOF3_VERSION="${PROJECT_VERSION}")
 target_link_libraries(
     bof3-classic
