@@ -13,7 +13,7 @@
 #include <cstring>
 #include <utility>
 
-namespace frontend::gpu_detail
+namespace host::gpu_detail
 {
 namespace
 {
@@ -1100,7 +1100,7 @@ bool HasEmptyScissor()
 // NOLINTBEGIN(readability-identifier-naming)
 extern "C"
 {
-    using namespace frontend::gpu_detail;
+    using namespace host::gpu_detail;
 
     void Draw_Reset(void)
     {

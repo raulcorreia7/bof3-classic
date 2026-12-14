@@ -6,7 +6,6 @@
 
 #include "core/bits.h"
 #include "core/clock.h"
-#include "core/fs.h"
 #include "core/log.h"
 #include "core/math.h"
 #include "core/raii.h"
@@ -25,12 +24,11 @@
 #include <format>
 #include <memory>
 #include <ratio>
-#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
 
-namespace frontend::gpu_detail
+namespace host::gpu_detail
 {
 bool InitGpuDevice(SDL_Window* window, bool headless);
 void ShutdownGpuDevice();
@@ -40,7 +38,7 @@ void GpuNotifyDisplayChanged();
 void GpuPrepareForSurfaceChange();
 }
 
-namespace frontend
+namespace host
 {
 namespace
 {
@@ -621,25 +619,25 @@ void SetWindowTitle(const char* title)
     }
 }
 
-} // namespace frontend
+} // namespace host
 
 // NOLINTBEGIN(readability-identifier-naming)
 extern "C"
 {
     bool InitPlatform(void)
     {
-        return frontend::InitHostPlatform();
+        return host::InitHostPlatform();
     }
 
     void ResetPlatform(void)
     {
-        frontend::gpu_detail::ResetGpuState();
-        frontend::ShutdownHostPlatform();
+        host::gpu_detail::ResetGpuState();
+        host::ShutdownHostPlatform();
     }
 
     void PsxBackend_SetTitle(const char* str)
     {
-        frontend::SetWindowTitle(str);
+        host::SetWindowTitle(str);
     }
 }
 // NOLINTEND(readability-identifier-naming)

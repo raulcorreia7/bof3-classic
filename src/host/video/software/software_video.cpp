@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-namespace frontend
+namespace host
 {
 namespace
 {
@@ -629,4 +629,4 @@ std::unique_ptr<IHostVideo> CreateSoftwareVideo(SDL_Window* window)
     }
     return video;
 }
-} // namespace frontend
+} // namespace host

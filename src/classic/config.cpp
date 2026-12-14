@@ -163,26 +163,26 @@ Config LoadConfig(const std::filesystem::path& exe_dir, const std::filesystem::p
 void ApplyFaithfulDefaults(bool fullscreen, std::string_view title)
 {
     const std::string title_str(title);
-    frontend::SetHeadlessMode(false);
-    frontend::SetWindowTitle(title_str.c_str());
-    frontend::SetInternalResolution(1U);
-    frontend::SetAspectMode(static_cast<int>(frontend::AspectMode::ConsolePar));
-    frontend::SetPresentLinearFilter(false);
-    frontend::SetOutputFilter(static_cast<int>(frontend::OutputFilter::Nearest));
-    frontend::SetPostFilter(static_cast<int>(frontend::PostFilter::None));
-    frontend::SetDitherMode(0);
-    frontend::SetColor24Bit(false);
-    frontend::SetChromaSmoothing(false);
-    frontend::SetAntiAliasMode(0);
-    frontend::SetTextureFilter(static_cast<int>(frontend::TextureFilter::Nearest));
-    frontend::SetTextureScaleAlgo(0);
-    frontend::SetTextureScale(0);
-    frontend::SetFlashReduction(false);
-    frontend::SetVsyncMode(frontend::kVsyncOff);
+    host::SetHeadlessMode(false);
+    host::SetWindowTitle(title_str.c_str());
+    host::SetInternalResolution(1U);
+    host::SetAspectMode(static_cast<int>(host::AspectMode::ConsolePar));
+    host::SetPresentLinearFilter(false);
+    host::SetOutputFilter(static_cast<int>(host::OutputFilter::Nearest));
+    host::SetPostFilter(static_cast<int>(host::PostFilter::None));
+    host::SetDitherMode(0);
+    host::SetColor24Bit(false);
+    host::SetChromaSmoothing(false);
+    host::SetAntiAliasMode(0);
+    host::SetTextureFilter(static_cast<int>(host::TextureFilter::Nearest));
+    host::SetTextureScaleAlgo(0);
+    host::SetTextureScale(0);
+    host::SetFlashReduction(false);
+    host::SetVsyncMode(host::kVsyncOff);
     psx::SetFastCdLoad(false);
     if (fullscreen)
     {
-        frontend::SetFullscreen(true);
+        host::SetFullscreen(true);
     }
 }
 

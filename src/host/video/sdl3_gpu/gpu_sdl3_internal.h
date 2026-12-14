@@ -13,7 +13,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 // NOLINTBEGIN(readability-identifier-naming)
@@ -48,7 +47,7 @@ extern "C"
 
 // NOLINTEND(readability-identifier-naming)
 
-namespace frontend
+namespace host
 {
 namespace gpu_detail
 {
