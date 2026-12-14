@@ -19,6 +19,13 @@ set(BOF3_DECOMP_NATIVE_WIDESCREEN OFF CACHE BOOL "" FORCE)
 set(BOF3_DECOMP_GENERATOR_PYTHON "${Python3_EXECUTABLE}" CACHE FILEPATH "" FORCE)
 add_subdirectory("${decomp_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/decomp" EXCLUDE_FROM_ALL)
 
+# Keep the original interpreter behind the contiguous stream adapter.
+set_property(
+    SOURCE "${CMAKE_CURRENT_BINARY_DIR}/decomp/native/emi+etc+game+00/engine+area+map+area_setup_script.c"
+    TARGET_DIRECTORY native_game
+    APPEND PROPERTY COMPILE_DEFINITIONS Area_RunSetupStream=Bof3RunContiguousSetup
+)
+
 # Decomp units have cross-TU prototype mismatches (e.g. Actor_RequestRoute) that GCC LTO flags.
 set_target_properties(
     native_game
