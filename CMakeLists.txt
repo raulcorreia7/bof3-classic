@@ -105,12 +105,11 @@ target_include_directories(
 add_subdirectory(third_party)
 
 set(BOF3_HAS_SDL TRUE)
+add_subdirectory(src/base)
+add_subdirectory(src/console)
+add_subdirectory(src/runtime)
 add_subdirectory(src/platform)
-add_subdirectory(src/core)
-add_subdirectory(src/psx)
-add_subdirectory(src/machine)
-add_subdirectory(src/host)
-add_subdirectory(src/classic)
+add_subdirectory(src/app/classic)
 add_subdirectory(src/game)
 
 foreach(_hot_target IN ITEMS bof3_core bof3_psx bof3_host psyz)

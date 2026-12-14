@@ -139,7 +139,7 @@ if(BUILD_TESTING)
     add_test(
         NAME classic_game_module_runtime_test
         COMMAND
-            "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/game_module_runtime_test.py"
+            "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/runtime/game_module_runtime_test.py"
             --engine "$<TARGET_FILE:bof3-classic>"
             --module "$<TARGET_FILE:bof3_game_module>"
             --bad-abi "$<TARGET_FILE:classic_bad_abi_module>"

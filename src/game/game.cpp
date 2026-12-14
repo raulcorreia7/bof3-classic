@@ -1,14 +1,14 @@
 #include "game/game.h"
 
+#include "console/bus/address_space.h"
+#include "console/bus/arena.h"
+#include "console/kernel/kernel.h"
 #include "game/emi.h"
 #include "game/native_runtime.h"
-#include "psx/address_space.h"
-#include "psx/arena.h"
-#include "psx/kernel.h"
 
-#include "machine/game.h"
-#include "machine/images.h"
-#include "machine/overlay_registry.h"
+#include "runtime/game.h"
+#include "runtime/images.h"
+#include "runtime/overlay_registry.h"
 
 #include <array>
 #include <cstddef>
