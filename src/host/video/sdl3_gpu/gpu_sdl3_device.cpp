@@ -12,7 +12,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -22,7 +21,7 @@
 #include <utility>
 #include <vector>
 
-namespace frontend
+namespace host
 {
 namespace gpu_detail
 {
@@ -150,13 +149,13 @@ GpuPipelineHandle CreatePresentPipeline(SDL_GPUShader* vs, SDL_GPUShader* fs,
 bool CreatePipelines()
 {
     const GpuShaderHandle psx_vs = CreateSpvShader(
-        {frontend::kPsxVertSpv, frontend::kPsxVertSpvLen, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1});
+        {host::kPsxVertSpv, host::kPsxVertSpvLen, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1});
     const GpuShaderHandle psx_fs = CreateSpvShader(
-        {frontend::kPsxFragSpv, frontend::kPsxFragSpvLen, SDL_GPU_SHADERSTAGE_FRAGMENT, 3, 1});
+        {host::kPsxFragSpv, host::kPsxFragSpvLen, SDL_GPU_SHADERSTAGE_FRAGMENT, 3, 1});
     const GpuShaderHandle clr_vs = CreateSpvShader(
-        {frontend::kClearVertSpv, frontend::kClearVertSpvLen, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1});
+        {host::kClearVertSpv, host::kClearVertSpvLen, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1});
     const GpuShaderHandle clr_fs = CreateSpvShader(
-        {frontend::kClearFragSpv, frontend::kClearFragSpvLen, SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 0});
+        {host::kClearFragSpv, host::kClearFragSpvLen, SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 0});
     if (psx_vs && psx_fs && clr_vs && clr_fs)
     {
         ActiveGpu().psx_pipe = CreatePsxPipeline(psx_vs.Get(), psx_fs.Get());
@@ -368,7 +367,7 @@ EnsureCachedFullscreenPipeline(GpuPipelineHandle& pipe, SDL_GPUTextureFormat& ca
         return pipe.Get();
     }
     const GpuShaderHandle vs =
-        CreateSpvShader({frontend::kPresentVertSpv, frontend::kPresentVertSpvLen,
+        CreateSpvShader({host::kPresentVertSpv, host::kPresentVertSpvLen,
                          SDL_GPU_SHADERSTAGE_VERTEX, 0, 0});
     const GpuShaderHandle fs =
         CreateSpvShader({frag_spv, frag_spv_len, SDL_GPU_SHADERSTAGE_FRAGMENT, samplers, 1});
@@ -386,8 +385,8 @@ EnsureCachedFullscreenPipeline(GpuPipelineHandle& pipe, SDL_GPUTextureFormat& ca
 SDL_GPUGraphicsPipeline* EnsurePresentPipeline(SDL_GPUTextureFormat format)
 {
     return EnsureCachedFullscreenPipeline(ActiveGpu().present_pipe, ActiveGpu().present_pipe_format,
-                                          nullptr, frontend::kPresentFragSpv,
-                                          frontend::kPresentFragSpvLen, format, 1U);
+                                          nullptr, host::kPresentFragSpv,
+                                          host::kPresentFragSpvLen, format, 1U);
 }
 
 SDL_GPUTexture* CreateTexture2D(SDL_GPUDevice* dev, unsigned w, unsigned h,
@@ -484,14 +483,14 @@ bool EnsureMsaaPipelines(SDL_GPUSampleCount samples)
         return true;
     }
     const GpuShaderHandle psx_vs = CreateSpvShader(
-        {frontend::kPsxVertSpv, frontend::kPsxVertSpvLen, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1});
+        {host::kPsxVertSpv, host::kPsxVertSpvLen, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1});
     const GpuShaderHandle psx_fs = CreateSpvShader(
-        {frontend::kPsxFragSpv, frontend::kPsxFragSpvLen, SDL_GPU_SHADERSTAGE_FRAGMENT, 3, 1});
+        {host::kPsxFragSpv, host::kPsxFragSpvLen, SDL_GPU_SHADERSTAGE_FRAGMENT, 3, 1});
     const GpuShaderHandle seed_vs =
-        CreateSpvShader({frontend::kPresentVertSpv, frontend::kPresentVertSpvLen,
+        CreateSpvShader({host::kPresentVertSpv, host::kPresentVertSpvLen,
                          SDL_GPU_SHADERSTAGE_VERTEX, 0, 0});
     const GpuShaderHandle seed_fs =
-        CreateSpvShader({frontend::kPresentFragSpv, frontend::kPresentFragSpvLen,
+        CreateSpvShader({host::kPresentFragSpv, host::kPresentFragSpvLen,
                          SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1});
     if (!psx_vs || !psx_fs || !seed_vs || !seed_fs)
     {
@@ -1072,7 +1071,7 @@ int CSDL3Video::ExequeSync()
 
 psx::FrameInfo CSDL3Video::GetFrameInfo() const
 {
-    return frontend::GetFrameInfo();
+    return host::GetFrameInfo();
 }
 
 CSDL3Video& DefaultVideo() noexcept
@@ -1081,12 +1080,12 @@ CSDL3Video& DefaultVideo() noexcept
     return s_video;
 }
 
-} // namespace frontend
+} // namespace host
 
 // NOLINTBEGIN(readability-identifier-naming)
 extern "C"
 {
-    using namespace frontend::gpu_detail;
+    using namespace host::gpu_detail;
 
     int PsxBackend_VideoVSync(int mode)
     {

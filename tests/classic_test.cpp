@@ -94,22 +94,22 @@ void TestPlainConfigAndStrictCli()
 void TestFaithfulHardwareDefaults()
 {
     ApplyFaithfulDefaults(false, "Breath of Fire III (Classic)");
-    const frontend::VideoConfigSnapshot v = frontend::GetVideoConfigSnapshot();
+    const host::VideoConfigSnapshot v = host::GetVideoConfigSnapshot();
     CHECK(v.internal_res == 1U);
-    CHECK(v.aspect_mode == frontend::AspectMode::ConsolePar);
-    CHECK(v.output_filter == static_cast<int>(frontend::OutputFilter::Nearest));
-    CHECK(v.post_filter == static_cast<int>(frontend::PostFilter::None));
-    CHECK(v.tex_3d_filter == static_cast<int>(frontend::TextureFilter::Nearest));
-    CHECK(frontend::GetTextureScale() == 0);
+    CHECK(v.aspect_mode == host::AspectMode::ConsolePar);
+    CHECK(v.output_filter == static_cast<int>(host::OutputFilter::Nearest));
+    CHECK(v.post_filter == static_cast<int>(host::PostFilter::None));
+    CHECK(v.tex_3d_filter == static_cast<int>(host::TextureFilter::Nearest));
+    CHECK(host::GetTextureScale() == 0);
     CHECK(v.dither_mode == 0);
     CHECK(!v.color_24bit);
     CHECK(!v.present_linear);
     CHECK(!v.flash_reduction);
-    CHECK(v.vsync_mode == frontend::kVsyncOff);
+    CHECK(v.vsync_mode == host::kVsyncOff);
     CHECK(!psx::IsFastCdLoadEnabled());
 
     // PS1 NTSC 320x240 visible area aspect: (2560/2800) * (4/3) = 128/105 (PAR 32/35).
-    const float ntsc_aspect = frontend::ConsoleDisplayAspect(256, 240, false);
+    const float ntsc_aspect = host::ConsoleDisplayAspect(256, 240, false);
     CHECK(std::fabs(ntsc_aspect - (128.0F / 105.0F)) < 1e-4F);
 
     // PS1 progressive NTSC cadence: 59.826 Hz (29913/500).
@@ -118,7 +118,7 @@ void TestFaithfulHardwareDefaults()
 
     // Audio defaults: 44.1 kHz SPU, no host low-pass filter, unmuted.
     CHECK(psx::kSpuSampleRate == 44100U);
-    frontend::AudioOut audio;
+    host::AudioOut audio;
     CHECK(!audio.IsLowPassEnabled());
     CHECK(!audio.IsOutputMuted());
 
@@ -128,12 +128,12 @@ void TestFaithfulHardwareDefaults()
     CHECK(psx::kMemCardLoadFrames == 16 && psx::kMemCardFormatFrames == 37);
 
     // Digital pad only: touch pad maps fixed regions cleanly.
-    CHECK(frontend::TouchPointToPadBit(0.05F, 0.72F) == psx::PadBit::kLeft);
-    CHECK(frontend::TouchPointToPadBit(0.95F, 0.72F) == psx::PadBit::kCircle);
-    CHECK(frontend::TouchPointToPadBit(0.85F, 0.85F) == psx::PadBit::kCross);
-    CHECK(frontend::TouchPointToPadBit(0.05F, 0.10F) == psx::PadBit::kL2);
-    CHECK(frontend::TouchPointToPadBit(0.55F, 0.90F) == psx::PadBit::kStart);
-    CHECK(frontend::TouchPointToPadBit(0.50F, 0.50F) == 0U);
+    CHECK(host::TouchPointToPadBit(0.05F, 0.72F) == psx::PadBit::kLeft);
+    CHECK(host::TouchPointToPadBit(0.95F, 0.72F) == psx::PadBit::kCircle);
+    CHECK(host::TouchPointToPadBit(0.85F, 0.85F) == psx::PadBit::kCross);
+    CHECK(host::TouchPointToPadBit(0.05F, 0.10F) == psx::PadBit::kL2);
+    CHECK(host::TouchPointToPadBit(0.55F, 0.90F) == psx::PadBit::kStart);
+    CHECK(host::TouchPointToPadBit(0.50F, 0.50F) == 0U);
 }
 
 void TestDeterministicHBlankGpuModel()
@@ -210,16 +210,16 @@ void TestSpuHardwareAccuracy()
 
 void TestSoftwareVideo()
 {
-    const bool ready = frontend::InitHostPlatform();
+    const bool ready = host::InitHostPlatform();
     CHECK(ready);
     if (!ready)
     {
-        std::fprintf(stderr, "%s\n", std::string(frontend::LastHostInitError()).c_str());
-        frontend::ShutdownHostPlatform();
+        std::fprintf(stderr, "%s\n", std::string(host::LastHostInitError()).c_str());
+        host::ShutdownHostPlatform();
         return;
     }
-    auto& video = frontend::HostVideo();
-    CHECK(&video != &frontend::DefaultVideo());
+    auto& video = host::HostVideo();
+    CHECK(&video != &host::DefaultVideo());
     CHECK(psx::ActiveVideo() == &video);
     video.HardReset();
     const auto pixel = [&video](std::int16_t x, std::int16_t y)
@@ -262,8 +262,8 @@ void TestSoftwareVideo()
     video.Present(true);
     video.SetDisplayMode({.horizontal_resolution = 1, .rgb24 = 1});
     video.Present(true);
-    CHECK(!frontend::QuitRequested());
-    frontend::ShutdownHostPlatform();
+    CHECK(!host::QuitRequested());
+    host::ShutdownHostPlatform();
     CHECK(psx::ActiveVideo() == nullptr);
 }
 

@@ -21,7 +21,7 @@
 #include <utility>
 #include <vector>
 
-namespace frontend
+namespace host
 {
 namespace gpu_detail
 {
@@ -1138,7 +1138,7 @@ bool ReadCanonicalVram16(std::span<std::uint8_t> vram_out)
 // NOLINTBEGIN(readability-identifier-naming)
 extern "C"
 {
-    using namespace frontend::gpu_detail;
+    using namespace host::gpu_detail;
 
     void Draw_ClearImage(RECT* rect, std::uint8_t r, std::uint8_t g, std::uint8_t b)
     {

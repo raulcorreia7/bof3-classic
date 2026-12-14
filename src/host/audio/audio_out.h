@@ -10,7 +10,7 @@
 
 struct SDL_AudioStream;
 
-namespace frontend
+namespace host
 {
 
 struct AudioStreamDeleter
@@ -74,4 +74,4 @@ private:
     psx::AudioRingResampler m_resampler;
 };
 
-} // namespace frontend
+} // namespace host
