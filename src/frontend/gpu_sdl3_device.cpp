@@ -230,7 +230,6 @@ void ReleaseGpuResources()
     ActiveGpu().vram_1x.Reset();
     ActiveGpu().vram_sample.Reset();
     ReleaseScaledTargets();
-    ReleaseTexScaleCache();
     ActiveGpu().sampler.Reset();
     ActiveGpu().linear_sampler.Reset();
     ActiveGpu().vbuf.Reset();
@@ -307,7 +306,6 @@ void ResetSubmittedCmd()
     ActiveGpu().cmd = nullptr;
     ActiveGpu().upload_used = 0;
     ActiveGpu().upload_needs_cycle = true;
-    ResetTexScaleTransferCursor();
 }
 
 void WaitFence(SDL_GPUDevice* dev, const GpuFenceHandle& fence)
@@ -969,7 +967,6 @@ void SetTextureScale(int scale)
         return;
     }
     Draw_FlushBuffer();
-    ReleaseTexScaleCache();
     ActiveGpu().texture_scale = normalized;
     ActiveGpu().tex_scale_hits = 0U;
     ActiveGpu().tex_scale_misses = 0U;
@@ -1000,7 +997,6 @@ void SetTextureScaleAlgo(int algo)
         return;
     }
     Draw_FlushBuffer();
-    ReleaseTexScaleCache();
     ActiveGpu().texture_scale_algo = clamped;
     ActiveGpu().tex_scale_hits = 0U;
     ActiveGpu().tex_scale_misses = 0U;
@@ -1017,10 +1013,6 @@ void SetTextureScaleCacheBudgetBytes(std::uint64_t budget_bytes)
 {
     constexpr std::uint64_t kMinBudgetBytes = 64ULL * 1024ULL;
     ActiveGpu().tex_scale_budget_bytes = std::max(budget_bytes, kMinBudgetBytes);
-    if (ActiveGpu().tex_scale_cache_bytes > ActiveGpu().tex_scale_budget_bytes)
-    {
-        ReleaseTexScaleCache();
-    }
 }
 
 std::uint64_t GetTextureScaleCacheBudgetBytes()
@@ -1189,9 +1181,6 @@ std::uint64_t ComputeGpuMemoryBytes() noexcept
     }
     bytes += gpu.upload_transfer ? kVramBytes : 0ULL;
     bytes += gpu.download_transfer ? kVramBytes : 0ULL;
-    bytes += gpu.tex_scale_cache_bytes;
-    bytes +=
-        gpu.tex_scale_transfer ? static_cast<std::uint64_t>(gpu.tex_scale_transfer_bytes) : 0ULL;
     return bytes;
 }
 
@@ -1225,7 +1214,6 @@ void ResetGpuForSoftReset()
 {
     Draw_Reset();
     ClearUploadCache();
-    ReleaseTexScaleCache();
     ActiveGpu().disp_on = false;
     ActiveGpu().display_rgb24 = false;
     ActiveGpu().rgb24_dirty = true;
