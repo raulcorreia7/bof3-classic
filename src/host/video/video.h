@@ -5,14 +5,13 @@
 #include <cstdint>
 #include <memory>
 #include <span>
-#include <vector>
 
 struct SDL_GPUCommandBuffer;
 struct SDL_GPUDevice;
 struct SDL_GPURenderPass;
 struct SDL_Window;
 
-namespace frontend
+namespace host
 {
 
 inline constexpr int kVsyncAuto = 0;
@@ -235,4 +234,4 @@ private:
 
 [[nodiscard]] CSDL3Video& DefaultVideo() noexcept;
 
-} // namespace frontend
+} // namespace host

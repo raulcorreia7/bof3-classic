@@ -13,7 +13,7 @@
 #include <cstdint>
 #include <span>
 
-namespace frontend
+namespace host
 {
 namespace gpu_detail
 {
@@ -257,7 +257,7 @@ SDL_GPUTexture* PrepareFrameTargets(bool flush_pending, bool need_rgb24 = true)
 bool HasVisibleSwapchain() noexcept
 {
     if (!ActiveGpu().window_claim || ActiveGpu().window == nullptr ||
-        !frontend::IsHostWindowVisible())
+        !host::IsHostWindowVisible())
     {
         return false;
     }
@@ -301,7 +301,7 @@ void PresentFrame(bool flush_pending)
     {
         return;
     }
-    if (frontend::IsHostInBackground())
+    if (host::IsHostInBackground())
     {
         ActiveGpu().finish_time = SDL_GetPerformanceCounter();
         return;
