@@ -97,6 +97,9 @@ lists the full set per platform.
 
 ## Developers
 
+Leave the code, tests, build files and docs you touch clearer than you found them. Keep that
+cleanup in scope, commit it apart from fixes, and never weaken a check.
+
 Classic builds with CMake and Ninja. Configure, build and run the media-free tests:
 
 ```sh
