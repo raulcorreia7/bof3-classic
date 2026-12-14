@@ -71,14 +71,6 @@ void ShutdownPlatform();
 [[nodiscard]] std::filesystem::path ResolveConfigDir(std::string_view config_name,
                                                      std::string_view extra_marker = {});
 
-[[nodiscard]] bool SaveRgb24Png(const std::filesystem::path& path,
-                                std::span<const std::uint8_t> rgb, int stride_w, int x, int y,
-                                int w, int h);
-[[nodiscard]] bool SaveRgba32Png(const std::filesystem::path& path,
-                                 std::span<const std::uint8_t> rgba, int w, int h);
-[[nodiscard]] bool SaveCapturedFramePng(const std::filesystem::path& path, bool composite = false);
-[[nodiscard]] bool SaveVramPpm(const std::filesystem::path& path, int* width_out = nullptr,
-                               int* height_out = nullptr);
 
 struct PacedTickTiming
 {
