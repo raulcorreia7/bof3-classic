@@ -303,10 +303,30 @@ std::string_view LastHostInitError() noexcept
     return s_host.last_init_error;
 }
 
+namespace
+{
+bool EnvFlagTruthy(const char* name) noexcept
+{
+    const char* value = core::GetEnv(name);
+    return value != nullptr && value[0] != '\0' && std::string_view(value) != "0";
+}
+
+bool IsHandheldOrGamescopeSession() noexcept
+{
+    if (EnvFlagTruthy("GAMESCOPE_WAYLAND_DISPLAY") || EnvFlagTruthy("STEAM_GAMEPADUI") ||
+        EnvFlagTruthy("SteamDeck") || EnvFlagTruthy("SteamOS"))
+    {
+        return true;
+    }
+    const char* driver = SDL_GetCurrentVideoDriver();
+    return driver != nullptr && std::string_view(driver) == "kmsdrm";
+}
+}
+
 void ShowHostErrorDialog(std::string_view title, std::string_view message)
 {
     core::Log::Error("platform", "{}: {}", title, message);
-    if (s_host.headless_mode || IsWindowlessVideoDriver())
+    if (s_host.headless_mode || IsWindowlessVideoDriver() || IsHandheldOrGamescopeSession())
     {
         return;
     }
@@ -490,6 +510,7 @@ namespace
 {
 constexpr std::int64_t kSpinSliceNs = 200'000;
 constexpr int kBackgroundWaitMs = 50;
+constexpr int kLowCoreSpinCutoff = 2;
 
 void SleepPacedNs(std::int64_t sleep_ns) noexcept
 {
@@ -497,7 +518,8 @@ void SleepPacedNs(std::int64_t sleep_ns) noexcept
     {
         return;
     }
-    const std::int64_t spin_ns = IsWindowFocused() ? kSpinSliceNs : 0;
+    const std::int64_t spin_ns =
+        (IsWindowFocused() && SDL_GetNumLogicalCPUCores() > kLowCoreSpinCutoff) ? kSpinSliceNs : 0;
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::nanoseconds(sleep_ns);
     if (sleep_ns > spin_ns)
     {
@@ -560,7 +582,7 @@ PacedPlan PacedLoop::BeginTick(unsigned speed, bool uncapped)
     m_clock.SetSpeedRatio(1, 1);
     out.clock_plan = m_clock.Advance(dt_ns);
     out.vblanks = std::min(out.clock_plan.vblanks * mult, kMaxBatchVBlanks);
-    if (out.vblanks == 0U && !IsDriverVsyncActive() && out.clock_plan.time_to_next_tick_ns > 0)
+    if (out.vblanks == 0U && out.clock_plan.time_to_next_tick_ns > 0)
     {
         SleepPacedNs(core::Clamp<std::int64_t>(out.clock_plan.time_to_next_tick_ns, 0,
                                                m_clock.VBlankDurationNs()));
