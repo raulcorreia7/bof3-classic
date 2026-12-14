@@ -60,7 +60,6 @@ template <auto DestroyFn> struct SdlDeleter
 };
 
 using UniqueWindow = core::UniqueHandle<SDL_Window, SdlDeleter<SDL_DestroyWindow>>;
-using UniqueSurface = core::UniqueHandle<SDL_Surface, SdlDeleter<SDL_DestroySurface>>;
 
 struct HostPlatformState
 {

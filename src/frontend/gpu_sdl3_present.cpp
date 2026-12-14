@@ -1,10 +1,8 @@
 #include "psx/backend.h"
-#include "psx/video.h"
 
 #include "core/bits.h"
 #include "core/log.h"
 #include "core/math.h"
-#include "core/raii.h"
 #include "frontend/host.h"
 #include "frontend/video_sdl3.h"
 #include "gpu_sdl3_internal.h"
@@ -12,12 +10,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
 #include <span>
-#include <vector>
 
 namespace frontend
 {
