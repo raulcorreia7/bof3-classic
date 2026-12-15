@@ -301,24 +301,26 @@ inline void ShadeAndStoreTexel(Pixel& dest, Pixel texel, int r, int g, int b, in
                             (texel >> kChannelBits) & kChannelMax,
                             (texel >> (2 * kChannelBits)) & kChannelMax, mask_bits);
         }
-        return;
     }
-    const int sr = texel & kChannelMax;
-    const int sg = (texel >> kChannelBits) & kChannelMax;
-    const int sb = (texel >> (2 * kChannelBits)) & kChannelMax;
-    const int d = Dither ? dither : 0;
-    const int r5 = ClampTo5(((sr * r) >> kModulateShift) + d);
-    const int g5 = ClampTo5(((sg * g) >> kModulateShift) + d);
-    const int b5 = ClampTo5(((sb * b) >> kModulateShift) + d);
-    if constexpr (Semi)
+    else
     {
-        if ((texel & kMask) != 0)
+        const int sr = texel & kChannelMax;
+        const int sg = (texel >> kChannelBits) & kChannelMax;
+        const int sb = (texel >> (2 * kChannelBits)) & kChannelMax;
+        const int d = Dither ? dither : 0;
+        const int r5 = ClampTo5(((sr * r) >> kModulateShift) + d);
+        const int g5 = ClampTo5(((sg * g) >> kModulateShift) + d);
+        const int b5 = ClampTo5(((sb * b) >> kModulateShift) + d);
+        if constexpr (Semi)
         {
-            dest = BlendRgb(st.blend_mode, dest, r5, g5, b5, mask_bits);
-            return;
+            if ((texel & kMask) != 0)
+            {
+                dest = BlendRgb(st.blend_mode, dest, r5, g5, b5, mask_bits);
+                return;
+            }
         }
+        dest = PackRgb5(r5, g5, b5, mask_bits);
     }
-    dest = PackRgb5(r5, g5, b5, mask_bits);
 }
 
 inline std::size_t Address(int x, int y) noexcept
