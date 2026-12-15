@@ -29,6 +29,9 @@ constexpr int kBytesPerF32Frame = kChannelsInt * static_cast<int>(sizeof(float))
 constexpr int kPullChunkFrames = 512;
 constexpr std::uint32_t kDefaultDevFrames = 512U;
 
+static_assert(std::atomic<bool>::is_always_lock_free,
+              "audio callback requires lock-free bool atomics");
+
 bool SDLCALL WatchAudioAppEvent(void* userdata, SDL_Event* event)
 {
     return AudioOut::OnAppEventWatch(userdata, event);

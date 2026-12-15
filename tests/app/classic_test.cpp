@@ -1,4 +1,5 @@
 #include "app/classic/config.h"
+#include "base/bits.h"
 #include "base/clock.h"
 #include "base/endian.h"
 #include "base/hash.h"
@@ -445,6 +446,189 @@ void TestResamplerDrcCallbackFreeze()
     }
 }
 
+void TestResamplerUnderrunFadeOutAndRecovery()
+{
+    constexpr std::uint32_t kRate = 44100U;
+    constexpr std::uint32_t kPeriod = 512U;
+    constexpr std::int16_t kAmplitude = 16000;
+    constexpr int kMaxAllowedStep = 600;
+    psx::AudioRingResampler resampler;
+    resampler.Configure(kRate, kPeriod);
+
+    const std::uint32_t prefill = resampler.TargetFillFrames();
+    std::vector<std::int16_t> tone(static_cast<std::size_t>(prefill) * 2U, kAmplitude);
+    CHECK(resampler.Push(tone.data(), prefill) == prefill);
+
+    // Pull past the initial 64-frame fade-in so output reaches steady full amplitude.
+    std::vector<std::int16_t> out(static_cast<std::size_t>(kPeriod) * 2U, 0);
+    resampler.ReserveCallbackFrames(kPeriod);
+    resampler.Pull(out.data(), kPeriod, false, 1.0F);
+    CHECK(resampler.Stats().underruns == 0U);
+    CHECK(std::abs(out[(static_cast<std::size_t>(kPeriod) - 1U) * 2U] - kAmplitude) <= 16);
+
+    // Drain the ring without pushing to trigger an underrun and verify smooth fade-out.
+    std::vector<std::int16_t> drain(static_cast<std::size_t>(prefill + kPeriod) * 2U, 0);
+    std::int16_t prev_sample = out[(static_cast<std::size_t>(kPeriod) - 1U) * 2U];
+    std::uint32_t offset = 0U;
+    while (offset < prefill + kPeriod)
+    {
+        const std::uint32_t chunk = std::min(kPeriod, (prefill + kPeriod) - offset);
+        resampler.ReserveCallbackFrames(chunk);
+        resampler.Pull(drain.data() + (static_cast<std::size_t>(offset) * 2U), chunk, false, 1.0F);
+        offset += chunk;
+    }
+    CHECK(resampler.Stats().underruns == 1U);
+    for (std::uint32_t i = 0U; i < prefill + kPeriod; ++i)
+    {
+        const std::int16_t cur = drain[static_cast<std::size_t>(i) * 2U];
+        CHECK(std::abs(static_cast<int>(cur) - static_cast<int>(prev_sample)) <= kMaxAllowedStep);
+        prev_sample = cur;
+    }
+    // Tail of underrun must be silent.
+    CHECK(drain[(static_cast<std::size_t>(prefill + kPeriod) - 1U) * 2U] == 0);
+
+    // Refill above threshold and verify click-free fade-in recovery.
+    CHECK(resampler.Push(tone.data(), prefill) == prefill);
+    resampler.ReserveCallbackFrames(kPeriod);
+    resampler.Pull(out.data(), kPeriod, false, 1.0F);
+    CHECK(out[0] > 0 && out[0] < kAmplitude / 4);
+    prev_sample = 0;
+    for (std::uint32_t i = 0U; i < kPeriod; ++i)
+    {
+        const std::int16_t cur = out[static_cast<std::size_t>(i) * 2U];
+        CHECK(std::abs(static_cast<int>(cur) - static_cast<int>(prev_sample)) <= kMaxAllowedStep);
+        prev_sample = cur;
+    }
+    CHECK(std::abs(out[(static_cast<std::size_t>(kPeriod) - 1U) * 2U] - kAmplitude) <= 16);
+}
+
+void TestResamplerOverrunDropsOldestAndBoundsLatency()
+{
+    constexpr std::uint32_t kRate = 44100U;
+    constexpr std::uint32_t kPeriod = 512U;
+    constexpr std::int16_t kOldSample = 2000;
+    constexpr std::int16_t kNewSample = 20000;
+    psx::AudioRingResampler resampler;
+    resampler.Configure(kRate, kPeriod);
+
+    const std::uint32_t target = resampler.TargetFillFrames();
+    const std::uint32_t high_water = resampler.HighWaterFrames();
+    std::vector<std::int16_t> old_buf(static_cast<std::size_t>(high_water) * 2U, kOldSample);
+    std::vector<std::int16_t> new_buf(static_cast<std::size_t>(target) * 2U, kNewSample);
+    CHECK(resampler.Push(old_buf.data(), high_water) == high_water);
+    CHECK(resampler.Push(new_buf.data(), target) == target);
+    CHECK(resampler.FillFrames() > high_water);
+
+    std::vector<std::int16_t> out(static_cast<std::size_t>(kPeriod) * 2U, 0);
+    resampler.ReserveCallbackFrames(kPeriod);
+    resampler.Pull(out.data(), kPeriod, false, 1.0F);
+
+    CHECK(resampler.Stats().overflows >= 1U);
+    CHECK(resampler.FillFrames() <= target);
+    // After dropping oldest frames and completing the 64-frame crossfade, output is the new tone.
+    CHECK(std::abs(out[(static_cast<std::size_t>(kPeriod) - 1U) * 2U] - kNewSample) <= 16);
+}
+
+void TestResamplerDrcDriftConvergenceAndSmoothing()
+{
+    constexpr std::uint32_t kRate = 48000U;
+    constexpr std::uint32_t kPeriod = 512U;
+    constexpr int kCallbacks = 240;
+    constexpr float kMaxSlewPerCallback = 0.00051F;
+    std::vector<std::int16_t> in(2048U * 2U, 8000);
+    std::vector<std::int16_t> out(static_cast<std::size_t>(kPeriod) * 2U, 0);
+
+    for (const double drift : {1.0025, 0.9975})
+    {
+        psx::AudioRingResampler resampler;
+        resampler.Configure(kRate, kPeriod);
+        const std::uint32_t target = resampler.TargetFillFrames();
+        CHECK(resampler.Push(in.data(), target) == target);
+
+        const double nominal_push =
+            (static_cast<double>(kPeriod) * psx::AudioRingResampler::kSourceRate) / kRate;
+        double push_accum = 0.0;
+        float prev_ratio = 1.0F;
+        for (int cb = 0; cb < kCallbacks; ++cb)
+        {
+            resampler.ReserveCallbackFrames(kPeriod);
+            resampler.Pull(out.data(), kPeriod, false, 1.0F);
+            const float ratio = resampler.Stats().drc_ratio;
+            CHECK(std::fabs(ratio - prev_ratio) <= kMaxSlewPerCallback);
+            CHECK(ratio >= 0.995F && ratio <= 1.005F);
+            prev_ratio = ratio;
+
+            push_accum += nominal_push * drift;
+            const auto to_push = static_cast<std::uint32_t>(push_accum);
+            push_accum -= static_cast<double>(to_push);
+            CHECK(resampler.Push(in.data(), to_push) == to_push);
+        }
+        CHECK(resampler.Stats().underruns == 0U);
+        CHECK(resampler.Stats().overflows == 0U);
+        if (drift > 1.0)
+        {
+            CHECK(resampler.Stats().drc_ratio > 1.0005F);
+        }
+        else
+        {
+            CHECK(resampler.Stats().drc_ratio < 0.9995F);
+        }
+    }
+}
+
+void TestResamplerFlushAndReconfigureReset()
+{
+    constexpr std::uint32_t kRate = 44100U;
+    constexpr std::uint32_t kPeriod = 512U;
+    psx::AudioRingResampler resampler;
+    resampler.Configure(kRate, kPeriod);
+    const std::uint32_t target = resampler.TargetFillFrames();
+    std::vector<std::int16_t> tone(static_cast<std::size_t>(target) * 2U, 10000);
+    std::vector<std::int16_t> out(static_cast<std::size_t>(kPeriod) * 2U, 0);
+
+    CHECK(resampler.Push(tone.data(), target) == target);
+    resampler.Flush();
+    // Reconfigure before any Pull consumes the flush epoch: stale flush must not drop fresh audio.
+    resampler.Configure(kRate, kPeriod);
+    CHECK(resampler.Push(tone.data(), target) == target);
+    resampler.ReserveCallbackFrames(kPeriod);
+    resampler.Pull(out.data(), kPeriod, false, 1.0F);
+    CHECK(resampler.Stats().underruns == 0U);
+    CHECK(std::abs(out[(static_cast<std::size_t>(kPeriod) - 1U) * 2U] - 10000) <= 16);
+    CHECK(resampler.Push(nullptr, 64U) == 0U);
+    CHECK(resampler.PushDecimated(nullptr, 64U, 2U) == 0U);
+}
+
+void TestMathAndEndianBitExact()
+{
+    constexpr std::array<std::uint8_t, 8> kBytes = {0x78U, 0x56U, 0x34U, 0x12U,
+                                                    0xEFU, 0xCDU, 0xABU, 0x90U};
+    static_assert(core::ReadLe16(kBytes.data()) == 0x5678U);
+    static_assert(core::ReadLe32(kBytes.data()) == 0x12345678U);
+    static_assert(core::ReadLe64(kBytes.data()) == 0x90ABCDEF12345678ULL);
+    static_assert(core::ReadBe16(kBytes.data()) == 0x7856U);
+    static_assert(core::ReadBe32(kBytes.data()) == 0x78563412U);
+
+    CHECK(core::ReadLe16(kBytes.data()) == 0x5678U);
+    CHECK(core::ReadLe32(kBytes.data()) == 0x12345678U);
+    CHECK(core::ReadLe64(kBytes.data()) == 0x90ABCDEF12345678ULL);
+    CHECK(core::ReadBe16(kBytes.data()) == 0x7856U);
+    CHECK(core::ReadBe32(kBytes.data()) == 0x78563412U);
+
+    std::array<std::uint8_t, 4> out{};
+    core::WriteLe32(out.data(), 0x12345678U);
+    CHECK(out[0] == 0x78U && out[1] == 0x56U && out[2] == 0x34U && out[3] == 0x12U);
+    core::WriteLe16(out.data(), 0xCAFEU);
+    CHECK(out[0] == 0xFEU && out[1] == 0xCAU);
+
+    CHECK(core::Clamp16(40000) == 32767);
+    CHECK(core::Clamp16(-40000) == -32768);
+    CHECK(core::Clamp16(1234) == 1234);
+    CHECK(core::SignExtend<11U>(0x7FFU) == -1);
+    CHECK(core::SignExtend<11U>(0x400U) == -1024);
+    CHECK(core::SignExtend<11U>(0x3FFU) == 1023);
+}
+
 void TestHotAddedPadsOpenOnePerPoll()
 {
     host::DefaultPadHost input;
@@ -493,6 +677,11 @@ int main(int argc, char** argv)
     classic::test::TestSpuHardwareAccuracy();
     classic::test::TestSpuDmaTailRounding();
     classic::test::TestResamplerDrcCallbackFreeze();
+    classic::test::TestResamplerUnderrunFadeOutAndRecovery();
+    classic::test::TestResamplerOverrunDropsOldestAndBoundsLatency();
+    classic::test::TestResamplerDrcDriftConvergenceAndSmoothing();
+    classic::test::TestResamplerFlushAndReconfigureReset();
+    classic::test::TestMathAndEndianBitExact();
     classic::test::TestMemCardExplicitPathAndSerial();
     classic::test::TestHotAddedPadsOpenOnePerPoll();
     classic::test::TestMemCardFailedPersistRollsBackWrite();
