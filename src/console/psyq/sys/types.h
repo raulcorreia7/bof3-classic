@@ -8,22 +8,22 @@
 #include <stdint.h>
 
 #ifndef _UCHAR_T
-#  define _UCHAR_T
+  #define _UCHAR_T
 typedef uint8_t u_char;
 #endif
 
 #ifndef _USHORT_T
-#  define _USHORT_T
+  #define _USHORT_T
 typedef uint16_t u_short;
 #endif
 
 #ifndef _UINT_T
-#  define _UINT_T
+  #define _UINT_T
 typedef uint32_t u_int;
 #endif
 
 #ifndef _ULONG_T
-#  define _ULONG_T
+  #define _ULONG_T
 typedef uint32_t u_long;
 #endif
 

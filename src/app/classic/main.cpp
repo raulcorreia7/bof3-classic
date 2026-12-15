@@ -16,7 +16,7 @@
 #include "runtime/machine.h"
 
 #ifndef BOF3_VERSION
-#  define BOF3_VERSION "0.0.0"
+  #define BOF3_VERSION "0.0.0"
 #endif
 
 #include <array>
