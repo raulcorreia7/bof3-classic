@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.2.1 · 2026-12-15
+
+### For Gamers
+
+- Dogfoods Breath of Fire III Decomp PR #3811 (`2265ed9946`): 60-file native playability,
+  overlay, and 64-bit LP64 correctness pass across battle effects (Fire Breath, Bone Dance,
+  Identify, Cyclone, Quake, party effects), Fairy Village and Fairy Casino, 15+ area overlays
+  (including Tidal Caves, Steel Beach, and Main Hall lifts), `sys_scratchpad`, and new-game
+  character initialization.
+- Ships portable hardened Linux x64 (glibc <= 2.31 baseline, `--exclude-libs,ALL`,
+  `-z,noexecstack`), Windows x64, and Windows x86 MSVC static runtime builds.
+
+### For Developers
+
+- Pinned `third_party/bof3-decomp` to `bof3-decomp` `main` `2265ed9946` (v0.2.1).
+
 ## 0.2.0 · 2026-12-15
 
 ### For Gamers
