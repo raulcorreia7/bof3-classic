@@ -6,10 +6,10 @@
 #include <stdint.h>
 
 #ifndef OT_TYPE
-#  define OT_TYPE psyq_ot_tag_t
+  #define OT_TYPE psyq_ot_tag_t
 #endif
 #ifndef O_TAG
-#  define O_TAG psyq_ot_tag_t
+  #define O_TAG psyq_ot_tag_t
 #endif
 
 void* bof3_host_ptr(uint32_t address);

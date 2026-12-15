@@ -12,41 +12,41 @@
 #include <system_error>
 
 #if CORE_PLATFORM_LINUX
-#  include <fcntl.h>
-#  include <link.h>
-#  include <linux/prctl.h>
-#  include <sys/mman.h>
-#  include <sys/prctl.h>
-#  include <sys/stat.h>
-#  include <sys/types.h>
-#  include <unistd.h>
+  #include <fcntl.h>
+  #include <link.h>
+  #include <linux/prctl.h>
+  #include <sys/mman.h>
+  #include <sys/prctl.h>
+  #include <sys/stat.h>
+  #include <sys/types.h>
+  #include <unistd.h>
 #elif CORE_PLATFORM_MACOS
-#  include <mach-o/dyld.h>
-#  include <mach-o/loader.h>
+  #include <mach-o/dyld.h>
+  #include <mach-o/loader.h>
 
-#  include <fcntl.h>
-#  include <stdio.h> // NOLINT(modernize-deprecated-headers)
-#  include <sys/mman.h>
-#  include <sys/stat.h>
-#  include <sys/types.h>
-#  include <unistd.h>
+  #include <fcntl.h>
+  #include <stdio.h> // NOLINT(modernize-deprecated-headers)
+  #include <sys/mman.h>
+  #include <sys/stat.h>
+  #include <sys/types.h>
+  #include <unistd.h>
 #elif CORE_PLATFORM_WINDOWS
-#  ifndef WIN32_LEAN_AND_MEAN
-#    define WIN32_LEAN_AND_MEAN
-#  endif
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
+  #ifndef WIN32_LEAN_AND_MEAN
+    #define WIN32_LEAN_AND_MEAN
+  #endif
+  #ifndef NOMINMAX
+    #define NOMINMAX
+  #endif
 // clang-format off
 #include <windows.h>
 #include <psapi.h>
 // clang-format on
 #else
-#  include <fcntl.h>
-#  include <stdio.h> // NOLINT(modernize-deprecated-headers)
-#  include <sys/mman.h>
-#  include <sys/stat.h>
-#  include <unistd.h>
+  #include <fcntl.h>
+  #include <stdio.h> // NOLINT(modernize-deprecated-headers)
+  #include <sys/mman.h>
+  #include <sys/stat.h>
+  #include <unistd.h>
 #endif
 
 namespace core

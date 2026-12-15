@@ -5,7 +5,7 @@
 #include "runtime/game_module.h"
 
 #ifndef BOF3_VERSION
-#  define BOF3_VERSION "0.0.0"
+  #define BOF3_VERSION "0.0.0"
 #endif
 
 extern "C" BOF3_CLASSIC_MODULE_EXPORT bool
