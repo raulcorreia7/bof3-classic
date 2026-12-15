@@ -50,7 +50,7 @@ void ConfigureCards(const Config& cfg, const std::filesystem::path& cfg_dir)
 }
 
 void RunPaced(const machine::LoadedGameModule& module, machine::Machine& machine,
-              host::IHostVideo& video, host::IHostAudio& audio, const host::IHostInput& input)
+              host::IHostVideo& video, host::AudioOut& audio, const host::DefaultPadHost& input)
 {
     auto close_audio = core::MakeScopeExit([&audio] { audio.Close(); });
     (void)audio.Open();

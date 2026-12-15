@@ -62,15 +62,7 @@ private:
     std::size_t m_count = 0U;
 };
 
-class IHostInput
-{
-public:
-    virtual ~IHostInput() = default;
-
-    [[nodiscard]] virtual std::uint16_t PollPort1() const = 0;
-};
-
-class DefaultPadHost final : public IHostInput, public IEventListener
+class DefaultPadHost final : public IEventListener
 {
 public:
     static constexpr std::size_t kMaxTouchFingers = 8U;
@@ -82,7 +74,7 @@ public:
     DefaultPadHost& operator=(const DefaultPadHost&) = delete;
 
     void OnEvent(const SDL_Event& event) override;
-    [[nodiscard]] std::uint16_t PollPort1() const override;
+    [[nodiscard]] std::uint16_t PollPort1() const;
 
 private:
     struct TouchFinger
