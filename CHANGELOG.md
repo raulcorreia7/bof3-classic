@@ -2,10 +2,18 @@
 
 ## Unreleased
 
-## 0.2.0-rc.1 · 2026-12-14
+## 0.2.0 · 2026-12-15
 
 ### For Gamers
 
+- Added startup-dispatched SIMD software rendering (AVX-512BW/AVX2/SSE4.1/SSE2/NEON/Scalar) and
+  Vulkan renderer optimizations for up to 3.4x faster low-end performance, plus VSync pacing and
+  Gamescope/SteamOS fixes.
+- Added 32-bit Windows x86 MSVC support alongside Linux x64 and Windows x64.
+- Fixed 11 native battle magic/effect crashes and hangs (`battle/15`, `battle/03`, Remedy,
+  Combustion, War Shout, Bone Dart, Kaiser Breath, Shadow Breath, Aura Breath, Angel Tower) and the
+  64-bit Cyclone/Flying Kick homing softlock (`BattleRange::range_x`).
+- Fixed SPU memory read/write multi-wrap handling for long transfers.
 - Fixed crashes when casting Death and Sudden Death by declaring their full retail orbit buffers.
 - Fixed a 13-byte global buffer overflow during Dragon Gene transformations (`battle/15`).
 - Fixed six 64-bit native crash and state-corruption bugs in Super Combo, Pilfer, Zublo, arena
