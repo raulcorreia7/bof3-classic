@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 #if CORE_PLATFORM_LINUX
@@ -23,10 +24,7 @@
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
 
-#include <csignal>
-#include <execinfo.h>
 #include <fcntl.h>
-#include <mach/mach.h>
 #include <stdio.h> // NOLINT(modernize-deprecated-headers)
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -43,22 +41,12 @@
 #include <windows.h>
 #include <psapi.h>
 // clang-format on
-#include <direct.h>
-#include <fcntl.h>
-#include <io.h>
-#include <sys/stat.h>
 #else
 #include <fcntl.h>
 #include <stdio.h> // NOLINT(modernize-deprecated-headers)
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#endif
-
-#if CORE_PLATFORM_LINUX && (CORE_COMPILER_GCC || CORE_COMPILER_CLANG)
-// NOLINTBEGIN(bugprone-reserved-identifier,readability-identifier-naming)
-extern "C" void __sanitizer_set_death_callback(void (*callback)()) __attribute__((weak));
-// NOLINTEND(bugprone-reserved-identifier,readability-identifier-naming)
 #endif
 
 namespace core
@@ -368,6 +356,22 @@ ProcessImageRange MainExecutableImageRange() noexcept
 ProcessImageRange ImageRangeForAddress(const void* address) noexcept
 {
     return address != nullptr ? ComputeImageRange(address) : MainExecutableImageRange();
+}
+
+std::string SharedLibraryFilename(std::string_view stem)
+{
+#if CORE_PLATFORM_WINDOWS
+    constexpr std::string_view kSuffix = ".dll";
+#elif CORE_PLATFORM_MACOS
+    constexpr std::string_view kSuffix = ".dylib";
+#else
+    constexpr std::string_view kSuffix = ".so";
+#endif
+    std::string name;
+    name.reserve(stem.size() + kSuffix.size());
+    name.append(stem);
+    name.append(kSuffix);
+    return name;
 }
 
 const char* GetEnv(const char* name) noexcept

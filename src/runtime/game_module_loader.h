@@ -5,15 +5,17 @@
 #include <filesystem>
 #include <optional>
 #include <string>
-#include <string_view>
 
 namespace machine
 {
 
 struct SharedLibraryOps
 {
-    void* (*open)(const char* utf8_path, std::string& error_out) = nullptr;
-    void* (*symbol)(void* handle, const char* name, std::string& error_out) = nullptr;
+    using FunctionPtr = void (*)();
+
+    void* (*open)(const std::filesystem::path& path, std::string& error_out) = nullptr;
+    FunctionPtr (*find_function)(void* handle, const char* symbol_name,
+                                 std::string& error_out) = nullptr;
     void (*close)(void* handle) noexcept = nullptr;
 };
 

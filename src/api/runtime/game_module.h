@@ -1,16 +1,14 @@
 #pragma once
 
+#include "base/os.h"
+
 #include "runtime/game.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
 
-#if defined(_WIN32)
-#define BOF3_CLASSIC_MODULE_EXPORT __declspec(dllexport)
-#else
-#define BOF3_CLASSIC_MODULE_EXPORT __attribute__((visibility("default")))
-#endif
+#define BOF3_CLASSIC_MODULE_EXPORT CORE_EXPORT
 
 namespace machine
 {

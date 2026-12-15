@@ -140,6 +140,7 @@ bool CreatePipelines()
 
 void ReleaseGpuResources()
 {
+    SubmitCmd();
     SDL_WaitForGPUIdle(ActiveGpu().device.get());
     for (GpuFenceHandle& fence : ActiveGpu().frame_fences)
     {
@@ -419,7 +420,7 @@ void GpuPrepareForSurfaceChange()
         return;
     }
     Draw_FlushBuffer();
-    SubmitCmdAndWait();
+    SubmitCmd();
     SDL_WaitForGPUIdle(ActiveGpu().device.get());
 }
 

@@ -32,7 +32,7 @@ target_link_libraries(
         SDL3::SDL3-static
         bof3_warnings
 )
-target_include_directories(bof3_host PUBLIC "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/src/api")
+target_include_directories(bof3_host PUBLIC "${PROJECT_SOURCE_DIR}/src")
 include("${PROJECT_SOURCE_DIR}/cmake/Shaders.cmake")
 target_include_directories(bof3_host BEFORE PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 if(WIN32 AND NOT MSVC)

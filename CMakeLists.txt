@@ -80,7 +80,6 @@ foreach(
         SDL_SENSOR
         SDL_TRAY
         SDL_POWER
-        SDL_LOCALE
         SDL_HAPTIC
         SDL_OPENGL
         SDL_OPENGLES

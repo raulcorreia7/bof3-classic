@@ -3,12 +3,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <ctime>
 #include <filesystem>
-#include <span>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #if defined(_WIN32)
 #define CORE_PLATFORM_WINDOWS 1
@@ -68,6 +65,12 @@
 #define CORE_COMPILER_MSVC 1
 #else
 #define CORE_COMPILER_MSVC 0
+#endif
+
+#if CORE_PLATFORM_WINDOWS
+#define CORE_EXPORT __declspec(dllexport)
+#else
+#define CORE_EXPORT __attribute__((visibility("default")))
 #endif
 
 #if defined(CORE_SHARED)
@@ -132,6 +135,8 @@ struct MappedFileView
                                            MappedFileView& out, bool sequential = false) noexcept;
 
 void UnmapReadOnlyFilePlatform(MappedFileView& view) noexcept;
+
+[[nodiscard]] std::string SharedLibraryFilename(std::string_view stem);
 
 [[nodiscard]] const char* GetEnv(const char* name) noexcept;
 

@@ -68,13 +68,7 @@ bool ValidateDescriptor(const std::filesystem::path& path, const GameModuleHost&
 
 std::string DefaultGameModuleFilename()
 {
-#if CORE_PLATFORM_WINDOWS
-    return "game.dll";
-#elif CORE_PLATFORM_MACOS
-    return "game.dylib";
-#else
-    return "game.so";
-#endif
+    return core::SharedLibraryFilename("game");
 }
 
 LoadedGameModule::LoadedGameModule(void* handle, SharedLibraryOps ops,
@@ -138,14 +132,14 @@ std::optional<LoadedGameModule> LoadedGameModule::Load(const std::filesystem::pa
 {
     error_out.clear();
     const std::string utf8_path = PathToUtf8(path);
-    if (ops.open == nullptr || ops.symbol == nullptr || ops.close == nullptr)
+    if (ops.open == nullptr || ops.find_function == nullptr || ops.close == nullptr)
     {
         error_out = "shared library loader callbacks are not configured";
         return std::nullopt;
     }
 
     std::string loader_err;
-    void* const handle = ops.open(utf8_path.c_str(), loader_err);
+    void* const handle = ops.open(path, loader_err);
     if (handle == nullptr)
     {
         error_out = std::format(R"(failed to load game module "{}": {})", utf8_path,
@@ -153,7 +147,8 @@ std::optional<LoadedGameModule> LoadedGameModule::Load(const std::filesystem::pa
         return std::nullopt;
     }
 
-    void* const raw_entry = ops.symbol(handle, kGameModuleEntrySymbol, loader_err);
+    const SharedLibraryOps::FunctionPtr raw_entry =
+        ops.find_function(handle, kGameModuleEntrySymbol, loader_err);
     if (raw_entry == nullptr)
     {
         ops.close(handle);
