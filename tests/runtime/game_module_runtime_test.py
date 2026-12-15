@@ -31,12 +31,12 @@ def check_symbols(engine: Path, module: Path) -> None:
         return
     exe_out = subprocess.check_output([nm, "--defined-only", "-C", str(engine)], text=True)
     for sym in ("SYS_Main", "g_EmiSlotLbas", "bof3::GameDescriptor"):
-        if re.search(rf"\b{re.escape(sym)}\b", exe_out):
+        if re.search(rf"\b_?{re.escape(sym)}\b", exe_out):
             raise RuntimeError(f"{engine.name} must not define game symbol {sym}")
 
     mod_out = subprocess.check_output([nm, "--defined-only", "-C", str(module)], text=True)
     for sym in ("ClassicGameModuleInit", "SYS_Main"):
-        if not re.search(rf"\b{re.escape(sym)}\b", mod_out):
+        if not re.search(rf"\b_?{re.escape(sym)}\b", mod_out):
             raise RuntimeError(f"{module.name} must define {sym}")
     for sym in ("machine::Machine::Create", "host::InitHostPlatform"):
         if re.search(rf"\b{re.escape(sym)}\b", mod_out):
