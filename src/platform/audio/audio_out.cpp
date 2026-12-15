@@ -73,6 +73,7 @@ void AudioOut::PullTypedIntoStream(SDL_AudioStream* stream, int additional_amoun
                                    PullFn pull)
 {
     int frames_needed = core::CeilDiv(additional_amount, frame_bytes);
+    m_resampler.ReserveCallbackFrames(static_cast<std::uint32_t>(frames_needed));
     std::array<Sample, static_cast<std::size_t>(kPullChunkFrames) * kChannels> out{};
     while (frames_needed > 0)
     {
