@@ -508,29 +508,13 @@ std::filesystem::path ResolveConfigDir(std::string_view config_name, std::string
 
 namespace
 {
-constexpr std::int64_t kSpinSliceNs = 200'000;
 constexpr int kBackgroundWaitMs = 50;
-constexpr int kLowCoreSpinCutoff = 2;
 
 void SleepPacedNs(std::int64_t sleep_ns) noexcept
 {
-    if (sleep_ns <= 0)
+    if (sleep_ns > 0)
     {
-        return;
-    }
-    const std::int64_t spin_ns =
-        (IsWindowFocused() && SDL_GetNumLogicalCPUCores() > kLowCoreSpinCutoff) ? kSpinSliceNs : 0;
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::nanoseconds(sleep_ns);
-    if (sleep_ns > spin_ns)
-    {
-        SDL_DelayNS(static_cast<Uint64>(sleep_ns - spin_ns));
-    }
-    if (spin_ns > 0)
-    {
-        while (std::chrono::steady_clock::now() < deadline)
-        {
-            SDL_CPUPauseInstruction();
-        }
+        SDL_DelayNS(static_cast<Uint64>(sleep_ns));
     }
 }
 }

@@ -39,4 +39,20 @@ typedef uint64_t psyq_ot_tag_t;
 #define PSYQ_EXTERN_C_END
 #endif
 
+#ifdef _WIN32
+#define PSYQ_DECLARE_FILE_IO_FUNCS()                                                               \
+    int PsxBackend_Open(const char* devname, int flag, ...);                                       \
+    int PsxBackend_Read(int fd, void* buf, unsigned int n);                                        \
+    int PsxBackend_Write(int fd, const void* buf, unsigned int n);                                 \
+    int PsxBackend_Close(int fd);                                                                  \
+    psx_ulong_t PsxBackend_Lseek(int fd, unsigned int offset, int flag)
+#else
+#define PSYQ_DECLARE_FILE_IO_FUNCS()                                                               \
+    int PsxBackend_Open(const char* devname, int flag);                                            \
+    psx_long_t PsxBackend_Read(psx_long_t fd, void* buf, psx_long_t n);                            \
+    int PsxBackend_Write(int fd, char* buf, int n);                                                \
+    int PsxBackend_Close(int fd);                                                                  \
+    psx_ulong_t PsxBackend_Lseek(int fd, unsigned int offset, int flag)
+#endif
+
 #endif

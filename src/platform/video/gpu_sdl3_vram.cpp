@@ -186,8 +186,6 @@ bool EnsureSamplerTexture(GpuTextureHandle& tex, unsigned& tw, unsigned& th, uns
     }
     if (tex)
     {
-        SubmitCmdAndWait();
-        SDL_WaitForGPUIdle(ActiveGpu().device.get());
         tex.Reset();
     }
     tex = CreateVramTexture(w, h, SDL_GPU_TEXTUREUSAGE_SAMPLER);

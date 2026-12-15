@@ -135,9 +135,14 @@ int RunApp(int argc, char** argv)
     const std::filesystem::path exe_dir = host::ExecutableDir();
     const std::filesystem::path module_path = machine::LoadedGameModule::ResolvePath(exe_dir);
     const machine::GameModuleHost module_host{.host_version = BOF3_VERSION};
+    const machine::SharedLibraryOps library_ops{
+        .open = &host::OpenSharedLibrary,
+        .find_function = &host::FindSharedLibraryFunction,
+        .close = &host::CloseSharedLibrary,
+    };
     std::string module_error;
-    auto game_module = machine::LoadedGameModule::Load(module_path, module_host,
-                                                       host::SdlSharedLibraryOps(), module_error);
+    auto game_module =
+        machine::LoadedGameModule::Load(module_path, module_host, library_ops, module_error);
     if (!game_module)
     {
         std::fprintf(stderr, "bof3-classic: %s\n", module_error.c_str());

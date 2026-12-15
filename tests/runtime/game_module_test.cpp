@@ -1,3 +1,5 @@
+#include "base/os.h"
+
 #include "platform/window/shared_library.h"
 #include "runtime/game_module.h"
 #include "runtime/game_module_loader.h"
@@ -48,11 +50,30 @@ int main(int argc, char** argv)
                      default_name.c_str());
         return 1;
     }
+    if (default_name != core::SharedLibraryFilename("game"))
+    {
+        std::fprintf(stderr, "FAIL [default-name]: mismatch with SharedLibraryFilename\n");
+        return 1;
+    }
+
+    {
+        std::string invalid_err;
+        if (host::FindSharedLibraryFunction(nullptr, "sym", invalid_err) != nullptr ||
+            invalid_err.empty())
+        {
+            std::fprintf(stderr, "FAIL [null-handle]: expected error for null shared library\n");
+            return 1;
+        }
+    }
 
     const std::filesystem::path valid_path = argv[1];
     const std::filesystem::path bad_abi_path = argv[2];
     const std::filesystem::path no_entry_path = argv[3];
-    const machine::SharedLibraryOps ops = host::SdlSharedLibraryOps();
+    const machine::SharedLibraryOps ops{
+        .open = &host::OpenSharedLibrary,
+        .find_function = &host::FindSharedLibraryFunction,
+        .close = &host::CloseSharedLibrary,
+    };
 
     const machine::GameModuleHost good_host{.host_version = "0.1.1-test"};
     machine::GameModuleHost wrong_abi_host = good_host;
