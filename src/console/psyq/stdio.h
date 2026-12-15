@@ -3,9 +3,9 @@
 #define PSYQ_STDIO_H
 
 #if defined(_MSC_VER) && !defined(__clang__)
-#include <../ucrt/stdio.h>
+#  include <../ucrt/stdio.h>
 #else
-#include_next <stdio.h>
+#  include_next <stdio.h>
 #endif
 
 #endif

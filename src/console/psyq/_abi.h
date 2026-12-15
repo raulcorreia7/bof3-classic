@@ -19,40 +19,40 @@ typedef uint64_t psyq_ot_tag_t;
 #endif
 
 #if defined(__cplusplus)
-#define PSYQ_ASSERT_SIZE(name, type, expected)                                                     \
-    static_assert(sizeof(type) == (expected), #name " must match PS1 ABI size")
-#define PSYQ_EXTERN_C_BEGIN                                                                        \
-    extern "C"                                                                                     \
-    {
-#define PSYQ_EXTERN_C_END }
+#  define PSYQ_ASSERT_SIZE(name, type, expected)                                                   \
+      static_assert(sizeof(type) == (expected), #name " must match PS1 ABI size")
+#  define PSYQ_EXTERN_C_BEGIN                                                                      \
+      extern "C"                                                                                   \
+      {
+#  define PSYQ_EXTERN_C_END }
 #elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
-#define PSYQ_ASSERT_SIZE(name, type, expected)                                                     \
-    _Static_assert(sizeof(type) == (expected), #name " must match PS1 ABI size")
-#define PSYQ_EXTERN_C_BEGIN
-#define PSYQ_EXTERN_C_END
+#  define PSYQ_ASSERT_SIZE(name, type, expected)                                                   \
+      _Static_assert(sizeof(type) == (expected), #name " must match PS1 ABI size")
+#  define PSYQ_EXTERN_C_BEGIN
+#  define PSYQ_EXTERN_C_END
 #else
-#define PSYQ_ASSERT_JOIN2(a, b) a##b
-#define PSYQ_ASSERT_JOIN(a, b) PSYQ_ASSERT_JOIN2(a, b)
-#define PSYQ_ASSERT_SIZE(name, type, expected)                                                     \
-    typedef char PSYQ_ASSERT_JOIN(bof3_psyq_size_, name)[(sizeof(type) == (expected)) ? 1 : -1]
-#define PSYQ_EXTERN_C_BEGIN
-#define PSYQ_EXTERN_C_END
+#  define PSYQ_ASSERT_JOIN2(a, b) a##b
+#  define PSYQ_ASSERT_JOIN(a, b) PSYQ_ASSERT_JOIN2(a, b)
+#  define PSYQ_ASSERT_SIZE(name, type, expected)                                                   \
+      typedef char PSYQ_ASSERT_JOIN(bof3_psyq_size_, name)[(sizeof(type) == (expected)) ? 1 : -1]
+#  define PSYQ_EXTERN_C_BEGIN
+#  define PSYQ_EXTERN_C_END
 #endif
 
 #ifdef _WIN32
-#define PSYQ_DECLARE_FILE_IO_FUNCS()                                                               \
-    int PsxBackend_Open(const char* devname, int flag, ...);                                       \
-    int PsxBackend_Read(int fd, void* buf, unsigned int n);                                        \
-    int PsxBackend_Write(int fd, const void* buf, unsigned int n);                                 \
-    int PsxBackend_Close(int fd);                                                                  \
-    psx_ulong_t PsxBackend_Lseek(int fd, unsigned int offset, int flag)
+#  define PSYQ_DECLARE_FILE_IO_FUNCS()                                                             \
+      int PsxBackend_Open(const char* devname, int flag, ...);                                     \
+      int PsxBackend_Read(int fd, void* buf, unsigned int n);                                      \
+      int PsxBackend_Write(int fd, const void* buf, unsigned int n);                               \
+      int PsxBackend_Close(int fd);                                                                \
+      psx_ulong_t PsxBackend_Lseek(int fd, unsigned int offset, int flag)
 #else
-#define PSYQ_DECLARE_FILE_IO_FUNCS()                                                               \
-    int PsxBackend_Open(const char* devname, int flag);                                            \
-    psx_long_t PsxBackend_Read(psx_long_t fd, void* buf, psx_long_t n);                            \
-    int PsxBackend_Write(int fd, char* buf, int n);                                                \
-    int PsxBackend_Close(int fd);                                                                  \
-    psx_ulong_t PsxBackend_Lseek(int fd, unsigned int offset, int flag)
+#  define PSYQ_DECLARE_FILE_IO_FUNCS()                                                             \
+      int PsxBackend_Open(const char* devname, int flag);                                          \
+      psx_long_t PsxBackend_Read(psx_long_t fd, void* buf, psx_long_t n);                          \
+      int PsxBackend_Write(int fd, char* buf, int n);                                              \
+      int PsxBackend_Close(int fd);                                                                \
+      psx_ulong_t PsxBackend_Lseek(int fd, unsigned int offset, int flag)
 #endif
 
 #endif
