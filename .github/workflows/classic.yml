@@ -16,7 +16,18 @@ jobs:
   build:
     if: github.event.repository.private == false
     name: ${{ matrix.target }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: >-
+      ${{
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        && github.event_name != 'pull_request_target'
+        && github.actor == github.repository_owner
+        && (
+          (matrix.target == 'linux-x64' && vars.SELF_HOSTED_LINUX_RUNNER != '' && vars.SELF_HOSTED_LINUX_RUNNER)
+          || (matrix.target == 'linux-arm64' && vars.SELF_HOSTED_LINUX_ARM64_RUNNER != '' && vars.SELF_HOSTED_LINUX_ARM64_RUNNER)
+          || (matrix.target == 'windows-x64' && vars.SELF_HOSTED_WINDOWS_RUNNER != '' && vars.SELF_HOSTED_WINDOWS_RUNNER)
+        )
+        || matrix.runner
+      }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -51,7 +62,7 @@ jobs:
           persist-credentials: false
 
       - name: Install Linux build tools and SDL dependencies
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && runner.environment != 'self-hosted'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends cmake ninja-build glslang-tools python3-yaml \
@@ -77,8 +88,17 @@ jobs:
           python3 -m venv build/py
           build/py/bin/python -m pip install PyYAML==6.0.3
 
+      - name: Configure pre-installed MSYS2 shell (self-hosted)
+        if: runner.os == 'Windows' && runner.environment == 'self-hosted'
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        with:
+          msystem: MINGW64
+          location: C:\msys64
+          update: false
+          cache: false
+
       - name: Install MinGW-w64 build tools
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && runner.environment != 'self-hosted'
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
         with:
           msystem: MINGW64
@@ -192,7 +212,9 @@ jobs:
                     exit 1
                   fi
                 done
-                timeout 60 qemu-x86_64 -cpu qemu64 "./$binary" --version
+                if command -v qemu-x86_64 >/dev/null 2>&1 || [ "${RUNNER_ENVIRONMENT:-}" != "self-hosted" ]; then
+                  timeout 60 qemu-x86_64 -cpu qemu64 "./$binary" --version
+                fi
                 ;;
               linux-arm64)
                 for elf in "$binary" "$game_mod"; do
@@ -240,7 +262,15 @@ jobs:
   publish:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    runs-on: >-
+      ${{
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        && github.event_name != 'pull_request_target'
+        && github.actor == github.repository_owner
+        && vars.SELF_HOSTED_LINUX_RUNNER != ''
+        && vars.SELF_HOSTED_LINUX_RUNNER
+        || 'ubuntu-24.04'
+      }}
     timeout-minutes: 15
     permissions:
       contents: write
