@@ -14,6 +14,7 @@
 #include "console/psyq/kernel.h"
 #include "console/psyq/libetc.h"
 #include "console/psyq/libgte.h"
+#include "console/spu/resampler.h"
 #include "console/spu/spu.h"
 
 #include "platform/audio/audio_out.h"
@@ -411,6 +412,39 @@ void TestSpuDmaTailRounding()
     psx::SetActiveArenas(prev);
 }
 
+void TestResamplerDrcCallbackFreeze()
+{
+    constexpr std::uint32_t kRate = 48000U;
+    constexpr std::uint32_t kSubChunk = 256U;
+    constexpr std::array<std::uint32_t, 3> kPeriods{256U, 1024U, 2048U};
+    std::vector<std::int16_t> in(2048U * 2U, 12000);
+    std::vector<std::int16_t> out(kSubChunk * 2U, 0);
+
+    for (const std::uint32_t period : kPeriods)
+    {
+        psx::AudioRingResampler resampler;
+        resampler.Configure(kRate, 512U);
+        resampler.ReserveCallbackFrames(period);
+        const std::uint32_t prefill = resampler.TargetFillFrames();
+        for (std::uint32_t pushed = 0U; pushed < prefill;)
+        {
+            const std::uint32_t n = std::min<std::uint32_t>(2048U, prefill - pushed);
+            pushed += resampler.Push(in.data(), n);
+        }
+        // First pull exits underrun and latches the callback DRC step for the full period.
+        resampler.ReserveCallbackFrames(period);
+        resampler.Pull(out.data(), kSubChunk, false, 1.0F);
+        const float latched_ratio = resampler.Stats().drc_ratio;
+        CHECK(std::fabs(latched_ratio - 1.0F) <= 0.0025F);
+        for (std::uint32_t done = kSubChunk; done < period; done += kSubChunk)
+        {
+            resampler.Pull(out.data(), std::min(kSubChunk, period - done), false, 1.0F);
+            CHECK(resampler.Stats().drc_ratio == latched_ratio);
+        }
+        CHECK(resampler.Stats().underruns == 0U);
+    }
+}
+
 void TestHotAddedPadsOpenOnePerPoll()
 {
     host::DefaultPadHost input;
@@ -458,6 +492,7 @@ int main(int argc, char** argv)
     classic::test::TestDeterministicHBlankGpuModel();
     classic::test::TestSpuHardwareAccuracy();
     classic::test::TestSpuDmaTailRounding();
+    classic::test::TestResamplerDrcCallbackFreeze();
     classic::test::TestMemCardExplicitPathAndSerial();
     classic::test::TestHotAddedPadsOpenOnePerPoll();
     classic::test::TestMemCardFailedPersistRollsBackWrite();
