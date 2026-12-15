@@ -25,21 +25,6 @@ namespace gpu_detail
 {
 namespace
 {
-constexpr int kTileShift = 4;
-constexpr int kTileCols = kVramWidth >> kTileShift;
-
-std::uint64_t TileRowMask(int x0, int x1) noexcept
-{
-    const int t0 = core::Clamp(x0 >> kTileShift, 0, kTileCols - 1);
-    const int t1 = core::Clamp((x1 - 1) >> kTileShift, t0, kTileCols - 1);
-    const int count = t1 - t0 + 1;
-    if (count >= kTileCols)
-    {
-        return ~0ULL;
-    }
-    return ((1ULL << static_cast<unsigned>(count)) - 1ULL) << static_cast<unsigned>(t0);
-}
-
 GpuTextureHandle CreateVramTexture(unsigned width, unsigned height, SDL_GPUTextureUsageFlags usage)
 {
     SDL_GPUDevice* dev = ActiveGpu().device.get();
@@ -417,54 +402,17 @@ void ClearUploadCache()
 
 void MarkShadowTilesValid(const SDL_Rect& rect) noexcept
 {
-    const SDL_Rect c = ClampToVram(rect);
-    if (c.w <= 0 || c.h <= 0)
-    {
-        return;
-    }
-    const std::uint64_t mask = TileRowMask(c.x, c.x + c.w);
-    const int r0 = c.y >> kTileShift;
-    const int r1 = (c.y + c.h - 1) >> kTileShift;
-    for (int row = r0; row <= r1; ++row)
-    {
-        ActiveGpu().shadow_valid_tiles[static_cast<std::size_t>(row)] |= mask;
-    }
+    MarkTileBits(ActiveGpu().shadow_valid_tiles, rect);
 }
 
 void MarkShadowTilesInvalid(const SDL_Rect& rect) noexcept
 {
-    const SDL_Rect c = ClampToVram(rect);
-    if (c.w <= 0 || c.h <= 0)
-    {
-        return;
-    }
-    const std::uint64_t mask = TileRowMask(c.x, c.x + c.w);
-    const int r0 = c.y >> kTileShift;
-    const int r1 = (c.y + c.h - 1) >> kTileShift;
-    for (int row = r0; row <= r1; ++row)
-    {
-        ActiveGpu().shadow_valid_tiles[static_cast<std::size_t>(row)] &= ~mask;
-    }
+    ClearTileBits(ActiveGpu().shadow_valid_tiles, rect);
 }
 
 bool AreShadowTilesValid(const SDL_Rect& rect) noexcept
 {
-    const SDL_Rect c = ClampToVram(rect);
-    if (c.w <= 0 || c.h <= 0)
-    {
-        return false;
-    }
-    const std::uint64_t mask = TileRowMask(c.x, c.x + c.w);
-    const int r0 = c.y >> kTileShift;
-    const int r1 = (c.y + c.h - 1) >> kTileShift;
-    for (int row = r0; row <= r1; ++row)
-    {
-        if ((ActiveGpu().shadow_valid_tiles[static_cast<std::size_t>(row)] & mask) != mask)
-        {
-            return false;
-        }
-    }
-    return true;
+    return AreTileBitsSet(ActiveGpu().shadow_valid_tiles, rect);
 }
 
 void MarkVramDirty(const SDL_Rect& rect)
@@ -480,6 +428,7 @@ void MarkVramDirty(const SDL_Rect& rect)
         ActiveGpu().rgb24_dirty = true;
     }
     ActiveGpu().vram_dirty = UnionRect(ActiveGpu().vram_dirty, clamped);
+    MarkTileBits(ActiveGpu().vram_dirty_tiles, clamped);
 }
 
 bool CreateBuffersAndTextures()
@@ -934,7 +883,15 @@ extern "C"
         std::uint64_t content_hash = 0U;
         if (can_cache)
         {
-            content_hash = core::Fnv1a64Le16(std::span<const std::uint16_t>(src_words, pixels));
+            if constexpr (std::endian::native == std::endian::little)
+            {
+                content_hash = core::FastHash64({reinterpret_cast<const std::uint8_t*>(src_words),
+                                                 pixels * sizeof(std::uint16_t)});
+            }
+            else
+            {
+                content_hash = core::Fnv1a64Le16(std::span<const std::uint16_t>(src_words, pixels));
+            }
             if (LookupUploadCache(area, content_hash))
             {
                 return;
