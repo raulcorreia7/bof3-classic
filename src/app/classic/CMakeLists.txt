@@ -43,6 +43,9 @@ if(MSVC)
     target_link_options(bof3-classic PRIVATE "/EXPORT:SsFCALL,DATA")
 else()
     set_property(TARGET bof3-classic PROPERTY LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,bof3_machine,bof3_psx,psyz")
+    if(APPLE)
+        target_link_options(bof3-classic PRIVATE -Wl,-u,_SsFCALL -Wl,-export_dynamic)
+    endif()
 endif()
 target_compile_definitions(bof3-classic PRIVATE BOF3_VERSION="${PROJECT_VERSION}")
 target_link_libraries(
@@ -66,6 +69,7 @@ target_link_options(bof3-classic PRIVATE ${_classic_link_args})
 if(MINGW)
     # LTO objects hide symbols from the .def generator, so no import library is written without this.
     target_link_options(bof3-classic PRIVATE -Wl,--export-all-symbols)
+    target_link_libraries(bof3-classic PRIVATE -Wl,-Bstatic -lpthread -lwinpthread -Wl,-Bdynamic)
 endif()
 
 if(BUILD_TESTING)
