@@ -103,20 +103,6 @@ const ProgramImage* OverlayRegistry::Find(std::uint32_t destination, std::uint32
         });
 }
 
-const ProgramImage* OverlayRegistry::FindByEmi(std::int32_t emi_slot, std::int32_t emi_entry) const
-{
-    if (emi_slot < 0 || emi_entry < 0)
-    {
-        return nullptr;
-    }
-    return FindImage(
-        [&](const ProgramImage& image)
-        {
-            return image.IsActivatable() && image.emi_slot == emi_slot &&
-                   image.emi_entry == emi_entry;
-        });
-}
-
 const ProgramImage* OverlayRegistry::Named(const char* name) const
 {
     return FindImage([&](const ProgramImage& image)

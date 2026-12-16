@@ -167,8 +167,6 @@ NativeTables BuildNativeTables()
             .first_word = static_cast<std::uint32_t>(img.module_id),
             .code_begin = static_cast<std::uint32_t>(img.lo),
             .code_end = static_cast<std::uint32_t>(img.hi),
-            .emi_slot = img.emi_slot,
-            .emi_entry = img.emi_entry,
             .is_resident = img.is_resident != 0,
         });
         AppendImageRegions(img, tables.regions, index);

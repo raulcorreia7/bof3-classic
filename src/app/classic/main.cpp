@@ -161,18 +161,6 @@ int RunApp(int argc, char** argv)
     }
     ApplyFaithfulDefaults(opt.fullscreen || cfg.fullscreen,
                           std::format("{} (Classic)", game.title));
-    const std::string_view renderer_pref = !opt.renderer.empty() ? opt.renderer : cfg.renderer;
-    if (!renderer_pref.empty())
-    {
-        if (const auto parsed = host::ParseVideoBackend(renderer_pref))
-        {
-            host::SetPreferredVideoBackend(*parsed);
-        }
-        else
-        {
-            core::Log::Warn("video", "ignoring unknown renderer '{}' in config", renderer_pref);
-        }
-    }
     if (!host::InitHostPlatform())
     {
         return ReportInitFailure(game.title);

@@ -12,7 +12,6 @@ struct SDL_Window;
 namespace host
 {
 
-enum class VideoBackend : std::uint8_t;
 class IHostVideo;
 
 void PollHostEvents();
@@ -38,9 +37,6 @@ void SetHostWindowSizeInPixels(int width, int height);
 
 void SetWindowTitle(const char* title);
 void SetHeadlessMode(bool headless);
-void SetPreferredVideoBackend(VideoBackend backend) noexcept;
-[[nodiscard]] VideoBackend PreferredVideoBackend() noexcept;
-[[nodiscard]] VideoBackend ActiveVideoBackend() noexcept;
 void SetFullscreen(bool fullscreen);
 void ToggleFullscreen();
 [[nodiscard]] bool IsFullscreen();
