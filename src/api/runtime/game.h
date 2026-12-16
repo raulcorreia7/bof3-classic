@@ -1,15 +1,12 @@
 #pragma once
 
+#include "console/cdrom/disc.h"
+
 #include "runtime/images.h"
 
 #include <cstdint>
 #include <span>
 #include <string_view>
-
-namespace psx
-{
-class IDiscSource;
-}
 
 namespace machine
 {
@@ -22,6 +19,7 @@ struct Game
     std::string_view serial{};
     std::string_view region{};
     std::string_view boot_exe{};
+    psx::DiscCatalog catalog{};
     std::string_view config_name{};
     bool is_pal = false;
     std::string_view logo_exe_path{};

@@ -1,6 +1,7 @@
 #include "base/arena.h"
 #include "base/endian.h"
 #include "base/fs.h"
+#include "base/log.h"
 #include "base/memory.h"
 #include "base/raii.h"
 #include "base/strings.h"
@@ -13,6 +14,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -22,6 +24,7 @@
 #include <system_error>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace psx
 {
@@ -30,7 +33,6 @@ namespace
 constexpr std::uint32_t kVolumeDescriptorLba = 16;
 constexpr std::uint32_t kModeOffset = 15;
 constexpr std::uint8_t kMode2 = 2;
-constexpr std::uint32_t kDataOffset = 24;
 constexpr std::array<std::uint8_t, 7> kPrimaryDescriptor = {1, 'C', 'D', '0', '0', '1', 1};
 constexpr std::uint32_t kRootRecordOffset = 156;
 
@@ -71,13 +73,129 @@ std::string_view RecordNameInto(const std::uint8_t* record, core::Arena& arena) 
     return NormalizeDiscPathInto({name, record[kRecordNameLength]}, arena);
 }
 
-class CCueImage final : public IDiscSource
+class CTrackImage final : public IDiscSource
 {
 public:
-    CCueImage(std::filesystem::path image, core::MappedFile mapped, File track,
-              std::uint32_t total_sectors)
+    CTrackImage(std::filesystem::path image, core::MappedFile mapped, File track,
+                std::uint32_t total_sectors, std::uint32_t stride, DiscCatalog catalog)
         : m_image(std::move(image)), m_mapped(std::move(mapped)), m_track(std::move(track)),
-          m_total_sectors(total_sectors)
+          m_total_sectors(total_sectors), m_stride(stride)
+    {
+        if (stride == kSectorSize)
+        {
+            for (const auto& file : catalog.files)
+            {
+                if (file.raw_xa)
+                {
+                    m_unavailable.push_back({file.lba, file.size / kXaSectorSize});
+                }
+            }
+            std::ranges::sort(m_unavailable, {}, &Extent::start);
+        }
+    }
+
+    std::optional<DiscFile> Find(std::string_view /*path*/) override { return std::nullopt; }
+
+    std::span<const std::uint8_t>
+    SectorView(std::uint32_t lba, std::span<std::uint8_t, kRawSectorSize> scratch) override
+    {
+        if (lba >= m_total_sectors)
+        {
+            return {};
+        }
+        if (Unavailable(lba))
+        {
+            return {};
+        }
+        const auto offset = static_cast<std::uint64_t>(lba) * m_stride;
+        if (m_mapped.IsOpen())
+        {
+            const auto data = m_mapped.Bytes().subspan(static_cast<std::size_t>(offset), m_stride);
+            if (m_stride == kRawSectorSize)
+            {
+                return data;
+            }
+            ComposeSector(lba, data, scratch.data());
+            return scratch;
+        }
+        if (!core::SeekFile(m_track.get(), static_cast<std::int64_t>(offset)))
+        {
+            return {};
+        }
+        if (m_stride == kRawSectorSize)
+        {
+            if (std::fread(scratch.data(), m_stride, 1U, m_track.get()) != 1U)
+            {
+                return {};
+            }
+            return scratch;
+        }
+        std::array<std::uint8_t, kXaSectorSize> payload{};
+        if (std::fread(payload.data(), m_stride, 1U, m_track.get()) != 1U)
+        {
+            return {};
+        }
+        ComposeSector(lba, std::span(payload).first(m_stride), scratch.data());
+        return scratch;
+    }
+
+    bool ReadSector(std::uint32_t lba, std::uint8_t* raw) override
+    {
+        if (raw == nullptr)
+        {
+            return false;
+        }
+        const std::span<std::uint8_t, kRawSectorSize> out(raw, kRawSectorSize);
+        const std::span<const std::uint8_t> view = SectorView(lba, out);
+        if (view.size() != kRawSectorSize)
+        {
+            return false;
+        }
+        if (view.data() != raw)
+        {
+            core::MemoryCopy(raw, view.data(), kRawSectorSize);
+        }
+        return true;
+    }
+
+    [[nodiscard]] std::filesystem::path Cue() const override { return m_image; }
+
+    [[nodiscard]] std::uint32_t TotalSectors() const override { return m_total_sectors; }
+
+    [[nodiscard]] std::string Describe() const override { return "disc image " + m_image.string(); }
+
+private:
+    std::filesystem::path m_image;
+    core::MappedFile m_mapped;
+    File m_track;
+
+    struct Extent
+    {
+        std::uint32_t start;
+        std::uint32_t sectors;
+    };
+
+    [[nodiscard]] bool Unavailable(std::uint32_t lba) const
+    {
+        const auto next = std::ranges::upper_bound(m_unavailable, lba, {}, &Extent::start);
+        if (next == m_unavailable.begin())
+        {
+            return false;
+        }
+        const auto& extent = *std::prev(next);
+        return lba - extent.start < extent.sectors;
+    }
+
+    std::uint32_t m_total_sectors = 0;
+    std::uint32_t m_stride = kRawSectorSize;
+    std::vector<Extent> m_unavailable;
+};
+
+class CIsoDisc final : public IDiscSource
+{
+public:
+    explicit CIsoDisc(std::unique_ptr<IDiscSource> source, bool has_xa_metadata)
+        : m_source(std::move(source)), m_has_xa_metadata(has_xa_metadata)
     {
     }
 
@@ -85,14 +203,15 @@ public:
     {
         RawSector scratch{};
         const auto raw = SectorView(kVolumeDescriptorLba, scratch);
-        if (raw.empty() || raw[kModeOffset] != kMode2 ||
-            std::memcmp(raw.data() + kDataOffset, kPrimaryDescriptor.data(),
+        if (raw.size() != kRawSectorSize || raw[kModeOffset] != kMode2 ||
+            !std::ranges::equal(raw.first(kSectorSync.size()), kSectorSync) ||
+            std::memcmp(raw.data() + kSectorDataOffset, kPrimaryDescriptor.data(),
                         kPrimaryDescriptor.size()) != 0)
         {
             return false;
         }
-        const auto* root = raw.data() + kDataOffset + kRootRecordOffset;
-        m_root_dir = RecordExtent(root, m_total_sectors);
+        const auto* root = raw.data() + kSectorDataOffset + kRootRecordOffset;
+        m_root_dir = RecordExtent(root, TotalSectors());
         return ValidRecord(root, kSectorSize - kRootRecordOffset) && m_root_dir &&
                m_root_dir->size != 0U;
     }
@@ -103,6 +222,10 @@ public:
         const std::string_view normalized = NormalizeDiscPathInto(path, path_arena.Get());
         const std::string key = (!normalized.empty() || path.empty()) ? std::string(normalized)
                                                                       : NormalizeDiscPath(path);
+        if (!m_has_xa_metadata && (key.ends_with(".STR") || key.ends_with(".XA")))
+        {
+            return std::nullopt;
+        }
         if (const auto cached = m_find_cache.find(key); cached != m_find_cache.end())
         {
             return cached->second;
@@ -126,53 +249,22 @@ public:
     std::span<const std::uint8_t>
     SectorView(std::uint32_t lba, std::span<std::uint8_t, kRawSectorSize> scratch) override
     {
-        if (lba >= m_total_sectors)
-        {
-            return {};
-        }
-        if (m_mapped.IsOpen())
-        {
-            const std::size_t offset =
-                static_cast<std::size_t>(lba) * static_cast<std::size_t>(kRawSectorSize);
-            return {m_mapped.Data() + offset, kRawSectorSize};
-        }
-        const std::int64_t offset =
-            static_cast<std::int64_t>(lba) * static_cast<std::int64_t>(kRawSectorSize);
-        if (!core::SeekFile(m_track.get(), offset))
-        {
-            return {};
-        }
-        if (std::fread(scratch.data(), kRawSectorSize, 1U, m_track.get()) != 1U)
-        {
-            return {};
-        }
-        return scratch;
+        return lba < TotalSectors() ? m_source->SectorView(lba, scratch)
+                                    : std::span<const std::uint8_t>{};
     }
 
     bool ReadSector(std::uint32_t lba, std::uint8_t* raw) override
     {
-        if (raw == nullptr)
-        {
-            return false;
-        }
-        const std::span<std::uint8_t, kRawSectorSize> out(raw, kRawSectorSize);
-        const std::span<const std::uint8_t> view = SectorView(lba, out);
-        if (view.empty())
-        {
-            return false;
-        }
-        if (view.data() != raw)
-        {
-            core::MemoryCopy(raw, view.data(), kRawSectorSize);
-        }
-        return true;
+        return raw && lba < TotalSectors() && m_source->ReadSector(lba, raw);
     }
 
-    [[nodiscard]] std::filesystem::path Cue() const override { return m_image; }
+    [[nodiscard]] std::filesystem::path Cue() const override { return m_source->Cue(); }
 
-    [[nodiscard]] std::uint32_t TotalSectors() const override { return m_total_sectors; }
+    [[nodiscard]] std::uint32_t TotalSectors() const override { return m_source->TotalSectors(); }
 
-    [[nodiscard]] std::string Describe() const override { return "disc image " + m_image.string(); }
+    [[nodiscard]] DiscCacheStats CacheStats() const override { return m_source->CacheStats(); }
+
+    [[nodiscard]] std::string Describe() const override { return m_source->Describe(); }
 
 private:
     std::optional<DiscFile> FindInDirectory(const DiscFile& directory, std::string_view name)
@@ -183,14 +275,14 @@ private:
         for (auto lba = directory.lba; remaining != 0U; ++lba)
         {
             const auto raw = SectorView(lba, scratch);
-            if (raw.empty())
+            if (raw.size() != kRawSectorSize)
             {
                 return std::nullopt;
             }
 
             const auto bytes = std::min(remaining, kSectorSize);
             remaining -= bytes;
-            const std::uint8_t* records = raw.data() + kDataOffset;
+            const std::uint8_t* records = raw.data() + kSectorDataOffset;
             for (std::uint32_t pos = 0; pos < bytes && records[pos] != 0; pos += records[pos])
             {
                 if (!ValidRecord(records + pos, bytes - pos))
@@ -200,25 +292,39 @@ private:
                 core::ArenaScope scope(entry_arena.Get());
                 if (RecordNameInto(records + pos, entry_arena.Get()) == name)
                 {
-                    return RecordExtent(records + pos, m_total_sectors);
+                    return RecordExtent(records + pos, TotalSectors());
                 }
             }
         }
         return std::nullopt;
     }
 
-    std::filesystem::path m_image;
-    core::MappedFile m_mapped;
-    File m_track;
-    std::uint32_t m_total_sectors = 0;
+    std::unique_ptr<IDiscSource> m_source;
+    bool m_has_xa_metadata;
     std::optional<DiscFile> m_root_dir;
     std::unordered_map<std::string, std::optional<DiscFile>> m_find_cache;
 };
 
+std::unique_ptr<IDiscSource> OpenIso(std::unique_ptr<IDiscSource> source, bool has_xa_metadata)
+{
+    auto disc = std::make_unique<CIsoDisc>(std::move(source), has_xa_metadata);
+    if (!disc->Initialize())
+    {
+        return nullptr;
+    }
+    return disc;
+}
+
 std::optional<std::filesystem::path> FirstTrackFile(const std::filesystem::path& cue)
 {
+    constexpr std::uintmax_t kMaxCueBytes = std::uintmax_t{64} * 1024U;
+    std::error_code ec;
+    if (std::filesystem::file_size(cue, ec) > kMaxCueBytes || ec)
+    {
+        return std::nullopt;
+    }
     const auto bytes = core::ReadFileBytes(cue);
-    if (!bytes)
+    if (!bytes || std::ranges::find(*bytes, 0U) != bytes->end())
     {
         return std::nullopt;
     }
@@ -242,18 +348,20 @@ std::optional<std::filesystem::path> FirstTrackFile(const std::filesystem::path&
 }
 
 std::unique_ptr<IDiscSource> OpenTrack(const std::filesystem::path& image,
-                                       const std::filesystem::path& bin)
+                                       const std::filesystem::path& bin,
+                                       std::uint32_t stride = kRawSectorSize,
+                                       DiscCatalog catalog = {})
 {
     std::error_code ec;
     const auto bytes = std::filesystem::file_size(bin, ec);
-    const auto sectors = bytes / kRawSectorSize;
-    if (ec || bytes % kRawSectorSize != 0U || sectors <= kVolumeDescriptorLba ||
+    const auto sectors = bytes / stride;
+    if (ec || bytes % stride != 0U || sectors <= kVolumeDescriptorLba ||
         sectors > std::numeric_limits<std::uint32_t>::max())
     {
         return nullptr;
     }
 
-    core::MappedFile mapped = core::MappedFile::Open(bin, true);
+    core::MappedFile mapped = core::MappedFile::Open(bin, /*sequential=*/true);
     File track;
     if (mapped.IsOpen() && mapped.Size() != bytes)
     {
@@ -267,15 +375,48 @@ std::unique_ptr<IDiscSource> OpenTrack(const std::filesystem::path& image,
             return nullptr;
         }
     }
-    auto disc = std::make_unique<CCueImage>(image, std::move(mapped), std::move(track),
-                                            static_cast<std::uint32_t>(sectors));
-    if (!disc->Initialize())
+    auto source =
+        std::make_unique<CTrackImage>(image, std::move(mapped), std::move(track),
+                                      static_cast<std::uint32_t>(sectors), stride, catalog);
+    if (stride == kXaSectorSize)
     {
-        return nullptr;
+        RawSector scratch{};
+        const auto raw = source->SectorView(kVolumeDescriptorLba, scratch);
+        constexpr std::size_t kSubheader = kRawSectorSize - kXaSectorSize;
+        constexpr std::size_t kSubheaderCopyBytes = 4;
+        if (raw.size() != kRawSectorSize ||
+            !std::ranges::equal(raw.subspan(kSubheader, kSubheaderCopyBytes),
+                                raw.subspan(kSubheader + kSubheaderCopyBytes, kSubheaderCopyBytes)))
+        {
+            return nullptr;
+        }
     }
-    return disc;
+    return OpenIso(std::move(source), stride != kSectorSize);
 }
 
+}
+
+std::unique_ptr<IDiscSource> OpenSectorImage(std::unique_ptr<IDiscSource> source)
+{
+    return source ? OpenIso(std::move(source), true) : nullptr;
+}
+
+std::unique_ptr<IDiscSource> OpenDiscImage(const std::filesystem::path& path, DiscCatalog catalog)
+{
+    const auto bin = FirstTrackFile(path);
+    for (const auto stride : {kRawSectorSize, kXaSectorSize, kSectorSize})
+    {
+        if (auto disc = OpenTrack(path, bin ? *bin : path, stride, catalog))
+        {
+            if (stride == kSectorSize)
+            {
+                core::Log::Warn("disc", "2048-byte ISO has no XA headers or CD audio. Streamed "
+                                        "audio and movies are unavailable.");
+            }
+            return disc;
+        }
+    }
+    return nullptr;
 }
 
 std::unique_ptr<IDiscSource> OpenCueImage(const std::filesystem::path& cue)

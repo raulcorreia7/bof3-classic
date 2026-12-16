@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### For Gamers
+
+- Fixed a crash when opening the camp menu from the title screen.
+- Classic can open mixed disc folders and resized local overlay archives alongside a disc image.
+
+### For Developers
+
+- The game module ABI is now 2. Rebuild the executable and game module together.
+
 ## [0.2.1] - 2026-12-15
 
 ### For Gamers

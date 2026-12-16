@@ -14,7 +14,7 @@ namespace machine
 {
 
 constexpr std::uint32_t kGameModuleMagic = 0x424F4643U;
-constexpr std::uint32_t kGameModuleAbiVersion = 1U;
+constexpr std::uint32_t kGameModuleAbiVersion = 2U;
 constexpr const char* kGameModuleEntrySymbol = "ClassicGameModuleInit";
 constexpr std::string_view kGameModuleId = "bof3-classic";
 

@@ -2,8 +2,10 @@
 
 #include "console/bus/address_space.h"
 #include "console/bus/arena.h"
+#include "console/cdrom/disc.h"
 #include "console/kernel/kernel.h"
 #include "game/descriptor.h"
+#include "game/disc_catalog.h"
 #include "game/emi.h"
 #include "game/native_runtime.h"
 
@@ -33,7 +35,7 @@ namespace bof3
 {
 namespace
 {
-constexpr std::size_t kEmiSlotCount = 887;
+constexpr psx::DiscCatalog kCatalog{.serial = game::kDiscSerial, .files = game::kDiscCatalog};
 constexpr std::uint32_t kLogoMovieSectors = 1155;
 constexpr std::size_t kScratchpadHostSlack = 64U;
 constexpr std::size_t kScratchpadBackingBytes = psx::kArenaScratchpadBytes + kScratchpadHostSlack;
@@ -56,10 +58,12 @@ bool OnBoot(psx::IDiscSource& disc, machine::OverlayRegistry& overlays)
     NativeResetAll();
     overlays.SetSlotHooks(NativeSlotHooks());
     const EmiLoaderBindings bindings{
-        .exe_image_name = "exe/slus_004_22",
+        .exe_image_name = game::kDiscNativeBootImage,
         .slot_lbas = g_EmiSlotLbas,
-        .slot_count = kEmiSlotCount,
+        .slot_count = kCatalog.files.size(),
+        .catalog = kCatalog,
         .step = NativeEmiStepPtr(),
+        .find_emi_image = &NativeEmiImageIndex,
     };
     return InstallEmiLoader(overlays, disc, bindings);
 }
@@ -82,9 +86,10 @@ const machine::Game& GameDescriptor()
     static const machine::Game kGame{
         .title = "Breath of Fire III",
         .short_name = "BOF III",
-        .serial = "SLUS-00422",
+        .serial = kCatalog.serial,
         .region = "USA",
-        .boot_exe = "SLUS_004.22",
+        .boot_exe = game::kDiscBootExe,
+        .catalog = kCatalog,
         .config_name = "bof3",
         .is_pal = false,
         .logo_exe_path = "LOGO/LOGO.EXE",

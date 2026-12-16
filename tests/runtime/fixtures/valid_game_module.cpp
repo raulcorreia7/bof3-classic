@@ -1,3 +1,5 @@
+#include "console/cdrom/disc.h"
+
 #include "runtime/game.h"
 #include "runtime/game_module.h"
 

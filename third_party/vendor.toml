@@ -4,3 +4,8 @@
 url = "https://github.com/edubart/minicoro"
 commit = "02dad0f8b7cbb12fe6e216ae7a76db15ca55cd7b"
 kept = "minicoro.h and LICENSE"
+
+[sha1]
+url = "https://github.com/vog/sha1"
+commit = "3f8a4aa032d144309d00dbfe972906a49b3631b9"
+kept = "sha1.hpp"

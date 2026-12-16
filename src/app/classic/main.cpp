@@ -100,9 +100,7 @@ std::unique_ptr<psx::IDiscSource> ResolveDisc(const Options& opt, const Config& 
     const char* env_disc = core::GetEnv("BOF3_DISC");
     const std::array<std::filesystem::path, 4> defaults = {
         env_disc != nullptr ? env_disc : "", cfg.disc, exe_dir, std::filesystem::current_path(ec)};
-    const std::array selected = {opt.disc};
-    auto disc = opt.disc.empty() ? psx::LocateDisc(defaults, game.boot_exe)
-                                 : psx::LocateDisc(selected, game.boot_exe);
+    auto disc = psx::LocateDisc(opt.disc, defaults, game.boot_exe, game.catalog);
     if (!disc || !psx::VerifyDisc(*disc, game.serial, game.boot_exe).ok)
     {
         return nullptr;

@@ -1,5 +1,17 @@
 add_library(bof3_game STATIC game.cpp emi.cpp)
 target_link_libraries(bof3_game PUBLIC bof3_machine PRIVATE bof3_warnings)
+set(_disc_manifest "${decomp_SOURCE_DIR}/config/disc.toml")
+set(_disc_generator "${PROJECT_SOURCE_DIR}/cmake/disc_catalog.py")
+set(_disc_catalog "${CMAKE_CURRENT_BINARY_DIR}/generated/game/disc_catalog.h")
+add_custom_command(
+    OUTPUT "${_disc_catalog}"
+    COMMAND "${Python3_EXECUTABLE}" "${_disc_generator}"
+        --manifest "${_disc_manifest}" --output "${_disc_catalog}"
+    DEPENDS "${_disc_generator}" "${_disc_manifest}"
+    VERBATIM
+)
+target_sources(bof3_game PRIVATE "${_disc_catalog}")
+target_include_directories(bof3_game PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 set(_prelude "${CMAKE_CURRENT_SOURCE_DIR}/port.h")
 

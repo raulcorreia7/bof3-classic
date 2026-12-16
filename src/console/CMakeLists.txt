@@ -55,6 +55,7 @@ list(
 )
 
 add_library(bof3_psx STATIC ${_psx_sources})
+target_include_directories(bof3_psx SYSTEM PRIVATE "${PROJECT_SOURCE_DIR}/third_party/sha1")
 target_sources(
     bof3_psx
     PUBLIC
