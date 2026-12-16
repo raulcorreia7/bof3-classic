@@ -1,8 +1,8 @@
 # Classic changelog
 
-## Unreleased
+## [Unreleased]
 
-## 0.2.1 · 2026-12-15
+## [0.2.1] - 2026-12-15
 
 ### For Gamers
 
@@ -18,7 +18,7 @@
 
 - Pinned `third_party/bof3-decomp` to `bof3-decomp` `main` `2265ed9946` (v0.2.1).
 
-## 0.2.0 · 2026-12-15
+## [0.2.0] - 2026-12-15
 
 ### For Gamers
 
@@ -61,13 +61,13 @@
   support, MIT `LICENSE`, refreshed `NOTICE` / `NOTICE-game`, and offline builds from pinned
   submodules plus vendored minicoro.
 
-## 0.1.1 · 2026-12-13
+## [0.1.1] - 2026-12-13
 
 - Re-release with the Breath of Fire III decompilation pinned to `2d653ef`,
   superseding the 0.1.0 tag's `2e01a27` pin (writable native encounter rates).
   No other changes.
 
-## 0.1.0 · 2026-12-13
+## [0.1.0] - 2026-12-13
 
 - First stable release. Bumped pinned dependencies: Breath of Fire III decompilation
   to `2d653ef` (14 commits past the RC2 pin, including the `platform/` SDK header
@@ -76,7 +76,7 @@
   version `0.1.0` instead of `0.1.0-rc.2`.
 - Inherits the RC2 changes below.
 
-## 0.1.0-rc.2 · 2026-12-13
+## [0.1.0-rc.2] - 2026-12-13
 
 - Fixed a crash when the save diary fills all 64 bytes of the card title. The Linux
   check covered creating a second slot, restarting, loading and overwriting it on
@@ -92,7 +92,7 @@
   reached the title screen with software rendering under Wine. A full playthrough
   and tests on older physical hardware remain outstanding.
 
-## 0.1.0-rc.1 · 2026-12-13
+## [0.1.0-rc.1] - 2026-12-13
 
 - Classic builds from a standalone C++23 source tree with pinned public dependencies.
 - The desktop launcher accepts a US CUE, a raw Mode 2 data track or an extracted disc folder.
