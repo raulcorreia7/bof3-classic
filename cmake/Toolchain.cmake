@@ -3,6 +3,8 @@
 option(BOF3_CCACHE "Use ccache compiler launcher when available" ON)
 option(BOF3_UNITY_BUILD "Enable CMake UNITY_BUILD for faster Release/non-tidy builds" OFF)
 option(BOF3_LTO "Enable IPO/LTO for Release builds when supported" ON)
+set(BOF3_LTO_JOBS "2" CACHE STRING "Maximum parallel GCC LTO workers for Release links")
+set(BOF3_LINK_JOBS "1" CACHE STRING "Maximum concurrent Ninja link jobs for Release builds")
 option(BOF3_FAST_LINKER "Use mold or lld linker on Linux when available" ON)
 if(
     BOF3_CCACHE
@@ -26,7 +28,12 @@ if(
     AND NOT CMAKE_MODULE_LINKER_FLAGS MATCHES "-fuse-ld="
 )
     include(CheckLinkerFlag)
-    foreach(_bof3_ld_candidate IN ITEMS "mold:mold" "lld:ld.lld")
+    # ld.lld cannot read GCC -fno-fat-lto-objects archives; skip it under GCC Release LTO.
+    set(_bof3_ld_candidates "mold:mold")
+    if(NOT (BOF3_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release" AND (CMAKE_C_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")))
+        list(APPEND _bof3_ld_candidates "lld:ld.lld")
+    endif()
+    foreach(_bof3_ld_candidate IN LISTS _bof3_ld_candidates)
         string(REPLACE ":" ";" _bof3_ld_pair "${_bof3_ld_candidate}")
         list(GET _bof3_ld_pair 0 _bof3_ld_name)
         list(GET _bof3_ld_pair 1 _bof3_ld_bin)
@@ -57,7 +64,22 @@ if(BOF3_LTO AND NOT MINGW AND CMAKE_BUILD_TYPE STREQUAL "Release")
     check_ipo_supported(RESULT _bof3_ipo_supported OUTPUT _bof3_ipo_error)
     if(_bof3_ipo_supported)
         set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+        if(
+            (CMAKE_C_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+            AND NOT BOF3_LTO_JOBS STREQUAL ""
+        )
+            add_link_options($<$<CONFIG:Release>:-flto=${BOF3_LTO_JOBS}>)
+        endif()
     endif()
+endif()
+
+if(
+    CMAKE_BUILD_TYPE STREQUAL "Release"
+    AND CMAKE_GENERATOR MATCHES "Ninja"
+    AND NOT BOF3_LINK_JOBS STREQUAL ""
+)
+    set_property(GLOBAL APPEND PROPERTY JOB_POOLS "link=${BOF3_LINK_JOBS}")
+    set(CMAKE_JOB_POOL_LINK link)
 endif()
 
 add_library(bof3_warnings INTERFACE)

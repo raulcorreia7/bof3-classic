@@ -23,7 +23,6 @@ jobs:
         && github.actor == github.repository_owner
         && (
           (matrix.target == 'linux-x64' && vars.SELF_HOSTED_LINUX_RUNNER != '' && vars.SELF_HOSTED_LINUX_RUNNER)
-          || (matrix.target == 'linux-arm64' && vars.SELF_HOSTED_LINUX_ARM64_RUNNER != '' && vars.SELF_HOSTED_LINUX_ARM64_RUNNER)
           || (matrix.target == 'windows-x64' && vars.SELF_HOSTED_WINDOWS_RUNNER != '' && vars.SELF_HOSTED_WINDOWS_RUNNER)
         )
         || matrix.runner
@@ -93,7 +92,7 @@ jobs:
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
         with:
           msystem: MINGW64
-          location: C:\msys64
+          release: false
           update: false
           cache: false
 
@@ -136,7 +135,8 @@ jobs:
       - name: Build and test
         run: |
           set -e
-          cmake --build build --parallel 3
+          jobs="${CMAKE_BUILD_PARALLEL_LEVEL:-3}"
+          cmake --build build --parallel "$jobs"
           ctest --test-dir build --output-on-failure --no-tests=error
 
       - name: Package and verify the installed executable
