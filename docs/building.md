@@ -5,7 +5,7 @@ Build Classic from source to change the port or run its tests. Players can use t
 
 ## Requirements
 
-- A 64-bit C and C++23 toolchain with `std::format`
+- A C and C++23 toolchain with `std::format` (64-bit, or 32-bit x86 MSVC on Windows)
 - Git, CMake 3.28 or newer, and Ninja
 - Python 3.12 or newer with PyYAML
 - `glslangValidator`
@@ -41,8 +41,9 @@ git submodule update --init
 ```
 
 Configuring then downloads nothing. It compiles six GLSL shaders and generates native game sources
-in the build directory. A sibling `../decomp` checkout is used for the game code when present. To
-build from other source trees, pass absolute paths at configure time:
+in the build directory. `third_party/bof3-decomp` is used when initialized, falling back to a
+sibling `../decomp` checkout otherwise. To build from other source trees, pass absolute paths at
+configure time:
 
 ```sh
 cmake -S . -B build -G Ninja \

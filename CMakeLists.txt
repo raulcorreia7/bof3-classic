@@ -30,6 +30,7 @@ if(NOT _python_yaml_rc EQUAL 0)
                 OUTPUT_QUIET ERROR_QUIET
             )
             if(_cand_rc EQUAL 0)
+                # Update both the normal variable set by find_package and the cache entry.
                 set(Python3_EXECUTABLE "${_py_candidate}")
                 set(Python3_EXECUTABLE "${_py_candidate}" CACHE FILEPATH "Python 3.12+ with PyYAML" FORCE)
                 set(_python_yaml_rc 0)
@@ -57,7 +58,9 @@ function(classic_source name dir marker)
     set(${name}_SOURCE_DIR "${source}" PARENT_SCOPE)
 endfunction()
 
-if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_DECOMP AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../decomp/cmake/native.cmake")
+if(NOT DEFINED FETCHCONTENT_SOURCE_DIR_DECOMP
+        AND NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/bof3-decomp/cmake/native.cmake"
+        AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../decomp/cmake/native.cmake")
     get_filename_component(_classic_local_decomp "${CMAKE_CURRENT_SOURCE_DIR}/../decomp" ABSOLUTE)
     set(FETCHCONTENT_SOURCE_DIR_DECOMP "${_classic_local_decomp}" CACHE PATH "Local sibling bof3-decomp checkout")
 endif()

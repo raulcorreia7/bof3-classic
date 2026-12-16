@@ -10,11 +10,10 @@ permissions:
 
 concurrency:
   group: classic-desktop-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build:
-    if: github.event.repository.private == false
     name: ${{ matrix.target }}
     runs-on: >-
       ${{
@@ -214,7 +213,7 @@ jobs:
             case "$TARGET" in
               linux-x64)
                 for elf in "$binary" "$game_mod"; do
-                  notes="$(readelf --notes "$elf")" || grep -Fq 'ISA needed: x86-64' <<<"$notes"
+                  notes="$(readelf --notes "$elf")"
                   if grep -Eq 'ISA needed:.*x86-64-v[2-9]' <<<"$notes"; then
                     echo "Packaged ELF $elf requires a newer x86-64 ISA" >&2
                     exit 1
