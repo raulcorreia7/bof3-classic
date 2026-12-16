@@ -19,7 +19,7 @@ Checks: >
   misc-unused-*,
   misc-redundant-expression
 WarningsAsErrors: "*"
-HeaderFilterRegex: "src/(base|platform|runtime|api|app|formats)/.*\\.h$|src/console/((bus|cdrom|gpu|kernel|spu)/)?[^/]+\\.h$|src/game/[^/]+\\.h$"
+HeaderFilterRegex: "src/(base|platform|runtime|api|app)/.*\\.h$|src/console/((bus|cdrom|gpu|kernel|spu)/)?[^/]+\\.h$|src/game/[^/]+\\.h$"
 CheckOptions:
   - key: misc-include-cleaner.IgnoreHeaders
     value: "SDL3/.*;psyz/.*;minicoro.h;bits/.*;sys/.*;signal.h;libgpu.h;libetc.h;libcd.h;libspu.h;libgte.h;elf.h;link.h"

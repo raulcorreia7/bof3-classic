@@ -182,16 +182,6 @@ else()
     )
 endif()
 
-if(WIN32)
-    target_include_directories(
-        psyz
-        SYSTEM
-        PRIVATE "${sdl_SOURCE_DIR}/src/video/khronos"
-    )
-endif()
-
-target_link_libraries(psyz PUBLIC SDL3::SDL3-static)
-
 add_library(psyz_headers INTERFACE)
 target_include_directories(psyz_headers SYSTEM INTERFACE "${PSYZ_ROOT}/include")
 target_compile_definitions(psyz_headers INTERFACE __psyz)

@@ -106,8 +106,6 @@
 namespace core
 {
 
-void SetHighResolutionTimerSlack() noexcept;
-
 std::FILE* OpenFilePlatform(const std::filesystem::path& file_path, const char* mode);
 
 bool SeekFilePlatform(std::FILE* file, std::int64_t offset) noexcept;
