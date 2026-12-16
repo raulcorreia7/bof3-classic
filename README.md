@@ -97,12 +97,11 @@ lists the full set per platform.
 
 ## Developers
 
-Leave the code, tests, build files and docs you touch clearer than you found them. Keep that
-cleanup in scope, commit it apart from fixes, and never weaken a check.
-
-Classic builds with CMake and Ninja. Configure, build and run the media-free tests:
+Classic builds with CMake and Ninja. Fetch the pinned submodules once, then configure, build and run
+the media-free tests (or use `make build`, `make test`, and `make check`):
 
 ```sh
+git submodule update --init
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
