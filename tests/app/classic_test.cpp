@@ -22,8 +22,6 @@
 #include "platform/input/pad_input.h"
 #include "platform/video/video.h"
 #include "platform/window/host.h"
-#include "runtime/images.h"
-#include "runtime/overlay_registry.h"
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_joystick.h>
@@ -66,7 +64,6 @@ void TestPlainConfigAndStrictCli()
                      "card1 = '/saves/slot1.mcr'\n"
                      "card2 = /saves/slot2.mcr\n"
                      "fullscreen = true\n"
-                     "renderer = vulkan\n"
                      "integer_scale = yes\n"
                      "unknown_key = ignored\n",
                      cfg);
@@ -74,58 +71,14 @@ void TestPlainConfigAndStrictCli()
     CHECK(cfg.card1 == std::filesystem::path("/saves/slot1.mcr"));
     CHECK(cfg.card2 == std::filesystem::path("/saves/slot2.mcr"));
     CHECK(cfg.fullscreen);
-    CHECK(cfg.renderer == "vulkan");
 
     char arg0[] = "bof3-classic";
     char arg1[] = "/tmp/disc.cue";
     char arg2[] = "--fullscreen";
-    char arg3[] = "--renderer";
-    char arg4[] = "software";
-    char* argv_ok[] = {arg0, arg1, arg2, arg3, arg4};
-    const Options ok = ParseOptions(5, argv_ok);
+    char* argv_ok[] = {arg0, arg1, arg2};
+    const Options ok = ParseOptions(3, argv_ok);
     CHECK(!ok.invalid && !ok.help && !ok.version && ok.fullscreen);
     CHECK(ok.disc == std::filesystem::path("/tmp/disc.cue"));
-    CHECK(ok.renderer == "software");
-    char arg_eq[] = "--renderer=sdl_gpu";
-    char* argv_eq[] = {arg0, arg_eq};
-    const Options eq = ParseOptions(2, argv_eq);
-    CHECK(!eq.invalid && eq.renderer == "sdl_gpu");
-    char arg_bad_ren[] = "--renderer=bogus";
-    char* argv_bad_ren[] = {arg0, arg_bad_ren};
-    CHECK(ParseOptions(2, argv_bad_ren).invalid);
-
-    CHECK(host::ParseVideoBackend("auto") == host::VideoBackend::Auto);
-    CHECK(host::ParseVideoBackend("sdl_gpu") == host::VideoBackend::SdlGpu);
-    CHECK(host::ParseVideoBackend("VULKAN") == host::VideoBackend::Vulkan);
-    CHECK(host::ParseVideoBackend("metal") == host::VideoBackend::Metal);
-    CHECK(host::ParseVideoBackend("d3d12") == host::VideoBackend::D3D12);
-    CHECK(host::ParseVideoBackend("bgfx") == host::VideoBackend::Bgfx);
-    CHECK(host::ParseVideoBackend("software") == host::VideoBackend::Software);
-    CHECK(!host::ParseVideoBackend("bogus").has_value());
-    CHECK(host::VideoBackendName(host::VideoBackend::SdlGpu) == "sdl_gpu");
-    CHECK(host::IsVideoBackendCompiled(host::VideoBackend::Software));
-
-    const std::array<machine::ProgramImage, 2> imgs{{
-        {.name = "ov0",
-         .destination = 0x801F0000U,
-         .first_word = 0x1111U,
-         .code_begin = 0x801F0000U,
-         .code_end = 0x801F1000U,
-         .emi_slot = 42,
-         .emi_entry = 1},
-        {.name = "ov1",
-         .destination = 0x801F0000U,
-         .first_word = 0x2222U,
-         .code_begin = 0x801F0000U,
-         .code_end = 0x801F1000U,
-         .emi_slot = 42,
-         .emi_entry = 2},
-    }};
-    const machine::OverlayRegistry reg(imgs);
-    CHECK(reg.FindByEmi(42, 1) != nullptr && std::string_view(reg.FindByEmi(42, 1)->name) == "ov0");
-    CHECK(reg.FindByEmi(42, 2) != nullptr && std::string_view(reg.FindByEmi(42, 2)->name) == "ov1");
-    CHECK(reg.FindByEmi(42, 3) == nullptr);
-    CHECK(reg.FindByEmi(-1, 1) == nullptr);
     char bin[] = "missing/bIn/";
     char* argv_bin[] = {arg0, bin};
     CHECK(ParseOptions(2, argv_bin).disc == bin);

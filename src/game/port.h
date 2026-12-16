@@ -25,16 +25,11 @@ int Port_PlayLogoMovie(void);
 void Port_OnFrameBoundary(void);
 void Port_SetResumeSite(uint8_t site);
 int Port_ActivateOverlay(uint32_t load_arg, uint32_t first_word, uint32_t bytes_left);
-void Port_OnEmiNextEntry(int emi_slot, int entry_slot, uint32_t type, uint32_t load_arg,
-                         uint32_t first_word, uint32_t size);
 #define HOOK_LOGO_MOVIE() Port_PlayLogoMovie()
 #define HOOK_FRAME_BOUNDARY() Port_OnFrameBoundary()
 #define HOOK_RESUME_SITE(site) Port_SetResumeSite((uint8_t)(site))
 #define HOOK_EMI_LOAD_ENTRY(load_arg, first_word, sz)                                              \
     Port_ActivateOverlay((uint32_t)(load_arg), (uint32_t)(first_word), (uint32_t)(sz))
-#define HOOK_EMI_NEXT_ENTRY(emi_slot, entry_slot, type, load_arg, first_word, size)                \
-    Port_OnEmiNextEntry((int)(emi_slot), (int)(entry_slot), (uint32_t)(type),                      \
-                        (uint32_t)(load_arg), (uint32_t)(first_word), (uint32_t)(size))
 
 #include "platform/mem.h"
 
