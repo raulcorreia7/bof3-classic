@@ -945,6 +945,11 @@ bool AttachDisc(IDiscSource& source)
     return true;
 }
 
+void DetachDisc()
+{
+    ActiveCd().DetachDisc();
+}
+
 IDiscSource* AttachedDisc()
 {
     return ActiveCd().AttachedDisc();
