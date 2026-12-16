@@ -60,6 +60,8 @@ private:
 
     std::array<Slot, kMaxGamepads> m_pads{};
     std::size_t m_count = 0U;
+    /// Whether this pool initialized SDL's gamepad subsystem, so Close quits only its own.
+    bool m_owns_gamepad = false;
 };
 
 class DefaultPadHost final : public IEventListener

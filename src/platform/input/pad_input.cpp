@@ -186,16 +186,25 @@ bool GamepadPool::OpenConnected(bool log_events)
     }
     SDL_SetHintWithPriority("SDL_JOYSTICK_DISABLE_UDEV", "1", SDL_HINT_DEFAULT);
 #endif
-    const bool ok = SDL_WasInit(SDL_INIT_GAMEPAD) != 0U || SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    const bool already = SDL_WasInit(SDL_INIT_GAMEPAD) != 0U;
+    if (!already)
+    {
+        m_owns_gamepad = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+    }
     ForEachGamepadId([&](SDL_JoystickID id)
                      { (void)Add(static_cast<std::uint32_t>(id), log_events); });
-    return ok;
+    return already || m_owns_gamepad;
 }
 
 void GamepadPool::Close()
 {
     m_pads = {};
     m_count = 0U;
+    if (m_owns_gamepad)
+    {
+        SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+        m_owns_gamepad = false;
+    }
 }
 
 bool GamepadPool::HasId(std::uint32_t id) const noexcept

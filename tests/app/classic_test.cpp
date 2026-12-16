@@ -24,6 +24,7 @@
 #include "platform/window/host.h"
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_init.h>
 #include <SDL3/SDL_joystick.h>
 
 #include <algorithm>
@@ -669,7 +670,9 @@ int main(int argc, char** argv)
     if (argc == 2 && std::string_view(argv[1]) == "--software")
     {
         classic::test::TestSoftwareVideo();
-        return classic::test::g_failures == 0 ? 0 : 1;
+        const int code = classic::test::g_failures == 0 ? 0 : 1;
+        SDL_Quit();
+        return code;
     }
     classic::test::TestPlainConfigAndStrictCli();
     classic::test::TestFaithfulHardwareDefaults();
@@ -691,10 +694,11 @@ int main(int argc, char** argv)
     CHECK(csqrt(0) == 0);
     CHECK(csqrt(4096) == 4096);
     CHECK(csqrt(16384) == 8192);
-    if (classic::test::g_failures != 0)
+    const int code = classic::test::g_failures == 0 ? 0 : 1;
+    if (code == 0)
     {
-        return 1;
+        std::printf("classic tests: all passed\n");
     }
-    std::printf("classic tests: all passed\n");
-    return 0;
+    SDL_Quit();
+    return code;
 }
