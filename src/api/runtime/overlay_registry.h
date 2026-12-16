@@ -42,6 +42,8 @@ public:
 
     [[nodiscard]] const ProgramImage* Find(std::uint32_t destination,
                                            std::uint32_t first_word) const;
+    [[nodiscard]] const ProgramImage* FindByEmi(std::int32_t emi_slot,
+                                                std::int32_t emi_entry) const;
     [[nodiscard]] const ProgramImage* Named(const char* name) const;
     void Activate(const ProgramImage& image, bool reset_mutable = true);
     void ForgetOverlapping(std::uint32_t begin, std::uint32_t end);

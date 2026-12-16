@@ -12,6 +12,7 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
 include(cmake/Toolchain.cmake)
 include(CTest)
+option(BOF3_ENABLE_BGFX "Enable optional bgfx multi-API GPU presentation backend" OFF)
 find_package(Python3 3.12 REQUIRED COMPONENTS Interpreter)
 execute_process(
     COMMAND "${Python3_EXECUTABLE}" -c "import yaml"
@@ -96,6 +97,9 @@ foreach(
     set(${_sdl_off} OFF CACHE BOOL "" FORCE)
 endforeach()
 add_subdirectory("${sdl_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sdl" SYSTEM EXCLUDE_FROM_ALL)
+if(BOF3_ENABLE_BGFX)
+    include(cmake/bgfx.cmake)
+endif()
 
 add_library(bof3_minicoro INTERFACE)
 target_include_directories(

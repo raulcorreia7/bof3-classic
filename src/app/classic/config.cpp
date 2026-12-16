@@ -4,6 +4,7 @@
 #include "base/strings.h"
 #include "console/cdrom/cd.h"
 
+#include "platform/video/video.h"
 #include "platform/window/host.h"
 
 #include <cstddef>
@@ -57,6 +58,10 @@ void ApplyConfigEntry(std::string_view key, std::string_view val, Config& out)
     {
         ApplyBool(val, out.fullscreen);
     }
+    else if (key == "renderer")
+    {
+        out.renderer = std::string(Unquote(val));
+    }
 }
 
 }
@@ -80,6 +85,29 @@ Options ParseOptions(int argc, char** argv)
         {
             opt.fullscreen = true;
         }
+        else if (arg == "--renderer")
+        {
+            if (i + 1U >= args.size() || !host::ParseVideoBackend(args[i + 1U]).has_value())
+            {
+                opt.invalid = true;
+            }
+            else
+            {
+                opt.renderer = args[++i];
+            }
+        }
+        else if (arg.starts_with("--renderer="))
+        {
+            const std::string_view value = arg.substr(std::string_view("--renderer=").size());
+            if (!host::ParseVideoBackend(value).has_value())
+            {
+                opt.invalid = true;
+            }
+            else
+            {
+                opt.renderer = std::string(value);
+            }
+        }
         else if (!arg.empty() && !arg.starts_with('-') && opt.disc.empty())
         {
             opt.disc = arg;
@@ -94,17 +122,17 @@ Options ParseOptions(int argc, char** argv)
 
 std::string HelpText(std::string_view exe_name)
 {
-    return std::format(
-        "Usage: {} [DISC] [--fullscreen] [--version] [--help]\n\n"
-        "Faithful PlayStation 1 port of Breath of Fire III.\n\n"
-        "Arguments:\n"
-        "  DISC           .cue, raw .bin data track or extracted disc folder\n"
-        "  --fullscreen   Start in fullscreen (toggle: F11 / Alt+Enter)\n"
-        "  --version      Print version and exit\n"
-        "  -h, --help     Show this help\n\n"
-        "Environment:\n"
-        "  BOF3_RENDERER  auto (Vulkan with software fallback), software or vulkan\n",
-        exe_name);
+    return std::format("Usage: {} [DISC] [--fullscreen] [--renderer NAME] [--version] [--help]\n\n"
+                       "Faithful PlayStation 1 port of Breath of Fire III.\n\n"
+                       "Arguments:\n"
+                       "  DISC              .cue, raw .bin data track or extracted disc folder\n"
+                       "  --fullscreen      Start in fullscreen (toggle: F11 / Alt+Enter)\n"
+                       "  --renderer NAME   auto, sdl_gpu, vulkan, metal, d3d12, bgfx or software\n"
+                       "  --version         Print version and exit\n"
+                       "  -h, --help        Show this help\n\n"
+                       "Environment:\n"
+                       "  BOF3_RENDERER     Overrides --renderer / classic.cfg renderer setting\n",
+                       exe_name);
 }
 
 std::string VersionText()
