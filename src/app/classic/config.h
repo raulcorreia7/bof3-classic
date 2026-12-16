@@ -12,12 +12,14 @@ struct Config
     std::filesystem::path disc;
     std::filesystem::path card1;
     std::filesystem::path card2;
+    std::string renderer;
     bool fullscreen = false;
 };
 
 struct Options
 {
     std::filesystem::path disc;
+    std::string renderer;
     bool fullscreen = false;
     bool version = false;
     bool help = false;

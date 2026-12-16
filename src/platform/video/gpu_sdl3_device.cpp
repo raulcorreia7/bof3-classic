@@ -176,16 +176,36 @@ void ReleaseGpuResources()
     ReleaseRgb24Shadow();
 }
 
-bool CreateDeviceAndSwapchain(SDL_Window* window, bool headless)
+bool CreateDeviceAndSwapchain(SDL_Window* window, bool headless, VideoBackend preferred)
 {
     const char* debug_env = core::GetEnv("BOF3_GPU_DEBUG");
     const bool debug_mode = debug_env != nullptr && debug_env[0] == '1';
-    ActiveGpu().device.reset(SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, debug_mode, "vulkan"));
+    const char* driver = nullptr;
+    switch (preferred)
+    {
+    case VideoBackend::Vulkan:
+        driver = "vulkan";
+        break;
+    case VideoBackend::Metal:
+        driver = "metal";
+        break;
+    case VideoBackend::D3D12:
+        driver = "direct3d12";
+        break;
+    case VideoBackend::Auto:
+    case VideoBackend::SdlGpu:
+    case VideoBackend::Bgfx:
+    case VideoBackend::Software:
+        driver = nullptr;
+        break;
+    }
+    ActiveGpu().device.reset(SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, debug_mode, driver));
     if (!ActiveGpu().device)
     {
-        SetHostInitError(std::format(
-            "Vulkan graphics driver is unavailable ({}). Install or update Vulkan drivers.",
-            SDL_GetError()));
+        const std::string_view label =
+            driver != nullptr ? std::string_view(driver) : std::string_view("SDL_GPU");
+        SetHostInitError(
+            std::format("{} graphics driver is unavailable ({}).", label, SDL_GetError()));
         return false;
     }
     core::Log::Info("psyz", "SDL_GPU with driver {}",
@@ -203,7 +223,7 @@ bool CreateDeviceAndSwapchain(SDL_Window* window, bool headless)
         ActiveGpu().window_claim.Reset(ActiveGpu().device.get(), ActiveGpu().window);
         return true;
     }
-    SetHostInitError(std::format("Vulkan presentation failed ({}).", SDL_GetError()));
+    SetHostInitError(std::format("GPU presentation failed ({}).", SDL_GetError()));
     return false;
 }
 
@@ -355,14 +375,14 @@ void ConfigureVSync()
     }
 }
 
-bool InitGpuDevice(SDL_Window* window, bool headless)
+bool InitGpuDevice(SDL_Window* window, bool headless, VideoBackend preferred)
 {
     if (ActiveGpu().initialized)
     {
         return ActiveGpu().init_ok;
     }
     ActiveGpu().initialized = true;
-    if (!CreateDeviceAndSwapchain(window, headless) || !CreateBuffersAndTextures() ||
+    if (!CreateDeviceAndSwapchain(window, headless, preferred) || !CreateBuffersAndTextures() ||
         !CreatePipelines())
     {
         return false;

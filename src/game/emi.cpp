@@ -38,6 +38,16 @@ bool TransferCoversCode(const machine::ProgramImage& image, std::uint32_t destin
 }
 
 // NOLINTBEGIN(readability-identifier-naming)
+extern "C" void Port_OnEmiNextEntry(int emi_slot, int entry_slot, std::uint32_t type,
+                                    std::uint32_t load_arg, std::uint32_t first_word,
+                                    std::uint32_t size)
+{
+    if (bof3::EmiLoader* loader = bof3::EmiLoader::Active())
+    {
+        loader->OnNextEntry(emi_slot, entry_slot, type, load_arg, first_word, size);
+    }
+}
+
 extern "C" int Port_ActivateOverlay(std::uint32_t load_arg, std::uint32_t first_word,
                                     std::uint32_t bytes_left)
 {
@@ -114,10 +124,28 @@ int EmiLoader::OnLoadEntry(std::uint32_t load_arg, std::uint32_t first_word,
     return 0;
 }
 
+void EmiLoader::OnNextEntry(std::int32_t emi_slot, std::int32_t entry_slot,
+                            [[maybe_unused]] std::uint32_t type,
+                            [[maybe_unused]] std::uint32_t load_arg,
+                            [[maybe_unused]] std::uint32_t first_word,
+                            [[maybe_unused]] std::uint32_t size) noexcept
+{
+    m_pending_emi_slot = emi_slot;
+    m_pending_emi_entry = entry_slot;
+}
+
 void EmiLoader::SelectEntryCandidate(std::uint32_t load_arg, std::uint32_t first_word,
                                      std::uint32_t bytes_left)
 {
-    const machine::ProgramImage* candidate = m_registry->Find(load_arg, first_word);
+    const std::int32_t emi_slot = m_pending_emi_slot;
+    const std::int32_t emi_entry = m_pending_emi_entry;
+    m_pending_emi_slot = -1;
+    m_pending_emi_entry = -1;
+    const machine::ProgramImage* candidate = m_registry->FindByEmi(emi_slot, emi_entry);
+    if (candidate == nullptr)
+    {
+        candidate = m_registry->Find(load_arg, first_word);
+    }
     if (candidate == nullptr)
     {
         return;
@@ -152,6 +180,8 @@ bool EmiLoader::Install(machine::OverlayRegistry& registry, psx::IDiscSource& di
     }
 
     m_entry_image = nullptr;
+    m_pending_emi_slot = -1;
+    m_pending_emi_entry = -1;
     registry.SetPendingTransferImage(std::nullopt);
     SetActive(this);
     registry.Activate(*exe);

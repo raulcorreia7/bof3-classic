@@ -4,7 +4,9 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
+#include <string_view>
 
 struct SDL_Window;
 
@@ -39,6 +41,21 @@ void PresentDisplay(bool flush_pending = true);
 void ResetGpuForSoftReset();
 [[nodiscard]] bool ReadCanonicalVram16(std::span<std::uint8_t> vram_out);
 
+enum class VideoBackend : std::uint8_t
+{
+    Auto,
+    SdlGpu,
+    Vulkan,
+    Metal,
+    D3D12,
+    Bgfx,
+    Software,
+};
+
+[[nodiscard]] std::optional<VideoBackend> ParseVideoBackend(std::string_view name) noexcept;
+[[nodiscard]] std::string_view VideoBackendName(VideoBackend backend) noexcept;
+[[nodiscard]] bool IsVideoBackendCompiled(VideoBackend backend) noexcept;
+
 class IHostVideo : public psx::IVideo
 {
 public:
@@ -47,6 +64,7 @@ public:
 
 [[nodiscard]] IHostVideo& HostVideo() noexcept;
 [[nodiscard]] std::unique_ptr<IHostVideo> CreateSoftwareVideo(SDL_Window* window);
+[[nodiscard]] std::unique_ptr<IHostVideo> CreateBgfxVideo(SDL_Window* window);
 
 class CSDL3Video final : public IHostVideo
 {

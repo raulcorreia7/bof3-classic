@@ -78,7 +78,7 @@ endif()
 
 if(BUILD_TESTING)
     add_executable(classic_test "${PROJECT_SOURCE_DIR}/tests/app/classic_test.cpp")
-    target_link_libraries(classic_test PRIVATE bof3_classic_config ${_classic_psx_link} bof3_warnings)
+    target_link_libraries(classic_test PRIVATE bof3_classic_config bof3_machine ${_classic_psx_link} bof3_warnings)
     target_link_options(classic_test PRIVATE ${_classic_link_args})
     add_test(NAME classic_test COMMAND classic_test)
     add_test(NAME classic_software COMMAND classic_test --software)
