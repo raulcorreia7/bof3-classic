@@ -6,7 +6,6 @@
 #include "base/math.h"
 #include "base/os.h"
 #include "base/raii.h"
-#include "base/strings.h"
 #include "console/backend.h"
 #include "console/gpu/video.h"
 #include "console/kernel/vsync.h"
@@ -25,7 +24,6 @@
 #include <filesystem>
 #include <format>
 #include <memory>
-#include <optional>
 #include <ratio>
 #include <string>
 #include <string_view>
@@ -33,7 +31,7 @@
 
 namespace host::gpu_detail
 {
-bool InitGpuDevice(SDL_Window* window, bool headless, VideoBackend preferred);
+bool InitGpuDevice(SDL_Window* window, bool headless);
 void ShutdownGpuDevice();
 void ResetGpuState();
 void GpuNotifyWindowResized(int width, int height);
@@ -65,9 +63,7 @@ using UniqueWindow = core::UniqueHandle<SDL_Window, SdlDeleter<SDL_DestroyWindow
 struct HostPlatformState
 {
     UniqueWindow window;
-    std::unique_ptr<IHostVideo> custom_video;
-    VideoBackend preferred_backend = VideoBackend::Auto;
-    VideoBackend active_backend = VideoBackend::Auto;
+    std::unique_ptr<IHostVideo> software;
     bool initialized = false;
     bool init_ok = false;
     bool headless_mode = false;
@@ -229,143 +225,39 @@ bool InitHostVideo(bool headless)
     return true;
 }
 
-std::optional<VideoBackend> ParseVideoBackend(std::string_view name) noexcept
-{
-    const std::string lower = core::LowerAscii(core::TrimAscii(name));
-    if (lower.empty() || lower == "auto")
-    {
-        return VideoBackend::Auto;
-    }
-    if (lower == "sdl_gpu" || lower == "sdl-gpu" || lower == "sdlgpu")
-    {
-        return VideoBackend::SdlGpu;
-    }
-    if (lower == "vulkan")
-    {
-        return VideoBackend::Vulkan;
-    }
-    if (lower == "metal")
-    {
-        return VideoBackend::Metal;
-    }
-    if (lower == "d3d12" || lower == "direct3d12" || lower == "dx12")
-    {
-        return VideoBackend::D3D12;
-    }
-    if (lower == "bgfx")
-    {
-        return VideoBackend::Bgfx;
-    }
-    if (lower == "software" || lower == "sw")
-    {
-        return VideoBackend::Software;
-    }
-    return std::nullopt;
-}
-
-std::string_view VideoBackendName(VideoBackend backend) noexcept
-{
-    switch (backend)
-    {
-    case VideoBackend::Auto:
-        return "auto";
-    case VideoBackend::SdlGpu:
-        return "sdl_gpu";
-    case VideoBackend::Vulkan:
-        return "vulkan";
-    case VideoBackend::Metal:
-        return "metal";
-    case VideoBackend::D3D12:
-        return "d3d12";
-    case VideoBackend::Bgfx:
-        return "bgfx";
-    case VideoBackend::Software:
-        return "software";
-    }
-    return "auto";
-}
-
-bool IsVideoBackendCompiled(VideoBackend backend) noexcept
-{
-    if (backend == VideoBackend::Bgfx)
-    {
-#ifdef BOF3_HAS_BGFX
-        return true;
-#else
-        return false;
-#endif
-    }
-    return true;
-}
-
-#ifndef BOF3_HAS_BGFX
-std::unique_ptr<IHostVideo> CreateBgfxVideo([[maybe_unused]] SDL_Window* window)
-{
-    return nullptr;
-}
-#endif
-
 IHostVideo& HostVideo() noexcept
 {
-    return s_host.custom_video ? *s_host.custom_video : DefaultVideo();
+    return s_host.software ? *s_host.software : DefaultVideo();
 }
 
 static bool InitRenderer()
 {
-    VideoBackend requested = s_host.preferred_backend;
-    if (const char* setting = core::GetEnv("BOF3_RENDERER");
-        setting != nullptr && setting[0] != '\0')
+    const char* setting = core::GetEnv("BOF3_RENDERER");
+    const std::string_view renderer = setting != nullptr ? setting : "auto";
+    if (renderer != "auto" && renderer != "vulkan" && renderer != "software")
     {
-        const auto parsed = ParseVideoBackend(setting);
-        if (!parsed.has_value())
-        {
-            s_host.last_init_error =
-                "BOF3_RENDERER must be auto, sdl_gpu, vulkan, metal, d3d12, bgfx or software.";
-            return false;
-        }
-        requested = *parsed;
+        s_host.last_init_error = "BOF3_RENDERER must be auto, vulkan or software.";
+        return false;
     }
-    if (requested == VideoBackend::Bgfx)
+    if (renderer != "software")
     {
-        if (!IsVideoBackendCompiled(VideoBackend::Bgfx))
+        if (gpu_detail::InitGpuDevice(s_host.window.get(), s_host.headless_mode))
         {
-            s_host.last_init_error = "bgfx renderer is not enabled in this build (configure with "
-                                     "-DBOF3_ENABLE_BGFX=ON).";
-            return false;
-        }
-        s_host.custom_video = CreateBgfxVideo(s_host.window.get());
-        if (!s_host.custom_video)
-        {
-            s_host.last_init_error = "bgfx renderer failed to initialize.";
-            return false;
-        }
-        s_host.active_backend = VideoBackend::Bgfx;
-        s_host.last_init_error.clear();
-        core::Log::Info("video", "Using bgfx rendering");
-        return true;
-    }
-    if (requested != VideoBackend::Software)
-    {
-        if (gpu_detail::InitGpuDevice(s_host.window.get(), s_host.headless_mode, requested))
-        {
-            s_host.active_backend =
-                requested == VideoBackend::Auto ? VideoBackend::SdlGpu : requested;
             return true;
         }
         gpu_detail::ShutdownGpuDevice();
-        if (requested != VideoBackend::Auto)
+        if (renderer == "vulkan")
         {
             return false;
         }
-        core::Log::Warn("video", "Hardware GPU unavailable, falling back to software rendering");
+        core::Log::Warn("video", "Vulkan unavailable, trying software rendering");
     }
-    s_host.custom_video = CreateSoftwareVideo(s_host.window.get());
-    if (!s_host.custom_video)
+    s_host.software = CreateSoftwareVideo(s_host.window.get());
+    if (!s_host.software)
     {
         s_host.last_init_error = std::format("Software renderer failed ({}).", SDL_GetError());
         return false;
     }
-    s_host.active_backend = VideoBackend::Software;
     s_host.last_init_error.clear();
     core::Log::Info("video", "Using software rendering");
     return true;
@@ -454,8 +346,7 @@ void ShutdownHostPlatform()
     {
         psx::SetActiveVideo(nullptr);
     }
-    s_host.custom_video.reset();
-    s_host.active_backend = VideoBackend::Auto;
+    s_host.software.reset();
     gpu_detail::ShutdownGpuDevice();
     s_host.window.reset();
     s_host.window_visible = false;
@@ -545,21 +436,6 @@ void SetHostWindowSizeInPixels(int width, int height)
 void SetHeadlessMode(bool headless)
 {
     s_host.headless_mode = headless;
-}
-
-void SetPreferredVideoBackend(VideoBackend backend) noexcept
-{
-    s_host.preferred_backend = backend;
-}
-
-VideoBackend PreferredVideoBackend() noexcept
-{
-    return s_host.preferred_backend;
-}
-
-VideoBackend ActiveVideoBackend() noexcept
-{
-    return s_host.active_backend;
 }
 
 void SetFullscreen(bool fullscreen)
