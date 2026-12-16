@@ -203,7 +203,6 @@ bool InitHostVideo(bool headless)
         s_host.last_init_error = std::format("Video subsystem failed to start ({}).", err);
         return false;
     }
-    core::SetHighResolutionTimerSlack();
     if (headless)
     {
         s_host.window.reset();
@@ -514,7 +513,7 @@ void SleepPacedNs(std::int64_t sleep_ns) noexcept
 {
     if (sleep_ns > 0)
     {
-        SDL_DelayNS(static_cast<Uint64>(sleep_ns));
+        SDL_DelayPrecise(static_cast<Uint64>(sleep_ns));
     }
 }
 }

@@ -40,19 +40,26 @@ typedef uint64_t psyq_ot_tag_t;
 #endif
 
 #ifdef _WIN32
-  #define PSYQ_DECLARE_FILE_IO_FUNCS()                                                             \
-      int PsxBackend_Open(const char* devname, int flag, ...);                                     \
-      int PsxBackend_Read(int fd, void* buf, unsigned int n);                                      \
-      int PsxBackend_Write(int fd, const void* buf, unsigned int n);                               \
-      int PsxBackend_Close(int fd);                                                                \
-      psx_ulong_t PsxBackend_Lseek(int fd, unsigned int offset, int flag)
+typedef int psx_io_read_fd_t;
+typedef unsigned int psx_io_read_count_t;
+typedef int psx_io_read_ret_t;
+typedef const void* psx_io_write_buf_t;
+typedef unsigned int psx_io_write_count_t;
+  #define PSYQ_OPEN_EXTRA_ARGS , ...
 #else
-  #define PSYQ_DECLARE_FILE_IO_FUNCS()                                                             \
-      int PsxBackend_Open(const char* devname, int flag);                                          \
-      psx_long_t PsxBackend_Read(psx_long_t fd, void* buf, psx_long_t n);                          \
-      int PsxBackend_Write(int fd, char* buf, int n);                                              \
-      int PsxBackend_Close(int fd);                                                                \
-      psx_ulong_t PsxBackend_Lseek(int fd, unsigned int offset, int flag)
+typedef psx_long_t psx_io_read_fd_t;
+typedef psx_long_t psx_io_read_count_t;
+typedef psx_long_t psx_io_read_ret_t;
+typedef char* psx_io_write_buf_t;
+typedef int psx_io_write_count_t;
+  #define PSYQ_OPEN_EXTRA_ARGS
 #endif
+
+#define PSYQ_DECLARE_FILE_IO_FUNCS()                                                               \
+    int PsxBackend_Open(const char* devname, int flag PSYQ_OPEN_EXTRA_ARGS);                       \
+    psx_io_read_ret_t PsxBackend_Read(psx_io_read_fd_t fd, void* buf, psx_io_read_count_t n);      \
+    int PsxBackend_Write(int fd, psx_io_write_buf_t buf, psx_io_write_count_t n);                  \
+    int PsxBackend_Close(int fd);                                                                  \
+    psx_ulong_t PsxBackend_Lseek(int fd, unsigned int offset, int flag)
 
 #endif

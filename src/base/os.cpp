@@ -14,9 +14,7 @@
 #if CORE_PLATFORM_LINUX
   #include <fcntl.h>
   #include <link.h>
-  #include <linux/prctl.h>
   #include <sys/mman.h>
-  #include <sys/prctl.h>
   #include <sys/stat.h>
   #include <sys/types.h>
   #include <unistd.h>
@@ -51,13 +49,6 @@
 
 namespace core
 {
-
-void SetHighResolutionTimerSlack() noexcept
-{
-#if CORE_PLATFORM_LINUX
-    (void)prctl(PR_SET_TIMERSLACK, 1);
-#endif
-}
 
 std::FILE* OpenFilePlatform(const std::filesystem::path& file_path, const char* mode)
 {
