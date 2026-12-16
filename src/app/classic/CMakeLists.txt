@@ -69,7 +69,8 @@ target_link_options(bof3-classic PRIVATE ${_classic_link_args})
 if(MINGW)
     # LTO objects hide symbols from the .def generator, so no import library is written without this.
     target_link_options(bof3-classic PRIVATE -Wl,--export-all-symbols)
-    target_link_libraries(bof3-classic PRIVATE -Wl,-Bstatic -lpthread -lwinpthread -Wl,-Bdynamic)
+    # Place libstdc++ before winpthread inside -Bstatic so GCC's POSIX thread symbols resolve statically.
+    target_link_libraries(bof3-classic PRIVATE "SHELL:-Wl,-Bstatic -lstdc++ -lpthread -lwinpthread -Wl,-Bdynamic")
 endif()
 
 if(BUILD_TESTING)

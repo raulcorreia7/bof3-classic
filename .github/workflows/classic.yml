@@ -109,7 +109,7 @@ jobs:
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
         with:
           msystem: MINGW64
-          cache: false
+          cache: true
           install: >-
             git mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils
             mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
@@ -245,8 +245,9 @@ jobs:
                   header="$(objdump -f "$pe")"
                   grep -Fq 'architecture: i386:x86-64' <<<"$header"
                   imports="$(objdump -p "$pe")"
-                  if grep -Eiq 'DLL Name: (libgcc_s[^[:space:]]*|libstdc\+\+-6|libwinpthread-1|msys-2\.0|SDL3)\.dll' <<<"$imports"; then
-                    echo "Packaged PE $pe depends on an unbundled runtime DLL" >&2
+                  if bad="$(grep -Ei 'DLL Name: (libgcc_s[^[:space:]]*|libstdc\+\+-6|libwinpthread-1|msys-2\.0|SDL3)\.dll' <<<"$imports")"; then
+                    echo "Packaged PE $pe depends on an unbundled runtime DLL:" >&2
+                    printf '%s\n' "$bad" >&2
                     exit 1
                   fi
                 done

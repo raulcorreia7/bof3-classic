@@ -129,10 +129,10 @@ endif()
 
 if(NOT MSVC AND NOT APPLE)
     set(_game_mod_link_args -static-libstdc++ -static-libgcc)
-    if(MINGW)
-        list(APPEND _game_mod_link_args -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic)
-    endif()
     target_link_options(bof3_game_module PRIVATE ${_game_mod_link_args})
+    if(MINGW)
+        target_link_libraries(bof3_game_module PRIVATE "SHELL:-Wl,-Bstatic -lstdc++ -lpthread -lwinpthread -Wl,-Bdynamic")
+    endif()
 endif()
 
 if(BUILD_TESTING)
