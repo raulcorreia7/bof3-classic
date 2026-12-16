@@ -62,15 +62,18 @@ set(_classic_link_args "")
 if(NOT MSVC AND NOT APPLE)
     list(APPEND _classic_link_args -static-libstdc++ -static-libgcc)
     if(MINGW)
-        list(APPEND _classic_link_args -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic)
+        # Keep winpthread static regardless of link order and omit GCC runtime archives from the import lib.
+        list(
+            APPEND _classic_link_args
+            -Wl,--exclude-libs,libwinpthread.a:libpthread.a:libstdc++.a:libgcc.a:libgcc_eh.a
+            "SHELL:-Wl,--push-state,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,--pop-state"
+        )
     endif()
 endif()
 target_link_options(bof3-classic PRIVATE ${_classic_link_args})
 if(MINGW)
     # LTO objects hide symbols from the .def generator, so no import library is written without this.
     target_link_options(bof3-classic PRIVATE -Wl,--export-all-symbols)
-    # Place libstdc++ before winpthread inside -Bstatic so GCC's POSIX thread symbols resolve statically.
-    target_link_libraries(bof3-classic PRIVATE "SHELL:-Wl,-Bstatic -lstdc++ -lpthread -lwinpthread -Wl,-Bdynamic")
 endif()
 
 if(BUILD_TESTING)
