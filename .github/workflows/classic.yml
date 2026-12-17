@@ -240,7 +240,9 @@ jobs:
               linux-x64)
                 for elf in "$binary" "$game_mod"; do
                   notes="$(readelf --notes "$elf")"
-                  if grep -Eq 'ISA needed:.*x86-64-v[2-9]' <<<"$notes"; then
+                  # A runtime-dispatched binary lists x86-64-baseline plus higher ISA
+                  # levels; fail only when an ISA note offers no baseline path.
+                  if grep -Eq 'ISA needed:' <<<"$notes" && ! grep -Eq 'ISA needed:.*x86-64-baseline' <<<"$notes"; then
                     echo "Packaged ELF $elf requires a newer x86-64 ISA" >&2
                     exit 1
                   fi
