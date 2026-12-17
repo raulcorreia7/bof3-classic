@@ -22,6 +22,7 @@
   symbol check.
 - Audio DRC/underrun hardening, callback-level DRC step freeze and period reservation, tile-exact
   GPU dirty tracking and endian fast-paths.
+- Linked the vendored SDL3 into `classic_test`, whose gamepad teardown test calls the SDL3 API.
 
 ## [0.2.1] - 2026-12-15
 
