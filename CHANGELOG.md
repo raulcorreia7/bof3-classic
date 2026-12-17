@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-17
+
+### For Gamers
+
+- Fixed gamepad teardown: the pad pool initialized by the gamepad subsystem is now quit on
+  shutdown instead of leaking (#26).
+- Balanced audio initialization, detached the disc on teardown and avoided MinGW type-limit
+  regressions (#25).
+
+### For Developers
+
+- Pinned `third_party/bof3-decomp` to `main` `a5fda750da` (v0.2.2); reverted the multi-renderer
+  (bgfx/Vulkan) selection and the VEMI EMI sync from `bof3-decomp` (#24).
+- Hardened MinGW builds: static whole-archive winpthread via `target_link_options`, exported runtime
+  archives excluded from the export surface, libstdc++ linked before winpthread inside
+  `-Bstatic`, lld skipped under GCC LTO, pre-installed MSYS2 reused on self-hosted Windows, IPO/LTO
+  disabled on MinGW, `_SsFCALL` exported on macOS, and Mach-O leading underscores accepted in the nm
+  symbol check.
+- Audio DRC/underrun hardening, callback-level DRC step freeze and period reservation, tile-exact
+  GPU dirty tracking and endian fast-paths.
+
 ## [0.2.1] - 2026-12-15
 
 ### For Gamers
