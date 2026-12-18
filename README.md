@@ -84,7 +84,9 @@ fast_forward_audio = time_stretch  # time_stretch, pitch_shift or mute
 
 The two 128 KiB cards live in `saves/` under the configuration directory by default.
 Set `BOF3_SAVE_DIR` to choose another folder. Relative card paths use that folder.
-Run `bof3-classic --help` to see the available command-line options.
+Run `bof3-classic --help` to see the available command-line options. `bof3-classic --version`
+prints the version, short Git commit and build type; `bof3-classic --build-info` adds the full
+commit hash, compiler and build target.
 
 ## Requirements
 

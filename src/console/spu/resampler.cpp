@@ -19,7 +19,6 @@ namespace psx
 namespace
 {
 constexpr std::uint32_t kDefaultDevFrames = 512U;
-constexpr int kDefaultLatencyTargetMs = 35;
 constexpr int kMinLatencyTargetMs = 5;
 constexpr int kMaxLatencyTargetMs = 250;
 constexpr auto kPalVBlankFrames = static_cast<std::uint32_t>(core::CeilDiv(
@@ -249,7 +248,7 @@ void AudioRingResampler::StartCalibration() noexcept
 void AudioRingResampler::BuildResampleFilter(double cutoff) noexcept
 {
     constexpr std::size_t kTaps = kResampleTaps;
-    constexpr std::size_t kHalf = kResampleHalf;
+    constexpr std::size_t kHalfTaps = kResampleHalf;
     constexpr std::uint32_t kPhases = kResamplePhaseCount;
     const double i0_beta = BesselI0(kKaiserResampleBeta);
     std::array<double, kTaps> taps{};
@@ -259,8 +258,8 @@ void AudioRingResampler::BuildResampleFilter(double cutoff) noexcept
         double sum = 0.0;
         for (std::size_t j = 0U; j < kTaps; ++j)
         {
-            const double d = t + static_cast<double>(kHalf - 1U) - static_cast<double>(j);
-            const double u = d / static_cast<double>(kHalf);
+            const double d = t + static_cast<double>(kHalfTaps - 1U) - static_cast<double>(j);
+            const double u = d / static_cast<double>(kHalfTaps);
             double value = 0.0;
             if (std::fabs(u) < 1.0)
             {

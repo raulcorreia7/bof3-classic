@@ -92,6 +92,10 @@ Options ParseOptions(int argc, char** argv)
         {
             opt.version = true;
         }
+        else if (arg == "--build-info")
+        {
+            opt.build_info = true;
+        }
         else if (arg == "--fullscreen")
         {
             opt.fullscreen = true;
@@ -111,21 +115,17 @@ Options ParseOptions(int argc, char** argv)
 std::string HelpText(std::string_view exe_name)
 {
     return std::format(
-        "Usage: {} [DISC] [--fullscreen] [--version] [--help]\n\n"
+        "Usage: {} [DISC] [--fullscreen] [--version] [--build-info] [--help]\n\n"
         "Faithful PlayStation 1 port of Breath of Fire III.\n\n"
         "Arguments:\n"
         "  DISC           .cue, raw .bin data track or extracted disc folder\n"
         "  --fullscreen   Start in fullscreen (toggle: F11 / Alt+Enter)\n"
-        "  --version      Print version and exit\n"
+        "  --version      Print version, commit and build type\n"
+        "  --build-info   Print version, full commit, build type, compiler and target\n"
         "  -h, --help     Show this help\n\n"
         "Environment:\n"
         "  BOF3_RENDERER  auto (Vulkan with software fallback), software or vulkan\n",
         exe_name);
-}
-
-std::string VersionText()
-{
-    return std::format("bof3-classic {}\n", BOF3_VERSION);
 }
 
 void ParsePlainConfig(std::string_view text, Config& out)
