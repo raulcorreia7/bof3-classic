@@ -1078,12 +1078,6 @@ void TestMathAndEndianBitExact()
     static_assert(core::ReadBe16(kBytes.data()) == 0x7856U);
     static_assert(core::ReadBe32(kBytes.data()) == 0x78563412U);
 
-    CHECK(core::ReadLe16(kBytes.data()) == 0x5678U);
-    CHECK(core::ReadLe32(kBytes.data()) == 0x12345678U);
-    CHECK(core::ReadLe64(kBytes.data()) == 0x90ABCDEF12345678ULL);
-    CHECK(core::ReadBe16(kBytes.data()) == 0x7856U);
-    CHECK(core::ReadBe32(kBytes.data()) == 0x78563412U);
-
     std::array<std::uint8_t, 4> out{};
     core::WriteLe32(out.data(), 0x12345678U);
     CHECK(out[0] == 0x78U && out[1] == 0x56U && out[2] == 0x34U && out[3] == 0x12U);

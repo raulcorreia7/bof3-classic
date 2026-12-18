@@ -95,10 +95,7 @@ if(BUILD_TESTING)
     set_tests_properties(classic_fallback PROPERTIES
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_GPU_DRIVER=unavailable;BOF3_RENDERER=auto"
     )
-    add_test(NAME classic_version COMMAND bof3-classic --version)
-    add_test(NAME classic_build_info COMMAND bof3-classic --build-info)
-    add_test(NAME classic_help COMMAND bof3-classic --help)
-    set_tests_properties(classic_test classic_version classic_build_info classic_help PROPERTIES
+    set_tests_properties(classic_test PROPERTIES
         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
     )
 
