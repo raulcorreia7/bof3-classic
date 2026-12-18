@@ -44,6 +44,12 @@ cmake --install build/linux-x64 --prefix install
 The install copies the executable, the game module (`game.so`, `game.dylib` or `game.dll`),
 `README.md`, `CHANGELOG.md`, `LICENSE`, `NOTICE` and `NOTICE-game`.
 
+`bof3-classic --version` prints the version, short Git commit and build type. `--build-info` adds
+the full commit hash, compiler and build target. The commit is read from Git at configure time and
+refreshed after new commits. When building outside a Git checkout, pass
+`-DBOF3_BUILD_COMMIT=<full commit SHA>` to stamp the release commit; otherwise the commit is shown
+as `unknown`.
+
 ## CMake presets
 
 Pass `PRESET=<name>` to `make` or invoke `cmake --preset <name>` directly. Run `make presets` (or

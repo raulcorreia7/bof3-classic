@@ -1,3 +1,4 @@
+#include "app/classic/build_info.h"
 #include "app/classic/config.h"
 #include "base/bits.h"
 #include "base/clock.h"
@@ -99,7 +100,17 @@ void TestPlainConfigAndStrictCli()
     char arg_ver[] = "--version";
     char* argv_ver[] = {arg0, arg_ver};
     CHECK(ParseOptions(2, argv_ver).version);
+    char arg_build[] = "--build-info";
+    char* argv_build[] = {arg0, arg_build};
+    CHECK(ParseOptions(2, argv_build).build_info);
+    const BuildInfo& build = GetBuildInfo();
     CHECK(VersionText().starts_with("bof3-classic "));
+    CHECK(VersionText().find(build.git_commit) != std::string::npos);
+    CHECK(VersionText().find(build.build_type) != std::string::npos);
+    CHECK(BuildInfoText().find(build.git_commit_full) != std::string::npos);
+    CHECK(BuildInfoText().find(build.compiler) != std::string::npos);
+    CHECK(BuildInfoText().find(build.target) != std::string::npos);
+    CHECK(HelpText("bof3-classic").find("--build-info") != std::string::npos);
 
     char arg_help[] = "--help";
     char* argv_help[] = {arg0, arg_help};

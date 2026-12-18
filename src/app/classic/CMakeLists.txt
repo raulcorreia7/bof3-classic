@@ -7,15 +7,20 @@ else()
     set(_classic_psx_link bof3_psx bof3_psx_backend bof3_host)
 endif()
 
-add_library(bof3_classic_config STATIC config.cpp)
+add_library(bof3_classic_config STATIC config.cpp build_info.cpp)
 target_sources(
     bof3_classic_config
     PUBLIC
         FILE_SET HEADERS
         BASE_DIRS "${PROJECT_SOURCE_DIR}/src"
-        FILES config.h
+        FILES config.h build_info.h
 )
-target_compile_definitions(bof3_classic_config PRIVATE BOF3_VERSION="${PROJECT_VERSION}")
+set_source_files_properties(
+    build_info.cpp
+    PROPERTIES
+        COMPILE_DEFINITIONS
+            "BOF3_VERSION=\"${PROJECT_VERSION}\";BOF3_GIT_COMMIT=\"${BOF3_GIT_COMMIT}\";BOF3_GIT_COMMIT_FULL=\"${BOF3_GIT_COMMIT_FULL}\";BOF3_BUILD_TYPE=\"${BOF3_BUILD_TYPE_EXPR}\";BOF3_COMPILER=\"${BOF3_COMPILER_STRING}\";BOF3_BUILD_TARGET=\"${BOF3_BUILD_TARGET}\""
+)
 target_link_libraries(
     bof3_classic_config
     PUBLIC bof3_core
@@ -91,8 +96,9 @@ if(BUILD_TESTING)
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_GPU_DRIVER=unavailable;BOF3_RENDERER=auto"
     )
     add_test(NAME classic_version COMMAND bof3-classic --version)
+    add_test(NAME classic_build_info COMMAND bof3-classic --build-info)
     add_test(NAME classic_help COMMAND bof3-classic --help)
-    set_tests_properties(classic_test classic_version classic_help PROPERTIES
+    set_tests_properties(classic_test classic_version classic_build_info classic_help PROPERTIES
         ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
     )
 

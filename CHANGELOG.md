@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-18
+
+### For Developers
+
+- `--version` now prints the short Git commit and build type, and `--build-info` prints the full
+  commit hash, compiler and build target. Pass `-DBOF3_BUILD_COMMIT=<sha>` when building without
+  Git metadata.
+- Fixed Clang builds of the audio resampler and kept the shared-module test working with stripped
+  Release binaries.
+
 ## [0.3.0] - 2026-12-18
 
 ### For Gamers

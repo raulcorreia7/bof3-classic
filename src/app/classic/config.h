@@ -21,13 +21,13 @@ struct Options
     std::filesystem::path disc;
     bool fullscreen = false;
     bool version = false;
+    bool build_info = false;
     bool help = false;
     bool invalid = false;
 };
 
 [[nodiscard]] Options ParseOptions(int argc, char** argv);
 [[nodiscard]] std::string HelpText(std::string_view exe_name);
-[[nodiscard]] std::string VersionText();
 void ParsePlainConfig(std::string_view text, Config& out);
 [[nodiscard]] std::string_view FindConfigName(const std::filesystem::path& dir);
 [[nodiscard]] Config LoadConfig(const std::filesystem::path& exe_dir,

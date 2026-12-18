@@ -1,3 +1,4 @@
+#include "app/classic/build_info.h"
 #include "app/classic/config.h"
 #include "base/log.h"
 #include "base/os.h"
@@ -150,6 +151,11 @@ int RunApp(int argc, char** argv)
     if (opt.version)
     {
         std::fputs(VersionText().c_str(), stdout);
+        return 0;
+    }
+    if (opt.build_info)
+    {
+        std::fputs(BuildInfoText().c_str(), stdout);
         return 0;
     }
     const std::filesystem::path exe_dir = host::ExecutableDir();
