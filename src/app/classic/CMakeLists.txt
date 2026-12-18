@@ -78,6 +78,7 @@ endif()
 
 if(BUILD_TESTING)
     add_executable(classic_test "${PROJECT_SOURCE_DIR}/tests/app/classic_test.cpp")
+    set_target_properties(classic_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
     target_link_libraries(classic_test PRIVATE bof3_classic_config ${_classic_psx_link} SDL3::SDL3-static bof3_warnings)
     target_link_options(classic_test PRIVATE ${_classic_link_args})
     add_test(NAME classic_test COMMAND classic_test)
@@ -97,17 +98,18 @@ if(BUILD_TESTING)
 
     add_library(classic_valid_module SHARED "${PROJECT_SOURCE_DIR}/tests/runtime/fixtures/valid_game_module.cpp")
     target_link_libraries(classic_valid_module PRIVATE $<COMPILE_ONLY:bof3_machine> bof3_warnings)
-    set_target_properties(classic_valid_module PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test_modules" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test_modules")
+    set_target_properties(classic_valid_module PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules")
 
     add_library(classic_bad_abi_module SHARED "${PROJECT_SOURCE_DIR}/tests/runtime/fixtures/bad_abi_game_module.cpp")
     target_link_libraries(classic_bad_abi_module PRIVATE $<COMPILE_ONLY:bof3_machine> bof3_warnings)
-    set_target_properties(classic_bad_abi_module PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test_modules" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test_modules")
+    set_target_properties(classic_bad_abi_module PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules")
 
     add_library(classic_no_entry_module SHARED "${PROJECT_SOURCE_DIR}/tests/runtime/fixtures/no_entry_game_module.cpp")
     target_link_libraries(classic_no_entry_module PRIVATE bof3_warnings)
-    set_target_properties(classic_no_entry_module PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test_modules" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/test_modules")
+    set_target_properties(classic_no_entry_module PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules")
 
     add_executable(classic_game_module_test "${PROJECT_SOURCE_DIR}/tests/runtime/game_module_test.cpp")
+    set_target_properties(classic_game_module_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
     target_link_libraries(classic_game_module_test PRIVATE bof3_machine bof3_host bof3_warnings)
     target_link_options(classic_game_module_test PRIVATE ${_classic_link_args})
     add_test(

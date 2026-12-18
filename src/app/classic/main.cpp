@@ -2,8 +2,10 @@
 #include "base/log.h"
 #include "base/os.h"
 #include "base/raii.h"
+#include "base/trace.h"
 #include "console/cdrom/disc.h"
 #include "console/memcard.h"
+#include "console/spu/audio.h"
 
 #include "platform/audio/audio_out.h"
 #include "platform/input/pad_input.h"
@@ -36,6 +38,21 @@ namespace
 constexpr int kUsageExitCode = 2;
 constexpr unsigned kTitleLoadSpeed = 8U;
 
+void TraceVBlankAudio(const host::AudioOut& audio, const machine::VBlankStep& step, unsigned speed)
+{
+    if (!core::Trace::Get().Enabled())
+    {
+        return;
+    }
+    const psx::AudioStats as = audio.Stats();
+    core::Trace::Get().Event(
+        "audio",
+        "vblank={} factor={} fill_ms={:.2f} target_ms={:.2f} hw_ms={:.2f} drc={:.5f} "
+        "under={} over={} rate={}",
+        step.vsync, speed, as.ring_fill_ms, as.target_fill_ms, as.hardware_period_ms, as.drc_ratio,
+        as.underruns, as.overflows, as.device_sample_rate);
+}
+
 void ConfigureCards(const Config& cfg, const std::filesystem::path& cfg_dir)
 {
     psx::ConfigureMemCards(psx::ResolveSaveDir(cfg_dir, false));
@@ -64,22 +81,25 @@ void RunPaced(const machine::LoadedGameModule& module, machine::Machine& machine
         host::PollHostEvents();
         host::ApplyPendingHostFullscreen();
         const bool loading_title = quick_title && module.IsLoadingTitle();
-        const host::PacedPlan plan = loop.BeginTick(loading_title ? kTitleLoadSpeed : 1U);
+        const unsigned speed = loading_title ? kTitleLoadSpeed : 1U;
+        const host::PacedPlan plan = loop.BeginTick(speed);
         if (plan.slept || plan.vblanks == 0U)
         {
             continue;
         }
+        BOF3_TRACE_EVENT("tick_begin", "speed={} vblanks={} loading={}", speed, plan.vblanks,
+                         loading_title ? 1 : 0);
         bool running = true;
         for (unsigned i = 0U; i < plan.vblanks && running; ++i)
         {
             const machine::VBlankStep step = machine.RunVBlank({.port1 = input.PollPort1()});
             running = step.running;
-            const bool loading_continues = loading_title && module.IsLoadingTitle();
             if (running)
             {
-                audio.PushVBlank(machine.Audio(), loading_continues ? kTitleLoadSpeed : 1U);
+                audio.PushVBlank(machine.Audio(), speed);
+                TraceVBlankAudio(audio, step, speed);
             }
-            if (loading_title && !loading_continues)
+            if (loading_title && !(quick_title && module.IsLoadingTitle()))
             {
                 break;
             }
@@ -174,6 +194,7 @@ int RunApp(int argc, char** argv)
     ConfigureCards(cfg, cfg_dir);
     host::DefaultPadHost input;
     host::AudioOut audio;
+    audio.SetFastForwardAudio(cfg.fast_forward_audio);
     RunPaced(*game_module, *machine, video, audio, input);
     machine.reset();
     host::ShutdownPlatform();

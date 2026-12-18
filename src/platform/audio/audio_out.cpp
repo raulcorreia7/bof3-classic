@@ -2,7 +2,9 @@
 
 #include "base/log.h"
 #include "base/math.h"
+#include "base/trace.h"
 #include "console/spu/audio.h"
+#include "console/spu/resampler.h"
 
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_error.h>
@@ -58,17 +60,19 @@ void AudioOut::PullIntoStream(SDL_AudioStream* stream, int additional_amount)
         return;
     }
     const bool paused = m_paused.load(std::memory_order_acquire);
-    const float gain = paused ? 0.0F : 1.0F;
+    const bool speed_muted = m_speed_muted.load(std::memory_order_acquire);
+    const bool frozen = paused || speed_muted;
+    const float gain = frozen ? 0.0F : 1.0F;
     if (m_use_float)
     {
         PullTypedIntoStream<float>(stream, additional_amount, kBytesPerF32Frame,
                                    [&](float* p, std::uint32_t n)
-                                   { m_resampler.PullFloat(p, n, paused, gain); });
+                                   { m_resampler.PullFloat(p, n, frozen, gain); });
         return;
     }
     PullTypedIntoStream<std::int16_t>(stream, additional_amount, kBytesPerS16Frame,
                                       [&](std::int16_t* p, std::uint32_t n)
-                                      { m_resampler.Pull(p, n, paused, gain); });
+                                      { m_resampler.Pull(p, n, frozen, gain); });
 }
 
 template <typename Sample, typename PullFn>
@@ -206,6 +210,7 @@ void AudioOut::Close()
     m_stream.reset();
     m_use_float = false;
     m_paused.store(false, std::memory_order_release);
+    m_speed_muted.store(false, std::memory_order_release);
     m_in_background.store(false, std::memory_order_release);
     m_resume_after_background.store(false, std::memory_order_release);
     m_initialized = false;
@@ -222,12 +227,43 @@ void AudioOut::PushVBlank(std::span<const std::int16_t> stereo_samples, unsigned
     {
         return;
     }
+    const int mode = m_ff_audio_mode.load(std::memory_order_relaxed);
+    const bool silence = ff_substeps == 0U || (ff_substeps > 1U && mode == 2);
+    if (silence)
+    {
+        if (!m_speed_muted.exchange(true, std::memory_order_acq_rel))
+        {
+            BOF3_TRACE_EVENT("audio_silence", "factor={} mode={}", ff_substeps, mode);
+        }
+        return;
+    }
+    if (m_speed_muted.exchange(false, std::memory_order_acq_rel))
+    {
+        m_resampler.Flush();
+        BOF3_TRACE_EVENT("audio_resume", "factor={} mode={}", ff_substeps, mode);
+    }
     if (ff_substeps > 1U)
     {
-        m_resampler.PushDecimated(stereo_samples.data(), frames, ff_substeps);
+        if (mode == 0)
+        {
+            (void)m_resampler.PushTimeStretched(stereo_samples.data(), frames, ff_substeps);
+        }
+        else
+        {
+            (void)m_resampler.PushDecimated(stereo_samples.data(), frames, ff_substeps);
+        }
         return;
     }
     m_resampler.Push(stereo_samples.data(), frames);
+}
+
+void AudioOut::SetFastForwardAudio(int mode) noexcept
+{
+    const int clamped = core::Clamp(mode, 0, 2);
+    if (m_ff_audio_mode.exchange(clamped, std::memory_order_acq_rel) != clamped)
+    {
+        BOF3_TRACE_EVENT("audio_param", "fast_forward_audio={}", clamped);
+    }
 }
 
 void AudioOut::SetPaused(bool paused)
@@ -249,6 +285,24 @@ void AudioOut::SetPaused(bool paused)
     {
         m_resampler.ArmSmoothRamp();
     }
+}
+
+psx::AudioStats AudioOut::Stats() const
+{
+    const psx::ResamplerStats rs = m_resampler.Stats();
+    return psx::AudioStats{
+        .ring_fill_ms = rs.ring_fill_ms,
+        .ring_fill_pct = rs.ring_fill_pct,
+        .hardware_period_ms = rs.hardware_period_ms,
+        .total_latency_ms = rs.total_latency_ms,
+        .target_fill_ms = rs.target_fill_ms,
+        .drc_ratio = rs.drc_ratio,
+        .spu_pull_us = 0.0F,
+        .device_sample_rate = m_resampler.DeviceFreq(),
+        .underruns = rs.underruns,
+        .overflows = rs.overflows,
+        .active_voices = 0U,
+    };
 }
 
 }

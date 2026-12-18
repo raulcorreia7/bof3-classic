@@ -13,6 +13,7 @@ struct Config
     std::filesystem::path card1;
     std::filesystem::path card2;
     bool fullscreen = false;
+    int fast_forward_audio = 0;
 };
 
 struct Options

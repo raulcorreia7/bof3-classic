@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
+### For Gamers
+
+- Added `fast_forward_audio` (`time_stretch`, `pitch_shift`, or `mute`) to choose how accelerated
+  title-loading audio is handled.
+- Fixed audio distortion and timing instability during normal play and speed changes with
+  band-limited resampling, slow drift correction, anti-aliased acceleration audio, click-free mode
+  changes and steadier frame pacing.
+
+### For Developers
+
+- Added CMake presets, the unified `build/<preset>/bin` layout, release packaging settings, Steam
+  store assets and opt-in `BOF3_TRACE` timing/audio tracing.
+
 ## [0.2.2] - 2026-12-17
 
 ### For Gamers

@@ -6,6 +6,8 @@ option(BOF3_LTO "Enable IPO/LTO for Release builds when supported" ON)
 set(BOF3_LTO_JOBS "2" CACHE STRING "Maximum parallel GCC LTO workers for Release links")
 set(BOF3_LINK_JOBS "1" CACHE STRING "Maximum concurrent Ninja link jobs for Release builds")
 option(BOF3_FAST_LINKER "Use mold or lld linker on Linux when available" ON)
+set(BOF3_PORT_ARCH "" CACHE STRING "Optional -march=<arch> applied to port targets only (e.g. x86-64-v3)")
+
 if(
     BOF3_CCACHE
     AND NOT DEFINED CMAKE_C_COMPILER_LAUNCHER
@@ -75,6 +77,15 @@ endif()
 
 if(
     CMAKE_BUILD_TYPE STREQUAL "Release"
+    AND NOT MSVC
+    AND (CMAKE_SYSTEM_NAME STREQUAL "Linux" OR MINGW)
+)
+    # Release deliverables ship without a symbol table; debug/sanitizer builds keep symbols.
+    add_link_options($<$<CONFIG:Release>:-s>)
+endif()
+
+if(
+    CMAKE_BUILD_TYPE STREQUAL "Release"
     AND CMAKE_GENERATOR MATCHES "Ninja"
     AND NOT BOF3_LINK_JOBS STREQUAL ""
 )
@@ -115,6 +126,9 @@ else()
         -fdata-sections
         $<IF:$<BOOL:$<TARGET_PROPERTY:BOF3_EXPORT_SYMBOLS>>,-fvisibility=default,-fvisibility=hidden>
     )
+    if(NOT BOF3_PORT_ARCH STREQUAL "")
+        list(APPEND _bof3_port_rel_flags "-march=${BOF3_PORT_ARCH}")
+    endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         list(APPEND _bof3_port_rel_flags -fno-semantic-interposition)
         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
@@ -145,6 +159,9 @@ function(bof3_enable_hot_opt target)
         return()
     endif()
     set(_hot_flags -O3)
+    if(NOT BOF3_PORT_ARCH STREQUAL "")
+        list(APPEND _hot_flags "-march=${BOF3_PORT_ARCH}")
+    endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         list(
             APPEND
