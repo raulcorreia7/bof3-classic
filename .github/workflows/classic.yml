@@ -239,7 +239,11 @@ jobs:
             case "$TARGET" in
               linux-x64)
                 for elf in "$binary" "$game_mod"; do
-                  notes="$(readelf --notes "$elf")"
+                  if ! notes="$(LC_ALL=C readelf --notes "$elf")" &&
+                    ! grep -Fq 'ISA needed: x86-64' <<<"$notes"; then
+                    echo "Cannot inspect CPU requirements for $elf" >&2
+                    exit 1
+                  fi
                   # A runtime-dispatched binary lists x86-64-baseline plus higher ISA
                   # levels; fail only when an ISA note offers no baseline path.
                   if grep -Eq 'ISA needed:' <<<"$notes" && ! grep -Eq 'ISA needed:.*x86-64-baseline' <<<"$notes"; then
