@@ -104,8 +104,8 @@ set_target_properties(
     PROPERTIES
         OUTPUT_NAME "game"
         PREFIX ""
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 )
 target_compile_definitions(bof3_game_module PRIVATE BOF3_VERSION="${PROJECT_VERSION}")
 target_link_libraries(

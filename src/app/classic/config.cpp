@@ -57,6 +57,22 @@ void ApplyConfigEntry(std::string_view key, std::string_view val, Config& out)
     {
         ApplyBool(val, out.fullscreen);
     }
+    else if (key == "fast_forward_audio")
+    {
+        const std::string v = core::LowerAscii(Unquote(val));
+        if (v == "pitch_shift")
+        {
+            out.fast_forward_audio = 1;
+        }
+        else if (v == "mute")
+        {
+            out.fast_forward_audio = 2;
+        }
+        else
+        {
+            out.fast_forward_audio = 0;
+        }
+    }
 }
 
 }

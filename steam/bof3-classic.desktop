@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Breath of Fire III Classic
+GenericName=Role-playing game
+Comment=Play Breath of Fire III from your own US PlayStation disc
+Exec=bof3-classic
+Icon=bof3-classic
+Terminal=false
+Categories=Game;RolePlaying;
+Keywords=bof3;breath of fire;capcom;ps1;rpg;
+StartupNotify=false

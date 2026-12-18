@@ -19,17 +19,39 @@ the compiler, Python, CMake, Ninja, Git and glslang on `PATH`. For Linux cross-b
 
 ## Build, test and install
 
-From the source root, configure, build and run the media-free tests.
+From the source root, use the presets or the Make targets. `make debug` builds
+`build/linux-x64/bin/bof3-classic`; `make release` builds
+`build/linux-x64-release/bin/bof3-classic`. The game module (`game.so`, `game.dylib` or `game.dll`)
+is written beside the executable, static archives go to `lib/`, and test binaries and modules are
+written under `tests/`.
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
-cmake --install build --prefix install
+make debug
+make test
+make check
+cmake --install build/linux-x64 --prefix install
+```
+
+To use CMake directly, configure with a preset from `cmake --list-presets`:
+
+```sh
+cmake --preset linux-x64
+cmake --build --preset linux-x64 --target bof3-classic bof3_game_module --parallel
+ctest --preset linux-x64 --output-on-failure
+cmake --install build/linux-x64 --prefix install
 ```
 
 The install copies the executable, the game module (`game.so`, `game.dylib` or `game.dll`),
 `README.md`, `CHANGELOG.md`, `LICENSE`, `NOTICE` and `NOTICE-game`.
+
+## CMake presets
+
+Pass `PRESET=<name>` to `make` or invoke `cmake --preset <name>` directly. Run `make presets` (or
+inspect `CMakePresets.json`) for the full list of OS/arch and sanitizer presets, including
+`linux-x64-release`, `linux-x64-asan`, `linux-x64-clang` and the macOS presets.
+
+`linux-x64-native` is the Release build with `-march=native` on the port's own code, for playing on
+the machine that built it. Never use it for a release: the binary may not start on another CPU.
 
 ## Sources
 
@@ -46,7 +68,7 @@ sibling `../decomp` checkout otherwise. To build from other source trees, pass a
 configure time:
 
 ```sh
-cmake -S . -B build -G Ninja \
+cmake --preset linux-x64 \
   -DFETCHCONTENT_SOURCE_DIR_DECOMP=/abs/path/bof3-decomp \
   -DFETCHCONTENT_SOURCE_DIR_PSYZ=/abs/path/psyz \
   -DFETCHCONTENT_SOURCE_DIR_SDL=/abs/path/SDL \

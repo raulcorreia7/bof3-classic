@@ -6,6 +6,7 @@
 #include "base/math.h"
 #include "base/os.h"
 #include "base/raii.h"
+#include "base/trace.h"
 #include "console/backend.h"
 #include "console/gpu/video.h"
 #include "console/kernel/vsync.h"
@@ -560,17 +561,22 @@ PacedPlan PacedLoop::BeginTick(unsigned speed, bool uncapped)
     {
         m_clock.Reset();
         out.vblanks = mult;
+        BOF3_TRACE_EVENT("plan", "speed={} uncapped=1 vblanks={} slept=0", speed, out.vblanks);
         return out;
     }
     m_clock.SetSpeedRatio(1, 1);
     out.clock_plan = m_clock.Advance(dt_ns);
-    out.vblanks = std::min(out.clock_plan.vblanks * mult, kMaxBatchVBlanks);
+    // Run at most one real-time VBlank group per tick so a late tick cannot
+    // burst catch-up work into the audio ring or a frame spike.
+    out.vblanks = out.clock_plan.vblanks > 0U ? std::min(mult, kMaxBatchVBlanks) : 0U;
     if (out.vblanks == 0U && out.clock_plan.time_to_next_tick_ns > 0)
     {
         SleepPacedNs(core::Clamp<std::int64_t>(out.clock_plan.time_to_next_tick_ns, 0,
                                                m_clock.VBlankDurationNs()));
         out.slept = true;
     }
+    BOF3_TRACE_EVENT("plan", "speed={} uncapped=0 vblanks={} slept={} clock_vblanks={} dt_ns={}",
+                     speed, out.vblanks, out.slept ? 1 : 0, out.clock_plan.vblanks, dt_ns);
     return out;
 }
 
@@ -607,6 +613,12 @@ PacedTickTiming PacedLoop::EndTick(IHostVideo& video, const PacedPlan& plan, boo
         .vblanks = plan.vblanks,
     };
     m_prev_frame_tp = after_tp;
+    if (core::Trace::Get().Enabled())
+    {
+        BOF3_TRACE_EVENT(
+            "tick_end", "vblanks={} total_ms={:.3f} sim_ms={:.3f} present_ms={:.3f} pace_ms={:.3f}",
+            timing.vblanks, timing.total_ms, timing.sim_ms, timing.present_wall_ms, timing.pace_ms);
+    }
     return timing;
 }
 

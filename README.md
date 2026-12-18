@@ -79,6 +79,7 @@ disc = "/path/to/Breath of Fire III (USA).cue"
 fullscreen = false
 card1 = card1.mcr
 card2 = card2.mcr
+fast_forward_audio = time_stretch  # time_stretch, pitch_shift or mute
 ```
 
 The two 128 KiB cards live in `saves/` under the configuration directory by default.
@@ -97,14 +98,27 @@ lists the full set per platform.
 
 ## Developers
 
-Classic builds with CMake and Ninja. Fetch the pinned submodules once, then configure, build and run
-the media-free tests (or use `make build`, `make test`, and `make check`):
+Set `BOF3_TRACE=/path/to/trace.tsv` to write an opt-in main-thread timing/audio TSV trace when
+diagnosing pacing or sound issues.
+
+Classic builds with CMake and Ninja presets. Fetch the pinned submodules once, then build
+`build/<preset>/bin/bof3-classic` with `make debug` (or `make release`) and run the media-free
+tests with `make test`. `make check` runs the full format, build, header, lint and test gate:
 
 ```sh
 git submodule update --init
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+make debug      # Debug preset into build/linux-x64/bin/bof3-classic
+make release    # Release preset into build/linux-x64-release/bin/bof3-classic
+make test
+make check
+```
+
+Or configure and build with a CMake preset directly:
+
+```sh
+cmake --preset linux-x64
+cmake --build --preset linux-x64 --target bof3-classic bof3_game_module --parallel
+ctest --preset linux-x64 --output-on-failure
 ```
 
 [Building Classic](https://github.com/raulcorreia7/bof3-classic/blob/main/docs/building.md) covers

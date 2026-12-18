@@ -24,6 +24,7 @@ target_sources(
             memory.h
             raii.h
             strings.h
+            trace.h
 )
 target_link_libraries(
     bof3_core

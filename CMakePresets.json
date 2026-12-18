@@ -7,6 +7,102 @@
     },
     "configurePresets": [
         {
+            "name": "base",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "CMAKE_C_FLAGS_DEBUG": "-Og -g -fno-omit-frame-pointer",
+                "CMAKE_CXX_FLAGS_DEBUG": "-Og -g -fno-omit-frame-pointer",
+                "CMAKE_C_FLAGS_RELEASE": "-O2 -DNDEBUG",
+                "CMAKE_CXX_FLAGS_RELEASE": "-O2 -DNDEBUG",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "CMAKE_VERIFY_INTERFACE_HEADER_SETS": "ON"
+            }
+        },
+        {
+            "name": "linux-x64",
+            "displayName": "Linux x86_64 (native 64-bit playable default + tests)",
+            "inherits": "base",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            }
+        },
+        {
+            "name": "linux-x64-release",
+            "displayName": "Linux x86_64 (Release -O2)",
+            "inherits": "base",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            },
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "BOF3_LTO": "ON"
+            }
+        },
+        {
+            "name": "linux-arm64-release",
+            "displayName": "Linux arm64 (Release -O2)",
+            "inherits": "linux-x64-release"
+        },
+        {
+            "name": "linux-x64-native",
+            "displayName": "Linux x86_64 (Release tuned for this machine's CPU; local only, never for release)",
+            "inherits": "linux-x64-release",
+            "cacheVariables": {
+                "BOF3_PORT_ARCH": "native"
+            }
+        },
+        {
+            "name": "linux-x64-asan",
+            "displayName": "Linux x86_64 (ASan + UBSan)",
+            "inherits": "base",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            },
+            "cacheVariables": {
+                "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fsanitize-recover=address,undefined -fno-omit-frame-pointer",
+                "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fsanitize-recover=address,undefined -fno-omit-frame-pointer",
+                "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined",
+                "CMAKE_SHARED_LINKER_FLAGS": "-fsanitize=address,undefined"
+            }
+        },
+        {
+            "name": "linux-x64-clang",
+            "displayName": "Linux x86_64 (Clang playable + tests)",
+            "inherits": "base",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Linux"
+            },
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "clang",
+                "CMAKE_CXX_COMPILER": "clang++"
+            }
+        },
+        {
+            "name": "windows-x64-mingw",
+            "displayName": "Windows x64 (MSYS2 MinGW64 full game + tests)",
+            "inherits": "base",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            },
+            "cacheVariables": {
+                "CMAKE_C_COMPILER": "gcc",
+                "CMAKE_CXX_COMPILER": "g++"
+            }
+        },
+        {
             "name": "windows-msvc-base",
             "hidden": true,
             "generator": "Ninja",
@@ -127,25 +223,61 @@
             }
         },
         {
-            "name": "windows-x64-mingw",
-            "displayName": "Windows x64 (MSYS2 MinGW64 full game + tests)",
-            "generator": "Ninja",
-            "binaryDir": "${sourceDir}/build/${presetName}",
+            "name": "macos-arm64",
+            "displayName": "macOS arm64 (Apple Silicon full game + tests)",
+            "inherits": "base",
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",
-                "rhs": "Windows"
+                "rhs": "Darwin"
             },
             "cacheVariables": {
-                "CMAKE_C_COMPILER": "gcc",
-                "CMAKE_CXX_COMPILER": "g++",
-                "CMAKE_BUILD_TYPE": "Release",
-                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-                "CMAKE_VERIFY_INTERFACE_HEADER_SETS": "ON"
+                "CMAKE_OSX_ARCHITECTURES": "arm64"
+            }
+        },
+        {
+            "name": "macos-x64",
+            "displayName": "macOS x86_64 (Intel full game + tests)",
+            "inherits": "base",
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Darwin"
+            },
+            "cacheVariables": {
+                "CMAKE_OSX_ARCHITECTURES": "x86_64"
             }
         }
     ],
     "buildPresets": [
+        {
+            "name": "linux-x64",
+            "configurePreset": "linux-x64"
+        },
+        {
+            "name": "linux-x64-release",
+            "configurePreset": "linux-x64-release"
+        },
+        {
+            "name": "linux-arm64-release",
+            "configurePreset": "linux-arm64-release"
+        },
+        {
+            "name": "linux-x64-native",
+            "configurePreset": "linux-x64-native"
+        },
+        {
+            "name": "linux-x64-asan",
+            "configurePreset": "linux-x64-asan"
+        },
+        {
+            "name": "linux-x64-clang",
+            "configurePreset": "linux-x64-clang"
+        },
+        {
+            "name": "windows-x64-mingw",
+            "configurePreset": "windows-x64-mingw"
+        },
         {
             "name": "windows-x64-msvc",
             "configurePreset": "windows-x64-msvc"
@@ -171,8 +303,12 @@
             "configurePreset": "windows-x86-msvc-wine"
         },
         {
-            "name": "windows-x64-mingw",
-            "configurePreset": "windows-x64-mingw"
+            "name": "macos-arm64",
+            "configurePreset": "macos-arm64"
+        },
+        {
+            "name": "macos-x64",
+            "configurePreset": "macos-x64"
         }
     ],
     "testPresets": [
@@ -187,6 +323,45 @@
             }
         },
         {
+            "name": "linux-x64",
+            "inherits": "test-base",
+            "configurePreset": "linux-x64"
+        },
+        {
+            "name": "linux-x64-release",
+            "inherits": "test-base",
+            "configurePreset": "linux-x64-release"
+        },
+        {
+            "name": "linux-arm64-release",
+            "inherits": "test-base",
+            "configurePreset": "linux-arm64-release"
+        },
+        {
+            "name": "linux-x64-native",
+            "inherits": "test-base",
+            "configurePreset": "linux-x64-native"
+        },
+        {
+            "name": "linux-x64-asan",
+            "inherits": "test-base",
+            "configurePreset": "linux-x64-asan",
+            "environment": {
+                "ASAN_OPTIONS": "halt_on_error=1:abort_on_error=1",
+                "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1"
+            }
+        },
+        {
+            "name": "linux-x64-clang",
+            "inherits": "test-base",
+            "configurePreset": "linux-x64-clang"
+        },
+        {
+            "name": "windows-x64-mingw",
+            "inherits": "test-base",
+            "configurePreset": "windows-x64-mingw"
+        },
+        {
             "name": "windows-x64-msvc",
             "inherits": "test-base",
             "configurePreset": "windows-x64-msvc"
@@ -217,9 +392,14 @@
             "configurePreset": "windows-x86-msvc-wine"
         },
         {
-            "name": "windows-x64-mingw",
+            "name": "macos-arm64",
             "inherits": "test-base",
-            "configurePreset": "windows-x64-mingw"
+            "configurePreset": "macos-arm64"
+        },
+        {
+            "name": "macos-x64",
+            "inherits": "test-base",
+            "configurePreset": "macos-x64"
         }
     ]
 }

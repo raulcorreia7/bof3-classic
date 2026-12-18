@@ -1,6 +1,7 @@
 #pragma once
 
 #include "base/raii.h"
+#include "console/spu/audio.h"
 #include "console/spu/resampler.h"
 
 #include <atomic>
@@ -31,10 +32,14 @@ public:
     bool Open();
     void Close();
     void PushVBlank(std::span<const std::int16_t> stereo_samples, unsigned ff_substeps = 1U);
+    // 0 = pitch-preserving time stretch, 1 = pitch-shifted decimation, 2 = mute.
+    void SetFastForwardAudio(int mode) noexcept;
 
     [[nodiscard]] bool IsOutputMuted() const noexcept { return false; }
 
     [[nodiscard]] bool IsLowPassEnabled() const noexcept { return false; }
+
+    [[nodiscard]] psx::AudioStats Stats() const;
 
     static bool OnAppEventWatch(void* userdata, void* event_ptr);
 
@@ -55,6 +60,8 @@ private:
     bool m_initialized = false;
 
     std::atomic<bool> m_paused{false};
+    std::atomic<bool> m_speed_muted{false};
+    std::atomic<int> m_ff_audio_mode{0};
     std::atomic<bool> m_in_background{false};
     std::atomic<bool> m_resume_after_background{false};
 
