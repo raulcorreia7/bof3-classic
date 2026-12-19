@@ -1,0 +1,281 @@
+"""Package the Classic SDL3 Android activity using only the installed Android SDK and NDK."""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import tempfile
+import tomllib
+import zipfile
+from pathlib import Path
+from typing import NamedTuple
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+EDITION = "classic"
+KEYSTORE_PASSWORD_ENV = "BOF3_ANDROID_KEYSTORE_PASS"
+TEST_PASSWORD = "android"
+
+
+class Signing(NamedTuple):
+    keystore: Path
+    password: str
+    suffix: str
+
+
+SDL = ROOT / "third_party/SDL/android-project/app/src/main/java"
+
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+
+def _version_key(name: str) -> tuple[int, ...]:
+    parts = [int(token) for token in re.findall(r"\d+", name)]
+    return tuple(parts) if parts else (0,)
+
+
+def find_ndk_strip(ndk: Path) -> Path:
+    prebuilt_root = ndk / "toolchains/llvm/prebuilt"
+    if not prebuilt_root.is_dir():
+        raise FileNotFoundError(f"NDK prebuilt directory not found: {prebuilt_root}")
+    for host_dir in sorted(prebuilt_root.iterdir()):
+        if not host_dir.is_dir():
+            continue
+        for binary in ("llvm-strip", "llvm-strip.exe"):
+            candidate = host_dir / "bin" / binary
+            if candidate.is_file():
+                return candidate
+    raise FileNotFoundError(f"No llvm-strip found under {prebuilt_root}")
+
+
+def find_build_tools(sdk: Path) -> Path:
+    root = sdk / "build-tools"
+    if not root.is_dir():
+        raise FileNotFoundError(f"Android build-tools directory not found: {root}")
+    candidates = [
+        entry
+        for entry in root.iterdir()
+        if entry.is_dir() and ((entry / "aapt2").is_file() or (entry / "aapt2.exe").is_file())
+    ]
+    if not candidates:
+        raise FileNotFoundError(f"No usable build-tools version found under {root}")
+    return max(candidates, key=lambda entry: (_version_key(entry.name), entry.name))
+
+
+def find_platform_jar(sdk: Path) -> tuple[Path, int]:
+    root = sdk / "platforms"
+    if not root.is_dir():
+        raise FileNotFoundError(f"Android platforms directory not found: {root}")
+    candidates: list[tuple[int, Path]] = []
+    for entry in root.iterdir():
+        match = re.fullmatch(r"android-(\d+)", entry.name)
+        jar = entry / "android.jar"
+        if match and jar.is_file():
+            candidates.append((int(match.group(1)), jar))
+    if not candidates:
+        raise FileNotFoundError(f"No android.jar found under {root}")
+    api_level, jar_path = max(candidates, key=lambda item: item[0])
+    return jar_path, api_level
+
+
+def commit(repo):
+    """Return the checked-out commit of repo, marked when it has local changes."""
+
+    def git(*args):
+        return subprocess.run(
+            ["git", "-C", repo, *args], check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    try:
+        head = git("rev-parse", "HEAD")
+        return head + ("-dirty" if git("status", "--porcelain", "--untracked-files=no") else "")
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+def generate_index(work):
+    disc = tomllib.loads((ROOT / "third_party/bof3-decomp/config/disc.toml").read_text())["disc"]
+    entries = []
+    for track in [disc["cue"], *disc["tracks"]]:
+        name = track["name"]
+        if not name or Path(name).name != name or name in (".", ".."):
+            raise ValueError(f"Expected a single filename, got {name!r}")
+        entries.append(f'new Disc.Track({json.dumps(name)}, {track["size"]}, "{track["sha1"]}")')
+    source = work / "DiscIndex.java"
+    source.write_text(
+        "package org.bof3.port; final class DiscIndex { static final Disc.Track[] TRACKS = {"
+        + ",\n".join(entries)
+        + "}; }\n"
+    )
+    return source
+
+
+def dex(work, tools, platform, api):
+    classes = work / "classes"
+    classes.mkdir()
+    run(
+        "javac",
+        "--release",
+        "11",
+        "-encoding",
+        "UTF-8",
+        "-classpath",
+        platform,
+        "-d",
+        classes,
+        *sorted(SDL.rglob("*.java")),
+        *sorted(HERE.glob("*.java")),
+        generate_index(work),
+    )
+    archive = work / "classes.jar"
+    run("jar", "cf", archive, "-C", classes, ".")
+    run(tools / "d8", "--min-api", api, "--lib", platform, "--output", work, archive)
+
+
+def package(
+    build,
+    work,
+    tools,
+    platform,
+    target_api,
+    api,
+    abi,
+    signing,
+    version,
+    source,
+):
+    stem = f"bof3-{EDITION}"
+    manifest = work / "AndroidManifest.xml"
+    template = (HERE / manifest.name).read_text()
+    manifest.write_text(template.replace("PACKAGE_VERSION", version))
+    apk = work / f"{stem}.apk"
+    run(
+        tools / "aapt2",
+        "link",
+        "-I",
+        platform,
+        "--manifest",
+        manifest,
+        "--min-sdk-version",
+        api,
+        "--target-sdk-version",
+        str(target_api),
+        "-o",
+        apk,
+    )
+    strip = find_ndk_strip(Path(os.environ["ANDROID_NDK_HOME"]))
+    with zipfile.ZipFile(apk, "a", compression=zipfile.ZIP_DEFLATED) as out:
+        out.write(work / "classes.dex", "classes.dex")
+        # The game module is linked into the Classic library, so both notices apply.
+        for notice in ("NOTICE", "NOTICE-game"):
+            out.write(ROOT / notice, f"assets/{notice}")
+        out.writestr("assets/SOURCE", f"edition={EDITION}\nversion={version}\n{source}")
+        for lib in ("libSDL3.so", f"lib{stem}.so"):
+            run(strip, "--strip-unneeded", "-o", work / lib, build / "lib" / lib)
+            out.write(work / lib, f"lib/{abi}/{lib}")
+    aligned = build / f"{stem}-{abi}-unsigned.apk"
+    run(tools / "zipalign", "-f", "-P", "16", "4", apk, aligned)
+    run(tools / "zipalign", "-c", "-P", "16", "4", aligned)
+    print(aligned)
+    if signing:
+        signed = build / f"{stem}-{abi}-{signing.suffix}.apk"
+        run(
+            tools / "apksigner",
+            "sign",
+            "--ks",
+            signing.keystore,
+            "--ks-pass",
+            signing.password,
+            "--v4-signing-enabled",
+            "false",
+            "--out",
+            signed,
+            aligned,
+        )
+        run(tools / "apksigner", "verify", "--verbose", signed)
+        print(signed)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("build", type=Path, help="Android CMake build directory")
+    sign = parser.add_mutually_exclusive_group()
+    sign.add_argument(
+        "--test-sign", action="store_true", help="Sign test APKs with a disposable key"
+    )
+    sign.add_argument(
+        "--keystore",
+        type=Path,
+        help=f"Sign release APKs with this keystore and the password in {KEYSTORE_PASSWORD_ENV}",
+    )
+    args = parser.parse_args()
+    build = args.build.resolve()
+    cache = dict(
+        (line.split(":", 1)[0], line.split("=", 1)[1])
+        for line in (build / "CMakeCache.txt").read_text().splitlines()
+        if "=" in line and not line.startswith(("#", "//"))
+    )
+    if cache.get("BOF3_ANDROID_APP") != "ON":
+        parser.error("Configure -DBOF3_ANDROID_APP=ON and build Classic first.")
+    api = cache["ANDROID_PLATFORM"].removeprefix("android-")
+    abi = cache["ANDROID_ABI"]
+    if abi not in ("arm64-v8a", "x86_64") or int(api) < 24:
+        parser.error("Use arm64-v8a or x86_64 and API 24 or newer.")
+    sdk = Path(os.environ["ANDROID_HOME"])
+    tools = find_build_tools(sdk)
+    platform, target_api = find_platform_jar(sdk)
+    with tempfile.TemporaryDirectory(dir=build) as temp:
+        work = Path(temp)
+        dex(work, tools, platform, api)
+        signing = None
+        if args.keystore:
+            if KEYSTORE_PASSWORD_ENV not in os.environ:
+                parser.error(f"Set {KEYSTORE_PASSWORD_ENV} to sign with --keystore.")
+            signing = Signing(args.keystore.resolve(), f"env:{KEYSTORE_PASSWORD_ENV}", "release")
+        elif args.test_sign:
+            signing = Signing(work / "test.p12", f"pass:{TEST_PASSWORD}", "test")
+            run(
+                "keytool",
+                "-genkeypair",
+                "-keystore",
+                signing.keystore,
+                "-alias",
+                "test",
+                "-storepass",
+                TEST_PASSWORD,
+                "-keypass",
+                TEST_PASSWORD,
+                "-keyalg",
+                "RSA",
+                "-keysize",
+                "2048",
+                "-validity",
+                "30",
+                "-dname",
+                "CN=Disposable Android Test",
+            )
+        version = cache.get("BOF3_PACKAGE_VERSION") or cache["CMAKE_PROJECT_VERSION"] + "-dev"
+        decomp = (
+            cache.get("BOF3_DECOMP_DIR")
+            or cache.get("FETCHCONTENT_SOURCE_DIR_DECOMP")
+            or ROOT / "third_party/bof3-decomp"
+        )
+        source = f"port={commit(ROOT)}\ndecomp={commit(decomp)}\n"
+        package(
+            build,
+            work,
+            tools,
+            platform,
+            target_api,
+            api,
+            abi,
+            signing,
+            version,
+            source,
+        )
+
+
+if __name__ == "__main__":
+    main()

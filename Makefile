@@ -10,9 +10,16 @@ override LINT_WORKERS := $(if $(filter 1,$(JOBS) $(LINT_JOBS) $(HEAVY_JOBS)),1,2
 DISC ?=
 CLANG_FORMAT ?= $(shell command -v clang-format || echo "uvx --quiet clang-format@20.1.8")
 CLANG_TIDY ?= clang-tidy
+ANDROID_HOME ?= $(HOME)/Android/sdk
+ANDROID_NDK_VERSION := 30.0.16248370
+ANDROID_NDK_HOME ?= $(ANDROID_HOME)/ndk/$(ANDROID_NDK_VERSION)
+ANDROID_ABI ?= arm64-v8a
+ANDROID_BUILD_DIR ?= build/android-$(ANDROID_ABI)
+ANDROID_TEST_DIR := build/android-tests
+ANDROID_PYTHON ?= $(shell command -v python3)
 
 .DEFAULT_GOAL := help
-.PHONY: help presets build debug release headers tests test run format format-check lint check clean distclean
+.PHONY: help presets build debug release headers tests test run format format-check lint check android android-test clean distclean
 
 ##@ Start
 help: ## Show this list.
@@ -20,6 +27,7 @@ help: ## Show this list.
 	@awk 'BEGIN{FS=":.*## "} /^##@/{printf "\n%s\n", substr($$0,5)} /^[a-z0-9-]+:.*## /{printf "  %-17s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@echo
 	@echo "Variables: PRESET=$(PRESET) (CMake preset), RELEASE_PRESET=$(RELEASE_PRESET), JOBS=$(JOBS), DISC=<.cue or folder>, CHECK=1 (format: verify only), CMAKE_ARGS=..."
+	@echo "  ANDROID_ABI=arm64-v8a|x86_64, ANDROID_HOME and ANDROID_NDK_HOME (android)."
 
 presets: ## List CMake configure presets available on this host (default PRESET=linux-x64).
 	@cmake --list-presets
@@ -31,7 +39,7 @@ $(BUILD_DIR)/build.ninja:
 	cmake --preset $(PRESET) $(CMAKE_ARGS)
 
 build: $(BUILD_DIR)/build.ninja ## Build bof3-classic and the game module for PRESET into build/<preset>/bin.
-	cmake --build --preset $(PRESET) --target bof3-classic bof3_game_module $(if $(JOBS),-j $(JOBS))
+	cmake --build --preset $(PRESET) --target bof3-classic $(if $(filter android-%,$(PRESET)),,bof3_game_module) $(if $(JOBS),-j $(JOBS))
 
 debug: build ## Alias for build (Debug preset).
 
@@ -50,6 +58,19 @@ run: build ## Run bof3-classic (pass DISC=<.cue or folder> if not in classic.cfg
 
 test: tests ## Build and run all unit and smoke tests.
 	ctest --preset $(PRESET) --output-on-failure $(if $(JOBS),-j $(JOBS))
+
+android: ## Build test-signed Classic APK: ANDROID_ABI=arm64-v8a|x86_64.
+	ANDROID_NDK_HOME="$(ANDROID_NDK_HOME)" cmake --preset android-arm64 -B "$(ANDROID_BUILD_DIR)" \
+		-DANDROID_ABI=$(ANDROID_ABI) -DFETCHCONTENT_SOURCE_DIR_DECOMP="$(abspath third_party/bof3-decomp)" \
+		-DBOF3_ANDROID_APP=ON -DPython3_EXECUTABLE="$(ANDROID_PYTHON)" $(CMAKE_ARGS)
+	cmake --build "$(ANDROID_BUILD_DIR)" --target bof3-classic $(if $(JOBS),-j $(JOBS))
+	ANDROID_HOME="$(ANDROID_HOME)" ANDROID_NDK_HOME="$(ANDROID_NDK_HOME)" \
+		python3 android/build.py "$(ANDROID_BUILD_DIR)" --test-sign
+
+android-test: ## Test Android disc import and SDK discovery on host.
+	javac --release 11 -d $(ANDROID_TEST_DIR) android/Disc.java android/tests/DiscTest.java
+	java -cp $(ANDROID_TEST_DIR) org.bof3.port.DiscTest
+	python3 -m unittest discover -s android/tests
 
 ##@ Check
 format: ## Format C/C++ sources; CHECK=1 only verifies.

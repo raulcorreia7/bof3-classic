@@ -334,7 +334,12 @@ ProcessImageRange ComputeImageRange(const void* address) noexcept
 
 ProcessImageRange ComputeMainExecutableImageRange() noexcept
 {
+#if defined(__ANDROID__)
+    // Android apps run inside a shared library, not the main executable.
+    return ComputeImageRange(reinterpret_cast<const void*>(&ComputeMainExecutableImageRange));
+#else
     return ComputeImageRange(nullptr);
+#endif
 }
 }
 

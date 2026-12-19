@@ -13,6 +13,9 @@
 
 #include "platform/video/video.h"
 #include "platform/window/host_events.h"
+#ifdef __ANDROID__
+  #include <SDL3/SDL_system.h>
+#endif
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -485,7 +488,11 @@ void ShutdownPlatform()
 
 std::filesystem::path ExecutableDir()
 {
+#ifdef __ANDROID__
+    const char* base = SDL_GetAndroidInternalStoragePath();
+#else
     const char* base = SDL_GetBasePath();
+#endif
     return base != nullptr ? std::filesystem::path(base) : std::filesystem::path{};
 }
 

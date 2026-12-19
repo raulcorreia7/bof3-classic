@@ -29,7 +29,7 @@ target_link_libraries(
     PUBLIC bof3_psx bof3_core
     PRIVATE
         bof3_psx_backend_headers
-        SDL3::SDL3-static
+        SDL3::SDL3
         bof3_warnings
 )
 target_include_directories(bof3_host PUBLIC "${PROJECT_SOURCE_DIR}/src")
