@@ -98,48 +98,52 @@ set_target_properties(
     PROPERTIES POSITION_INDEPENDENT_CODE ON
 )
 
-add_library(bof3_game_module SHARED module_entry.cpp)
-set_target_properties(
-    bof3_game_module
-    PROPERTIES
-        OUTPUT_NAME "game"
-        PREFIX ""
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
-        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
-)
-target_compile_definitions(bof3_game_module PRIVATE BOF3_VERSION="${PROJECT_VERSION}")
-target_link_libraries(
-    bof3_game_module
-    PRIVATE
-        $<COMPILE_ONLY:bof3_game>
-        $<TARGET_FILE:bof3_game>
-        bof3_code
-        bof3_warnings
-)
-add_dependencies(bof3_game_module bof3_game)
+if(NOT BOF3_ANDROID_APP)
+    add_library(bof3_game_module SHARED module_entry.cpp)
+    set_target_properties(
+        bof3_game_module
+        PROPERTIES
+            OUTPUT_NAME "game"
+            PREFIX ""
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+            LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    )
+    target_compile_definitions(bof3_game_module PRIVATE BOF3_VERSION="${PROJECT_VERSION}")
+    target_link_libraries(
+        bof3_game_module
+        PRIVATE
+            $<COMPILE_ONLY:bof3_game>
+            $<TARGET_FILE:bof3_game>
+            bof3_code
+            bof3_warnings
+    )
+    add_dependencies(bof3_game_module bof3_game)
 
-if(APPLE)
-    target_link_options(bof3_game_module PRIVATE -Wl,-undefined,dynamic_lookup)
-    add_dependencies(bof3-classic bof3_game_module)
-elseif(WIN32)
-    target_link_libraries(bof3_game_module PRIVATE bof3-classic)
-else()
-    add_dependencies(bof3-classic bof3_game_module)
-endif()
-
-if(NOT MSVC AND NOT APPLE)
-    set(_game_mod_link_args -static-libstdc++ -static-libgcc)
-    if(MINGW)
-        list(
-            APPEND _game_mod_link_args
-            -Wl,--exclude-libs,libwinpthread.a:libpthread.a:libstdc++.a:libgcc.a:libgcc_eh.a
-            "SHELL:-Wl,--push-state,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,--pop-state"
-        )
+    if(APPLE)
+        target_link_options(bof3_game_module PRIVATE -Wl,-undefined,dynamic_lookup)
+        add_dependencies(bof3-classic bof3_game_module)
+    elseif(WIN32)
+        target_link_libraries(bof3_game_module PRIVATE bof3-classic)
+    else()
+        add_dependencies(bof3-classic bof3_game_module)
     endif()
-    target_link_options(bof3_game_module PRIVATE ${_game_mod_link_args})
+
+    if(NOT MSVC AND NOT APPLE)
+        set(_game_mod_link_args -static-libstdc++ -static-libgcc)
+        if(MINGW)
+            list(
+                APPEND _game_mod_link_args
+                -Wl,--exclude-libs,libwinpthread.a:libpthread.a:libstdc++.a:libgcc.a:libgcc_eh.a
+                "SHELL:-Wl,--push-state,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,--pop-state"
+            )
+        endif()
+        target_link_options(bof3_game_module PRIVATE ${_game_mod_link_args})
+    endif()
+else()
+    target_link_libraries(bof3-classic PRIVATE bof3_game bof3_code)
 endif()
 
-if(BUILD_TESTING)
+if(BUILD_TESTING AND NOT BOF3_ANDROID_APP)
     add_test(
         NAME classic_game_module_runtime_test
         COMMAND
