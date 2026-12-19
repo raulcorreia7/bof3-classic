@@ -8,6 +8,6 @@ public final class Game extends SDLActivity {
     }
 
     @Override protected String[] getArguments() {
-        return new String[] {"--disc", Disc.cue(getFilesDir()).getAbsolutePath(), "--fullscreen"};
+        return new String[] {Disc.cue(getFilesDir()).getAbsolutePath(), "--fullscreen"};
     }
 }
