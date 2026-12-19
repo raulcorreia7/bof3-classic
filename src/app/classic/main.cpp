@@ -18,6 +18,10 @@
 #include "runtime/game_module_loader.h"
 #include "runtime/machine.h"
 
+#ifdef BOF3_ANDROID_APP
+  #include "game/descriptor.h"
+#endif
+
 #ifndef BOF3_VERSION
   #define BOF3_VERSION "0.0.0"
 #endif
@@ -67,8 +71,22 @@ void ConfigureCards(const Config& cfg, const std::filesystem::path& cfg_dir)
     }
 }
 
-void RunPaced(const machine::LoadedGameModule& module, machine::Machine& machine,
-              host::IHostVideo& video, host::AudioOut& audio, const host::DefaultPadHost& input)
+#ifdef BOF3_ANDROID_APP
+struct GameModuleBinding
+{
+    [[nodiscard]] const machine::Game& GameDescriptor() const noexcept
+    {
+        return bof3::GameDescriptor();
+    }
+
+    [[nodiscard]] bool IsLoadingTitle() const noexcept { return bof3::IsLoadingTitle(); }
+};
+#else
+using GameModuleBinding = machine::LoadedGameModule;
+#endif
+
+void RunPaced(const GameModuleBinding& module, machine::Machine& machine, host::IHostVideo& video,
+              host::AudioOut& audio, const host::DefaultPadHost& input)
 {
     auto close_audio = core::MakeScopeExit([&audio] { audio.Close(); });
     (void)audio.Open();
@@ -159,6 +177,10 @@ int RunApp(int argc, char** argv)
         return 0;
     }
     const std::filesystem::path exe_dir = host::ExecutableDir();
+#ifdef BOF3_ANDROID_APP
+    const GameModuleBinding game_module{};
+    const machine::Game& game = game_module.GameDescriptor();
+#else
     const std::filesystem::path module_path = machine::LoadedGameModule::ResolvePath(exe_dir);
     const machine::GameModuleHost module_host{.host_version = BOF3_VERSION};
     const machine::SharedLibraryOps library_ops{
@@ -175,6 +197,7 @@ int RunApp(int argc, char** argv)
         return kUsageExitCode;
     }
     const machine::Game& game = game_module->GameDescriptor();
+#endif
     const std::filesystem::path cfg_dir =
         host::ResolveConfigDir(game.config_name, FindConfigName(exe_dir));
     const Config cfg = LoadConfig(exe_dir, cfg_dir);
@@ -201,7 +224,11 @@ int RunApp(int argc, char** argv)
     host::DefaultPadHost input;
     host::AudioOut audio;
     audio.SetFastForwardAudio(cfg.fast_forward_audio);
+#ifdef BOF3_ANDROID_APP
+    RunPaced(game_module, *machine, video, audio, input);
+#else
     RunPaced(*game_module, *machine, video, audio, input);
+#endif
     machine.reset();
     host::ShutdownPlatform();
     core::Log::Close();
@@ -211,7 +238,11 @@ int RunApp(int argc, char** argv)
 }
 }
 
+#ifdef BOF3_ANDROID_APP
+extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** argv)
+#else
 int main(int argc, char** argv)
+#endif
 {
     return classic::RunApp(argc, argv);
 }
