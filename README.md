@@ -12,6 +12,14 @@ extracted game files. Bring your own disc.
 [Renderer](#choose-a-renderer) · [Settings and saves](#settings-and-saves) ·
 [Requirements](#requirements) · [Developers](#developers)
 
+## Video
+
+[![Breath of Fire 3 - Classic video thumbnail](docs/assets/youtube-classic.jpg)](https://www.youtube.com/watch?v=rrq7uiPPyJs)
+
+Watch [Breath of Fire 3 - Classic](https://www.youtube.com/watch?v=rrq7uiPPyJs) on YouTube: a
+native PC port of *Breath of Fire III* built from the matching PlayStation decompilation, keeping
+the console look and rules. (Thumbnail from the YouTube video, retrieved 2026-12-19.)
+
 ## Gamers
 
 Classic has no mod loader or scripting. Mods run in
