@@ -28,28 +28,33 @@ target_link_libraries(
 )
 target_include_directories(bof3_classic_config PUBLIC "${PROJECT_SOURCE_DIR}/src")
 
-add_executable(bof3-classic main.cpp)
-foreach(_export_target bof3_core bof3_machine bof3_psx psyz)
-    if(TARGET ${_export_target})
-        set_target_properties(${_export_target} PROPERTIES BOF3_EXPORT_SYMBOLS ON)
-    endif()
-endforeach()
-set_target_properties(
-    bof3-classic
-    PROPERTIES
-        ENABLE_EXPORTS ON
-        WINDOWS_EXPORT_ALL_SYMBOLS ON
-)
-if(MSVC)
-    # Automatic exports scan object files, not members of linked archives.
-    foreach(runtime IN ITEMS bof3_machine bof3_psx bof3_core psyz)
-        target_sources(bof3-classic PRIVATE "$<TARGET_OBJECTS:${runtime}>")
-    endforeach()
-    target_link_options(bof3-classic PRIVATE "/EXPORT:SsFCALL,DATA")
+if(BOF3_ANDROID_APP)
+    add_library(bof3-classic SHARED main.cpp)
+    target_compile_definitions(bof3-classic PRIVATE BOF3_ANDROID_APP=1)
 else()
-    set_property(TARGET bof3-classic PROPERTY LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,bof3_machine,bof3_psx,psyz")
-    if(APPLE)
-        target_link_options(bof3-classic PRIVATE -Wl,-u,_SsFCALL -Wl,-export_dynamic)
+    add_executable(bof3-classic main.cpp)
+    foreach(_export_target bof3_core bof3_machine bof3_psx psyz)
+        if(TARGET ${_export_target})
+            set_target_properties(${_export_target} PROPERTIES BOF3_EXPORT_SYMBOLS ON)
+        endif()
+    endforeach()
+    set_target_properties(
+        bof3-classic
+        PROPERTIES
+            ENABLE_EXPORTS ON
+            WINDOWS_EXPORT_ALL_SYMBOLS ON
+    )
+    if(MSVC)
+        # Automatic exports scan object files, not members of linked archives.
+        foreach(runtime IN ITEMS bof3_machine bof3_psx bof3_core psyz)
+            target_sources(bof3-classic PRIVATE "$<TARGET_OBJECTS:${runtime}>")
+        endforeach()
+        target_link_options(bof3-classic PRIVATE "/EXPORT:SsFCALL,DATA")
+    else()
+        set_property(TARGET bof3-classic PROPERTY LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,bof3_machine,bof3_psx,psyz")
+        if(APPLE)
+            target_link_options(bof3-classic PRIVATE -Wl,-u,_SsFCALL -Wl,-export_dynamic)
+        endif()
     endif()
 endif()
 target_compile_definitions(bof3-classic PRIVATE BOF3_VERSION="${PROJECT_VERSION}")
@@ -64,7 +69,7 @@ target_link_libraries(
 )
 
 set(_classic_link_args "")
-if(NOT MSVC AND NOT APPLE)
+if(NOT MSVC AND NOT APPLE AND NOT ANDROID)
     list(APPEND _classic_link_args -static-libstdc++ -static-libgcc)
     if(MINGW)
         # Keep winpthread static regardless of link order and omit GCC runtime archives from the import lib.
@@ -84,7 +89,7 @@ endif()
 if(BUILD_TESTING)
     add_executable(classic_test "${PROJECT_SOURCE_DIR}/tests/app/classic_test.cpp")
     set_target_properties(classic_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
-    target_link_libraries(classic_test PRIVATE bof3_classic_config ${_classic_psx_link} SDL3::SDL3-static bof3_warnings)
+    target_link_libraries(classic_test PRIVATE bof3_classic_config ${_classic_psx_link} SDL3::SDL3 bof3_warnings)
     target_link_options(classic_test PRIVATE ${_classic_link_args})
     add_test(NAME classic_test COMMAND classic_test)
     add_test(NAME classic_software COMMAND classic_test --software)
