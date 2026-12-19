@@ -123,6 +123,9 @@ cmake --build --preset linux-x64 --target bof3-classic bof3_game_module --parall
 ctest --preset linux-x64 --output-on-failure
 ```
 
+[CI runners](docs/ci.md) describes the self-hosted runner policy, gated profiles and macOS
+cross-compile limit.
+
 [Building Classic](https://github.com/raulcorreia7/bof3-classic/blob/main/docs/building.md) covers
 installing, offline builds and pinned dependency checkouts. The
 [changelog](CHANGELOG.md) lists each release.
