@@ -2,7 +2,7 @@
 # Install the latest Breath of Fire III Classic release for desktop Linux / Steam Deck.
 #
 #   bash install.sh            # install or update to the newest published release
-#   bash install.sh v0.2.2     # install a specific tag
+#   bash install.sh v0.4.3     # install a specific tag
 #   INSTALL_DIR=~/games/bof3 bash install.sh
 #
 # Downloads the linux-x64 tarball from the bof3-classic releases and unpacks it into
