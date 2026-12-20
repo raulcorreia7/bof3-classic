@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-20
+
+### For Developers
+
+- Keep GCC array-bounds diagnostics as warnings for decompiled native overlay code in Release
+  builds, where the original game copies past a five-byte name row.
+
 ## [0.4.2] - 2026-12-20
 
 ### For Developers
