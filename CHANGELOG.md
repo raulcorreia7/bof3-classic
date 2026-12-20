@@ -2,6 +2,39 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
+### For Gamers
+
+- Added an Android build and launcher: on first launch, choose the folder containing the US
+  Redump CUE and both BIN tracks; the app verifies and copies the disc into its private storage,
+  then starts *Breath of Fire III* fullscreen. The launcher passes the imported disc as the
+  game's positional argument, so later launches go straight into the game.
+- Fixed a crash at the Mt. Boumore elevator in area 099 by restoring the area 099 refresh-camera
+  callback to its function table, and advanced battle panel views by the panel task stride.
+- Added a Breath of Fire III Classic video to the README.
+
+### For Developers
+
+- Added Android build support behind `BOF3_ANDROID_APP`, the `android-arm64` CMake preset,
+  `make android` / `make android-test`, and `android/build.py` to package a Classic SDL3 Activity
+  APK. Host tests cover SDK/NDK discovery, manifest/activity wiring, and disc import. For
+  Android, Classic is built as a shared library against shared SDL3, stores its files in app
+  internal storage, and carries Bionic/PsyQ compatibility shims; imported disc tracks are
+  verified against the pinned disc manifest.
+- Updated `third_party/bof3-decomp` to `9eb1758e64` (including the area 099 callback-table fix,
+  battle panel task-stride fix, and header/alias/bounds refactors).
+- Moved the desktop workflow to self-hosted runners selected through `SELF_HOSTED_*_RUNNER`
+  repository variables, with a target plan job, a `windows-x64-msvc-wine` verification job,
+  visible notices for unconfigured runners, and `publish` gated on every variable and job;
+  documented the runner policy and macOS cross-compile limit in `docs/ci.md`. macOS targets still
+  require a Darwin host and skip native build/verification when scheduled on the Linux osxcross
+  runner.
+- Parallelized `make format` across available cores with `xargs -P` and removed the two-worker
+  cap on `make lint`.
+- Trimmed redundant tests: removed duplicate `--version`/`--build-info`/`--help` subprocess
+  tests and bit-exact static assertions already covered elsewhere.
+
 ## [0.3.2] - 2026-12-18
 
 ### For Developers

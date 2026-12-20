@@ -399,16 +399,38 @@ jobs:
         run: |
           sha256sum bof3-classic-*.tar.gz bof3-classic-*.zip | tee SHA256SUMS.txt
           version="${TAG#v}"
-          cat > ../notes.md <<EOF
-          *Breath of Fire III* Classic, version $version. You need your own copy of the US
-          disc (SLUS-00422) as a \`.cue\`/\`.bin\` image or an extracted folder; no game data
-          ships here.
-
-          Download the archive for your platform (Linux x64/arm64, macOS x64/arm64 or
-          Windows x64), unpack it and run \`bof3-classic\` with the disc as its argument.
-
-          Verify a download with \`sha256sum --check --ignore-missing SHA256SUMS.txt\`.
-          EOF
+          platforms=""
+          for entry in \
+            linux-x64:"Linux x64" linux-arm64:"Linux arm64" \
+            macos-x64:"macOS x64" macos-arm64:"macOS arm64" \
+            windows-x64:"Windows x64"
+          do
+            target="${entry%%:*}"
+            name="${entry#*:}"
+            found=false
+            for archive in bof3-classic-*-"$target".tar.gz bof3-classic-*-"$target".zip; do
+              if [ -f "$archive" ]; then found=true; fi
+            done
+            if [ "$found" = true ]; then
+              if [ -z "$platforms" ]; then
+                platforms="$name"
+              else
+                platforms="$platforms, $name"
+              fi
+            fi
+          done
+          {
+            printf '*Breath of Fire III* Classic, version %s. You need your own copy of the US\n' "$version"
+            printf 'disc (SLUS-00422) as a `.cue`/`.bin` image or an extracted folder; no game data\n'
+            printf 'ships here.\n\n'
+            if [ -n "$platforms" ]; then
+              printf 'Download the archive for your platform (%s), unpack it and run\n' "$platforms"
+            else
+              printf 'Download the archive for your platform, unpack it and run\n'
+            fi
+            printf '`bof3-classic` with the disc as its argument.\n\n'
+            printf 'Verify a download with `sha256sum --check --ignore-missing SHA256SUMS.txt`.\n'
+          } > ../notes.md
           cat ../notes.md
 
       - name: Create Draft GitHub Release
