@@ -31,10 +31,16 @@ gh release download "$TAG" -R "$REPO" -p "$asset" -D "$tmp" --clobber || {
 }
 
 mkdir -p "$INSTALL_DIR"
-tar -xzf "$tmp/$asset" -C "$tmp"
-inner="$(find "$tmp" -mindepth 1 -maxdepth 1 -type d | head -1)"
-[ -n "$inner" ] && inner="$inner/"
-cp -a "$inner". "$INSTALL_DIR/"
+stage="$tmp/stage"
+mkdir -p "$stage"
+tar -xzf "$tmp/$asset" -C "$stage"
+entries="$(find "$stage" -mindepth 1 -maxdepth 1)"
+[ -n "$entries" ] || { echo "install.sh: $asset is empty" >&2; exit 1; }
+# Release archives are flat; older archives wrap their contents in one directory.
+if [ "$(printf '%s\n' "$entries" | wc -l)" -eq 1 ] && [ -d "$entries" ]; then
+    stage="$entries"
+fi
+cp -a "$stage/." "$INSTALL_DIR/"
 chmod +x "$INSTALL_DIR/bof3-classic" 2>/dev/null || true
 
 # Icon + desktop entry.
