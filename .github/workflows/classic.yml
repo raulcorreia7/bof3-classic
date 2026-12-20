@@ -16,8 +16,7 @@ concurrency:
 
 jobs:
   nightly-check:
-    if: vars.SELF_HOSTED_LINUX_RUNNER != ''
-    runs-on: ${{ vars.SELF_HOSTED_LINUX_RUNNER }}
+    runs-on: ${{ (github.actor == github.repository_owner && vars.SELF_HOSTED_LINUX_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     outputs:
       run: ${{ steps.check.outputs.run }}
@@ -40,8 +39,8 @@ jobs:
 
   plan:
     needs: nightly-check
-    if: needs.nightly-check.outputs.run == 'true' && vars.SELF_HOSTED_LINUX_RUNNER != ''
-    runs-on: ${{ vars.SELF_HOSTED_LINUX_RUNNER }}
+    if: needs.nightly-check.outputs.run == 'true'
+    runs-on: ${{ (github.actor == github.repository_owner && vars.SELF_HOSTED_LINUX_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.targets.outputs.matrix }}
@@ -53,37 +52,47 @@ jobs:
           LINUX_ARM64: ${{ vars.SELF_HOSTED_LINUX_ARM64_RUNNER }}
           WINDOWS: ${{ vars.SELF_HOSTED_WINDOWS_RUNNER }}
           MACOS: ${{ vars.SELF_HOSTED_MACOS_RUNNER }}
+          MACOS_X64: ${{ vars.SELF_HOSTED_MACOS_X64_RUNNER }}
         run: |
           python3 - <<'PY'
           import json, os
 
-          entries = [
-              {"target": "linux-x64", "runner": os.environ["LINUX"], "shell": "bash"},
-          ]
           notices = []
-          if os.environ.get("LINUX_ARM64"):
-              entries.append(
-                  {"target": "linux-arm64", "runner": os.environ["LINUX_ARM64"], "shell": "bash"}
-              )
-          else:
-              notices.append("Linux arm64 runner is not configured; skipping linux-arm64.")
-          if os.environ.get("WINDOWS"):
-              entries.append(
-                  {"target": "windows-x64", "runner": os.environ["WINDOWS"], "shell": "msys2 {0}"}
-              )
-          else:
-              notices.append("Windows runner is not configured; skipping windows-x64.")
-          if os.environ.get("MACOS"):
-              entries.extend(
-                  [
-                      {"target": "macos-x64", "runner": os.environ["MACOS"], "shell": "bash"},
-                      {"target": "macos-arm64", "runner": os.environ["MACOS"], "shell": "bash"},
-                  ]
-              )
-          else:
-              notices.append("macOS runner is not configured; skipping macOS targets.")
+
+          def runner(variable: str, hosted: str, label: str) -> str:
+              configured = os.environ.get(variable, "")
+              if configured:
+                  return configured
+              notices.append(f"{label} uses GitHub-hosted {hosted}.")
+              return hosted
+
+          entries = [
+              {
+                  "target": "linux-x64",
+                  "runner": runner("LINUX", "ubuntu-24.04", "Linux x64"),
+                  "shell": "bash",
+              },
+              {
+                  "target": "linux-arm64",
+                  "runner": runner("LINUX_ARM64", "ubuntu-24.04-arm", "Linux arm64"),
+                  "shell": "bash",
+              },
+              {
+                  "target": "windows-x64",
+                  "runner": runner("WINDOWS", "windows-2025", "Windows x64"),
+                  "shell": "msys2 {0}",
+              },
+          ]
+          macos_runner = runner("MACOS", "macos-15", "macOS arm64")
+          macos_x64 = runner("MACOS_X64", "macos-15-intel", "macOS x64")
+          entries.extend(
+              [
+                  {"target": "macos-x64", "runner": macos_x64, "shell": "bash"},
+                  {"target": "macos-arm64", "runner": macos_runner, "shell": "bash"},
+              ]
+          )
           for notice in notices:
-              print(f"::notice title=Profile runner unavailable::{notice}")
+              print(f"::notice title=Runner fallback::{notice}")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               print("matrix=" + json.dumps({"include": entries}, separators=(",", ":")), file=out)
           PY
@@ -373,15 +382,14 @@ jobs:
     needs: [nightly-check, build, windows-msvc-wine]
     if: >-
       ${{
-        vars.SELF_HOSTED_LINUX_RUNNER != ''
-        && vars.SELF_HOSTED_LINUX_ARM64_RUNNER != ''
-        && vars.SELF_HOSTED_WINDOWS_RUNNER != ''
-        && vars.SELF_HOSTED_MACOS_RUNNER != ''
-        && vars.SELF_HOSTED_MSVC_RUNNER != ''
+        !cancelled()
+        && needs.nightly-check.outputs.run == 'true'
+        && needs.build.result == 'success'
+        && (needs.windows-msvc-wine.result == 'success' || needs.windows-msvc-wine.result == 'skipped')
         && (startsWith(github.ref, 'refs/tags/v')
           || (github.event_name == 'schedule' && needs.nightly-check.outputs.run == 'true'))
       }}
-    runs-on: ${{ vars.SELF_HOSTED_LINUX_RUNNER }}
+    runs-on: ${{ (github.actor == github.repository_owner && vars.SELF_HOSTED_LINUX_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 15
     permissions:
       contents: write

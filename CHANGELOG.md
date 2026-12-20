@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-20
+
+### For Developers
+
+- Release builds fall back to GitHub-hosted Linux x64/arm64, macOS x64/arm64 and Windows x64
+  runners when the self-hosted runner variables are unset, so version releases package every
+  desktop target.
+
 ## [0.4.0] - 2026-12-20
 
 ### For Gamers
