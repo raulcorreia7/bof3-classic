@@ -6,7 +6,7 @@ GAME_BIN := $(BUILD_DIR)/bin/bof3-classic
 CMAKE_ARGS ?=
 JOBS ?= $(shell nproc 2>/dev/null || echo 4)
 LINT_JOBS ?=
-override LINT_WORKERS := $(if $(filter 1,$(JOBS) $(LINT_JOBS) $(HEAVY_JOBS)),1,2)
+override LINT_WORKERS := $(or $(LINT_JOBS),$(HEAVY_JOBS),$(JOBS))
 DISC ?=
 CLANG_FORMAT ?= $(shell command -v clang-format || echo "uvx --quiet clang-format@20.1.8")
 CLANG_TIDY ?= clang-tidy
@@ -75,7 +75,7 @@ android-test: ## Test Android disc import and SDK discovery on host.
 ##@ Check
 format: ## Format C/C++ sources; CHECK=1 only verifies.
 	@git ls-files -z 'src/*.c' 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h' | \
-		xargs -0 -r $(CLANG_FORMAT) $(if $(filter 1,$(CHECK)),--dry-run --Werror,-i)
+		xargs -0 -r -P $(JOBS) -n 32 $(CLANG_FORMAT) $(if $(filter 1,$(CHECK)),--dry-run --Werror,-i)
 
 format-check: ## Verify C/C++ formatting.
 	$(MAKE) format CHECK=1
