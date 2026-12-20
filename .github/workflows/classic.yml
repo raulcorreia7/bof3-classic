@@ -121,6 +121,7 @@ jobs:
 
       - name: Check macOS host
         id: host
+        shell: bash
         run: |
           if [[ "$TARGET" == macos-* && "$RUNNER_OS" != macOS ]]; then
             echo "native=false" >> "$GITHUB_OUTPUT"

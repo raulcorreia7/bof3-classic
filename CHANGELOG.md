@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-20
+
+### For Developers
+
+- Run the macOS host check with Bash on Windows, before MSYS2 is initialized, so hosted Windows
+  runners package Classic successfully.
+
 ## [0.4.1] - 2026-12-20
 
 ### For Developers
