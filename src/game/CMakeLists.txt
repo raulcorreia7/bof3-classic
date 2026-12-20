@@ -19,6 +19,12 @@ set(BOF3_DECOMP_NATIVE_WIDESCREEN OFF CACHE BOOL "" FORCE)
 set(BOF3_DECOMP_GENERATOR_PYTHON "${Python3_EXECUTABLE}" CACHE FILEPATH "" FORCE)
 add_subdirectory("${decomp_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/decomp" EXCLUDE_FROM_ALL)
 
+# Decompiled overlay code intentionally copies past a five-byte name row and trips
+# GCC 13's array-bounds diagnostic in Release builds; keep the warning, not -Werror.
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(native_game PRIVATE -Wno-error=array-bounds)
+endif()
+
 # Keep the original interpreter behind the contiguous stream adapter.
 set_property(
     SOURCE "${CMAKE_CURRENT_BINARY_DIR}/decomp/native/emi+etc+game+00/engine+area+map+area_setup_script.c"
