@@ -5,14 +5,19 @@ Build Classic from source to change the port or run its tests. Players can use t
 
 ## Requirements
 
-- A C and C++23 toolchain with `std::format` (64-bit, or 32-bit x86 MSVC on Windows)
-- Git, CMake 3.28 or newer, and Ninja
+- A C and C++23 toolchain with `std::format` (64-bit, or 32-bit x86 MSVC on Windows); tested with
+  GCC 16.2.1 / Clang 23.1.7 locally, GCC 15.3 / Clang 22.1 on Ubuntu 26.10
+- Git, CMake 3.28 or newer, and Ninja (tested with CMake 4.5)
 - Python 3.12 or newer with PyYAML
 - `glslangValidator`
 
-On Linux, install the development packages for your window system and audio devices so SDL can
-build its drivers. On Windows, use either a Visual Studio x64 or x86 Developer shell with the MSVC
-presets (`cmake --preset windows-x64-msvc`, `windows-x64-msvc-release`, `windows-x86-msvc`, or
+Linux release archives keep the Ubuntu 24.04 glibc 2.39 baseline so they run on SteamOS/Steam Deck
+(Ubuntu 26.10 requires glibc 2.44 and does not start on SteamOS 3.8); newer compilers are supported
+when their runtime and sysroot remain on that baseline.
+
+On Linux, install the development packages for your window system and audio devices so SDL can build
+its drivers. On Windows, use either a Visual Studio x64 or x86 Developer shell with the MSVC presets
+(`cmake --preset windows-x64-msvc`, `windows-x64-msvc-release`, `windows-x86-msvc`, or
 `windows-x86-msvc-release`) or an MSYS2 MinGW-w64 shell (`cmake --preset windows-x64-mingw`) with
 the compiler, Python, CMake, Ninja, Git and glslang on `PATH`. For Linux cross-builds through
 `msvc-wine`, use `windows-x64-msvc-wine` or `windows-x86-msvc-wine`.
