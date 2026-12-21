@@ -1,0 +1,46 @@
+name: check
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  linux-x64:
+    runs-on: >-
+      ${{
+        (github.event_name == 'pull_request'
+          && github.event.pull_request.head.repo.full_name != github.repository)
+        && 'ubuntu-26.04'
+        || (github.actor == github.repository_owner
+          && vars.SELF_HOSTED_LINUX_RUNNER != ''
+          && vars.SELF_HOSTED_LINUX_RUNNER)
+        || 'ubuntu-26.04'
+      }}
+    timeout-minutes: 30
+    env:
+      SDL_VIDEO_DRIVER: offscreen
+      SDL_AUDIO_DRIVER: dummy
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Install Linux build tools and SDL dependencies (GitHub-hosted fallback)
+        if: runner.environment != 'self-hosted'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build gcc g++ glslang-tools python3-yaml ccache \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
+            libxss-dev libxtst-dev libasound2-dev libwayland-dev libxkbcommon-dev wayland-protocols
+      - name: Build, verify headers and test
+        run: |
+          make build JOBS="$(nproc)"
+          make headers JOBS="$(nproc)"
+          make test JOBS="$(nproc)"

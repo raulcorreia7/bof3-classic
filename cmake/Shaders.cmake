@@ -1,20 +1,39 @@
-find_program(GLSLANG_VALIDATOR glslangValidator REQUIRED)
-set(_header "#pragma once\n#include <cstddef>\n#include <cstdint>\nnamespace host {\n")
+# Compile the GLSL shaders to a SPIR-V header at build time when glslang is available.
+find_program(BOF3_GLSLANG_VALIDATOR glslangValidator)
+
+set(_bof3_shader_sources "")
 foreach(_name IN ITEMS Psx Clear Present)
     foreach(_stage IN ITEMS Vert Frag)
         string(TOLOWER "${_name}.${_stage}" _shader)
-        set(_source "${CMAKE_CURRENT_SOURCE_DIR}/video/shaders/${_shader}.glsl")
-        set(_output "${CMAKE_CURRENT_BINARY_DIR}/${_shader}.spv")
-        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_source}")
-        execute_process(
-            COMMAND "${GLSLANG_VALIDATOR}" -V --target-env vulkan1.0 "${_source}" -o "${_output}"
-            COMMAND_ERROR_IS_FATAL ANY
-        )
-        file(READ "${_output}" _bytes HEX)
-        string(REGEX REPLACE "(..)" "0x\\1," _bytes "${_bytes}")
-        set(_id "k${_name}${_stage}Spv")
-        string(APPEND _header "inline constexpr std::uint8_t ${_id}[] = {${_bytes}};\n")
-        string(APPEND _header "inline constexpr std::size_t ${_id}Len = sizeof(${_id});\n")
+        list(APPEND _bof3_shader_sources "${CMAKE_CURRENT_SOURCE_DIR}/video/shaders/${_shader}.glsl")
     endforeach()
 endforeach()
-file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/platform/video/psx_spv.h" CONTENT "${_header}}\n")
+set(_bof3_shader_script "${PROJECT_SOURCE_DIR}/tools/build_shaders.py")
+
+if(BOF3_GLSLANG_VALIDATOR)
+    set(_bof3_generated_dir "${CMAKE_CURRENT_BINARY_DIR}/generated")
+    set(_bof3_spv_header "${_bof3_generated_dir}/platform/video/psx_spv.h")
+    set(_bof3_spv_stamp "${_bof3_generated_dir}/platform/video/psx_spv.stamp")
+    add_custom_command(
+        OUTPUT "${_bof3_spv_header}" "${_bof3_spv_stamp}"
+        COMMAND
+            "${Python3_EXECUTABLE}" "${_bof3_shader_script}"
+            --glslang "${BOF3_GLSLANG_VALIDATOR}"
+            --output "${_bof3_spv_header}"
+            --stamp "${_bof3_spv_stamp}"
+        DEPENDS "${_bof3_shader_script}" ${_bof3_shader_sources}
+        COMMENT "Compiling GLSL shaders to SPIR-V"
+        VERBATIM
+    )
+    add_custom_target(bof3_shaders DEPENDS "${_bof3_spv_header}" "${_bof3_spv_stamp}")
+    add_dependencies(bof3_host bof3_shaders)
+    target_sources(bof3_host PRIVATE "${_bof3_spv_header}")
+    target_include_directories(bof3_host BEFORE PRIVATE "${_bof3_generated_dir}")
+else()
+    message(
+        WARNING
+            "glslangValidator not found: using checked-in precompiled GLSL shaders. "
+            "Install glslangValidator to rebuild them from src/platform/video/shaders/*.glsl."
+    )
+    target_sources(bof3_host PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/video/psx_spv.h")
+endif()

@@ -116,10 +116,10 @@ To play, you need your US disc and a release for Linux (x64 or arm64), macOS (x6
 Windows x64. Vulkan is optional: Classic falls back to software rendering. The Linux x64 archive
 runs on Steam Deck (SteamOS 3.8+, desktop or Game Mode via Add a Non-Steam Game).
 
-To build, you need a C++23 toolchain, CMake 3.28+, Ninja, Python 3.12+ with PyYAML and
-`glslangValidator`. The tree is tested with GCC 16.2.1/Clang 23.1.7 locally, GCC 15.3/Clang 22.1 on
-Ubuntu 26.10, and GCC 14 on the Ubuntu 24.04 release baseline; Linux release archives keep glibc
-2.39 for SteamOS.
+To build, you need a C++23 toolchain, CMake 3.28+, Ninja and Python 3.12+ with PyYAML;
+`glslangValidator` is optional and rebuilds the GLSL shaders. The tree is tested with GCC
+16.2.1/Clang 23.1.7 locally, GCC 15.3/Clang 22.1 on Ubuntu 26.10, and GCC 14 on the Ubuntu 24.04
+release baseline; Linux release archives keep glibc 2.39 for SteamOS.
 [Building Classic](https://github.com/raulcorreia7/bof3-classic/blob/main/docs/building.md#requirements)
 lists the full set per platform.
 

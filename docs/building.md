@@ -9,7 +9,8 @@ Build Classic from source to change the port or run its tests. Players can use t
   GCC 16.2.1 / Clang 23.1.7 locally, GCC 15.3 / Clang 22.1 on Ubuntu 26.10
 - Git, CMake 3.28 or newer, and Ninja (tested with CMake 4.5)
 - Python 3.12 or newer with PyYAML
-- `glslangValidator`
+- `glslangValidator` to rebuild the GLSL shaders (optional; the checked-in precompiled shaders are
+  used when it is missing)
 
 Linux release archives keep the Ubuntu 24.04 glibc 2.39 baseline so they run on SteamOS/Steam Deck
 (Ubuntu 26.10 requires glibc 2.44 and does not start on SteamOS 3.8); newer compilers are supported
@@ -50,8 +51,8 @@ The install copies the executable, the game module (`game.so`, `game.dylib` or `
 `README.md`, `CHANGELOG.md`, `LICENSE`, `NOTICE` and `NOTICE-game`.
 
 `bof3-classic --version` prints the version, short Git commit and build type. `--build-info` adds
-the full commit hash, compiler and build target. The commit is read from Git at configure time and
-refreshed after new commits. When building outside a Git checkout, pass
+the full commit hash, compiler and build target. The commit is read from Git at build time and
+refreshed after new commits without reconfiguring. When building outside a Git checkout, pass
 `-DBOF3_BUILD_COMMIT=<full commit SHA>` to stamp the release commit; otherwise the commit is shown
 as `unknown`.
 
@@ -73,10 +74,14 @@ cloning (a source archive of the repository does not contain them):
 git submodule update --init
 ```
 
-Configuring then downloads nothing. It compiles six GLSL shaders and generates native game sources
-in the build directory. `third_party/bof3-decomp` is used when initialized, falling back to a
-sibling `../decomp` checkout otherwise. To build from other source trees, pass absolute paths at
-configure time:
+Configuring then downloads nothing and generates native game sources in the build directory. The
+build compiles six GLSL shaders at build time when `glslangValidator` is available; otherwise it
+uses the checked-in precompiled shader header. Classic uses the shared `formats::memcard` leaf from
+an installed `Formats` package, a sibling `formats/` source tree, or the pinned public `bof3-core`,
+`bof3-sdk` and `bof3-formats` repositories. Set `BOF3_SHARED_ROOT`, `BOF3_FORMATS_DIR`, or
+`CMAKE_PREFIX_PATH` to choose a local package.
+`third_party/bof3-decomp` is used when initialized, falling back to a sibling `../decomp` checkout
+otherwise. To build from other source trees, pass absolute paths at configure time:
 
 ```sh
 cmake --preset linux-x64 \

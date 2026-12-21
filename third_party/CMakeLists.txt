@@ -154,6 +154,7 @@ set_source_files_properties(
 )
 
 add_library(psyz STATIC ${PSYZ_SOURCES})
+bof3_disable_ipo(psyz)
 set_target_properties(
     psyz
     PROPERTIES
