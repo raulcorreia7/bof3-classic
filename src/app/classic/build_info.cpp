@@ -1,5 +1,7 @@
 #include "app/classic/build_info.h"
 
+#include "app/classic/build_info_git.h"
+
 #ifndef BOF3_VERSION
   #define BOF3_VERSION "0.0.0"
 #endif

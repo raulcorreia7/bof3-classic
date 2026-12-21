@@ -4,9 +4,16 @@ option(BOF3_CCACHE "Use ccache compiler launcher when available" ON)
 option(BOF3_UNITY_BUILD "Enable CMake UNITY_BUILD for faster Release/non-tidy builds" OFF)
 option(BOF3_LTO "Enable IPO/LTO for Release builds when supported" ON)
 set(BOF3_LTO_JOBS "2" CACHE STRING "Maximum parallel GCC LTO workers for Release links")
-set(BOF3_LINK_JOBS "1" CACHE STRING "Maximum concurrent Ninja link jobs for Release builds")
+set(BOF3_LINK_JOBS "1" CACHE STRING "Maximum concurrent Ninja final link jobs for shipped Release binaries")
 option(BOF3_FAST_LINKER "Use mold or lld linker on Linux when available" ON)
 set(BOF3_PORT_ARCH "" CACHE STRING "Optional -march=<arch> applied to port targets only (e.g. x86-64-v3)")
+
+set(BOF3_PCH "AUTO" CACHE STRING "Precompiled headers: AUTO, ON, OFF")
+set_property(CACHE BOF3_PCH PROPERTY STRINGS AUTO ON OFF)
+string(TOUPPER "${BOF3_PCH}" _bof3_pch_mode)
+if(NOT _bof3_pch_mode MATCHES "^(AUTO|ON|OFF)$")
+    message(FATAL_ERROR "Invalid BOF3_PCH='${BOF3_PCH}'; expected AUTO, ON, or OFF")
+endif()
 
 if(
     BOF3_CCACHE
@@ -18,6 +25,19 @@ if(
         set(CMAKE_C_COMPILER_LAUNCHER "${_bof3_ccache}")
         set(CMAKE_CXX_COMPILER_LAUNCHER "${_bof3_ccache}")
     endif()
+endif()
+# ccache cannot cache PCH compiles without relaxing #define checks; keep builds cacheable.
+if(
+    _bof3_pch_mode STREQUAL "OFF"
+    OR (
+        _bof3_pch_mode STREQUAL "AUTO"
+        AND (
+            CMAKE_C_COMPILER_LAUNCHER MATCHES "ccache"
+            OR CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache"
+        )
+    )
+)
+    set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
 endif()
 
 set(_bof3_fast_ld_flag "")
@@ -61,19 +81,41 @@ if(
     set(CMAKE_UNITY_BUILD ON)
 endif()
 
+set(_bof3_ipo_enabled FALSE)
 if(BOF3_LTO AND NOT MINGW AND CMAKE_BUILD_TYPE STREQUAL "Release")
     include(CheckIPOSupported)
     check_ipo_supported(RESULT _bof3_ipo_supported OUTPUT _bof3_ipo_error)
     if(_bof3_ipo_supported)
-        set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
-        if(
-            (CMAKE_C_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-            AND NOT BOF3_LTO_JOBS STREQUAL ""
-        )
-            add_link_options($<$<CONFIG:Release>:-flto=${BOF3_LTO_JOBS}>)
-        endif()
+        set(_bof3_ipo_enabled TRUE)
     endif()
 endif()
+
+# Opt first-party runtime libraries and shipped binaries into Release LTO explicitly; tests,
+# fixtures, SDL, psyz and decomp stay non-LTO.
+function(bof3_enable_release_lto target)
+    if(NOT TARGET "${target}" OR NOT _bof3_ipo_enabled)
+        return()
+    endif()
+    set_target_properties("${target}" PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+    if(
+        (CMAKE_C_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        AND NOT BOF3_LTO_JOBS STREQUAL ""
+    )
+        target_link_options("${target}" PRIVATE $<$<CONFIG:Release>:-flto=${BOF3_LTO_JOBS}>)
+    endif()
+endfunction()
+
+function(bof3_disable_ipo target)
+    if(NOT TARGET "${target}")
+        return()
+    endif()
+    set_target_properties(
+        "${target}"
+        PROPERTIES
+            INTERPROCEDURAL_OPTIMIZATION OFF
+            INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF
+    )
+endfunction()
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT MSVC)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR MINGW)
@@ -85,14 +127,23 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT MSVC)
     endif()
 endif()
 
+set(_bof3_link_pool_enabled FALSE)
 if(
     CMAKE_BUILD_TYPE STREQUAL "Release"
     AND CMAKE_GENERATOR MATCHES "Ninja"
     AND NOT BOF3_LINK_JOBS STREQUAL ""
 )
-    set_property(GLOBAL APPEND PROPERTY JOB_POOLS "link=${BOF3_LINK_JOBS}")
-    set(CMAKE_JOB_POOL_LINK link)
+    set_property(GLOBAL APPEND PROPERTY JOB_POOLS "bof3_final_link=${BOF3_LINK_JOBS}")
+    set(_bof3_link_pool_enabled TRUE)
 endif()
+
+# Only the shipped binaries are serialized; archives and non-LTO test links stay parallel.
+function(bof3_serialize_final_link target)
+    if(NOT TARGET "${target}" OR NOT _bof3_link_pool_enabled)
+        return()
+    endif()
+    set_property(TARGET "${target}" PROPERTY JOB_POOL_LINK bof3_final_link)
+endfunction()
 
 add_library(bof3_warnings INTERFACE)
 target_compile_features(bof3_warnings INTERFACE cxx_std_23)

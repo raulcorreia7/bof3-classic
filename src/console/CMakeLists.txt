@@ -18,6 +18,7 @@ set(_psx_sources
     cdrom/disc_cue.cpp
     cdrom/disc_tree.cpp
     memcard.cpp
+    memcard_leaf.cpp
     spu/spu.cpp
 )
 
@@ -70,6 +71,8 @@ target_link_libraries(
         bof3_psx_backend_headers
         bof3_minicoro
 )
+target_link_libraries(bof3_psx PRIVATE formats::memcard)
+bof3_enable_release_lto(bof3_psx)
 if(WIN32 AND NOT MSVC)
     target_compile_options(bof3_psx PRIVATE -Wno-array-bounds)
 endif()

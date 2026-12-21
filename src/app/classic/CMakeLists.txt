@@ -8,6 +8,7 @@ else()
 endif()
 
 add_library(bof3_classic_config STATIC config.cpp build_info.cpp)
+bof3_add_build_info_header(bof3_classic_config)
 target_sources(
     bof3_classic_config
     PUBLIC
@@ -19,7 +20,7 @@ set_source_files_properties(
     build_info.cpp
     PROPERTIES
         COMPILE_DEFINITIONS
-            "BOF3_VERSION=\"${PROJECT_VERSION}\";BOF3_GIT_COMMIT=\"${BOF3_GIT_COMMIT}\";BOF3_GIT_COMMIT_FULL=\"${BOF3_GIT_COMMIT_FULL}\";BOF3_BUILD_TYPE=\"${BOF3_BUILD_TYPE_EXPR}\";BOF3_COMPILER=\"${BOF3_COMPILER_STRING}\";BOF3_BUILD_TARGET=\"${BOF3_BUILD_TARGET}\""
+            "BOF3_VERSION=\"${PROJECT_VERSION}\";BOF3_BUILD_TYPE=\"${BOF3_BUILD_TYPE_EXPR}\";BOF3_COMPILER=\"${BOF3_COMPILER_STRING}\";BOF3_BUILD_TARGET=\"${BOF3_BUILD_TARGET}\""
 )
 target_link_libraries(
     bof3_classic_config
@@ -27,6 +28,7 @@ target_link_libraries(
     PRIVATE ${_classic_psx_link} bof3_warnings
 )
 target_include_directories(bof3_classic_config PUBLIC "${PROJECT_SOURCE_DIR}/src")
+bof3_enable_release_lto(bof3_classic_config)
 
 if(BOF3_ANDROID_APP)
     add_library(bof3-classic SHARED main.cpp)
@@ -57,6 +59,8 @@ else()
         endif()
     endif()
 endif()
+bof3_enable_release_lto(bof3-classic)
+bof3_serialize_final_link(bof3-classic)
 target_compile_definitions(bof3-classic PRIVATE BOF3_VERSION="${PROJECT_VERSION}")
 target_link_libraries(
     bof3-classic
@@ -88,6 +92,7 @@ endif()
 
 if(BUILD_TESTING)
     add_executable(classic_test "${PROJECT_SOURCE_DIR}/tests/app/classic_test.cpp")
+    bof3_disable_ipo(classic_test)
     set_target_properties(classic_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
     target_link_libraries(classic_test PRIVATE bof3_classic_config ${_classic_psx_link} SDL3::SDL3 bof3_warnings)
     target_link_options(classic_test PRIVATE ${_classic_link_args})
@@ -105,18 +110,22 @@ if(BUILD_TESTING)
     )
 
     add_library(classic_valid_module SHARED "${PROJECT_SOURCE_DIR}/tests/runtime/fixtures/valid_game_module.cpp")
+    bof3_disable_ipo(classic_valid_module)
     target_link_libraries(classic_valid_module PRIVATE $<COMPILE_ONLY:bof3_machine> bof3_warnings)
     set_target_properties(classic_valid_module PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules")
 
     add_library(classic_bad_abi_module SHARED "${PROJECT_SOURCE_DIR}/tests/runtime/fixtures/bad_abi_game_module.cpp")
+    bof3_disable_ipo(classic_bad_abi_module)
     target_link_libraries(classic_bad_abi_module PRIVATE $<COMPILE_ONLY:bof3_machine> bof3_warnings)
     set_target_properties(classic_bad_abi_module PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules")
 
     add_library(classic_no_entry_module SHARED "${PROJECT_SOURCE_DIR}/tests/runtime/fixtures/no_entry_game_module.cpp")
+    bof3_disable_ipo(classic_no_entry_module)
     target_link_libraries(classic_no_entry_module PRIVATE bof3_warnings)
     set_target_properties(classic_no_entry_module PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules")
 
     add_executable(classic_game_module_test "${PROJECT_SOURCE_DIR}/tests/runtime/game_module_test.cpp")
+    bof3_disable_ipo(classic_game_module_test)
     set_target_properties(classic_game_module_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
     target_link_libraries(classic_game_module_test PRIVATE bof3_machine bof3_host bof3_warnings)
     target_link_options(classic_game_module_test PRIVATE ${_classic_link_args})
