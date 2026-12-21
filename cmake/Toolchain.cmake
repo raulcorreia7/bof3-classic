@@ -75,13 +75,14 @@ if(BOF3_LTO AND NOT MINGW AND CMAKE_BUILD_TYPE STREQUAL "Release")
     endif()
 endif()
 
-if(
-    CMAKE_BUILD_TYPE STREQUAL "Release"
-    AND NOT MSVC
-    AND (CMAKE_SYSTEM_NAME STREQUAL "Linux" OR MINGW)
-)
-    # Release deliverables ship without a symbol table; debug/sanitizer builds keep symbols.
-    add_link_options($<$<CONFIG:Release>:-s>)
+if(CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT MSVC)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR MINGW)
+        # Release deliverables ship without a symbol table; debug/sanitizer builds keep symbols.
+        add_link_options($<$<CONFIG:Release>:-s>)
+    elseif(APPLE)
+        # macOS release deliverables keep only exported symbols, never local/debug symbols.
+        add_link_options($<$<CONFIG:Release>:-Wl,-x>)
+    endif()
 endif()
 
 if(

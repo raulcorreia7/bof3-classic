@@ -226,20 +226,28 @@ bool RunSetupParts(std::uint8_t* script, std::size_t size, std::span<const Nativ
     const std::uint8_t* bytes = script;
     std::size_t offset = 0;
     std::vector<std::uint8_t> joined;
+    const auto append = [&joined](const std::uint8_t* data, std::size_t count)
+    {
+        joined.reserve(joined.size() + count);
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            joined.push_back(data[i]);
+        }
+    };
     while (Bof3SetupPartEndsStream(bytes, size, &offset) == 0)
     {
         if (rest.empty())
         {
             return false;
         }
-        joined.insert(joined.end(), bytes, bytes + size);
+        append(bytes, size);
         bytes = static_cast<const std::uint8_t*>(rest.front().ptr);
         size = rest.front().size;
         rest = rest.subspan(1U);
     }
     if (!joined.empty())
     {
-        joined.insert(joined.end(), bytes, bytes + size);
+        append(bytes, size);
         script = joined.data();
     }
     Bof3RunContiguousSetup(script);
