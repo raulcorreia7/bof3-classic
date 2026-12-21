@@ -19,6 +19,12 @@ Classic is the faithful 1:1 PlayStation port of *Breath of Fire III* (US, `SLUS-
 - Before pushing, run `make format CHECK=1`, `make build`, `make lint`, and `make test` (or the
   narrower check for your platform/docs change), and report the commands you ran.
 
+## Release cadence
+
+Accumulate user-visible changes and cut substantial releases when a meaningful batch is ready.
+Avoid one-change minor or patch releases unless urgent (security, data loss, or a critical
+regression). Keep versions and changelogs coherent per repository.
+
 ## Engineering rules
 
 - Keep module boundaries explicit and one-directional; no hidden cross-layer calls or shared
