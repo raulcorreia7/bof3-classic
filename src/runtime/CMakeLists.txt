@@ -27,3 +27,4 @@ target_link_libraries(
     PRIVATE bof3_warnings
 )
 target_include_directories(bof3_machine PUBLIC "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/src/api")
+bof3_enable_release_lto(bof3_machine)

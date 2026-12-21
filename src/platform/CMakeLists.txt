@@ -33,8 +33,8 @@ target_link_libraries(
         bof3_warnings
 )
 target_include_directories(bof3_host PUBLIC "${PROJECT_SOURCE_DIR}/src")
+bof3_enable_release_lto(bof3_host)
 include("${PROJECT_SOURCE_DIR}/cmake/Shaders.cmake")
-target_include_directories(bof3_host BEFORE PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 if(WIN32 AND NOT MSVC)
     target_compile_options(bof3_host PRIVATE -Wno-array-bounds)
 endif()

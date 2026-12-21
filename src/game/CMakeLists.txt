@@ -1,5 +1,6 @@
 add_library(bof3_game STATIC game.cpp emi.cpp)
 target_link_libraries(bof3_game PUBLIC bof3_machine PRIVATE bof3_warnings)
+bof3_enable_release_lto(bof3_game)
 
 set(_prelude "${CMAKE_CURRENT_SOURCE_DIR}/port.h")
 
@@ -16,7 +17,36 @@ set(BOF3_DECOMP_NATIVE_PRELUDE "${_prelude}" CACHE FILEPATH "" FORCE)
 set(BOF3_DECOMP_NATIVE_COMPILE_DEFS "BOF3_PORT=1" CACHE STRING "" FORCE)
 set(BOF3_DECOMP_NATIVE_COMPILE_OPTIONS "${_native_game_opts}" CACHE STRING "" FORCE)
 set(BOF3_DECOMP_NATIVE_WIDESCREEN OFF CACHE BOOL "" FORCE)
-set(BOF3_DECOMP_GENERATOR_PYTHON "${Python3_EXECUTABLE}" CACHE FILEPATH "" FORCE)
+set(BOF3_NATIVE_EMIT_CACHE
+    "${PROJECT_SOURCE_DIR}/build/.cache/native-emit"
+    CACHE PATH
+    "Folder that keeps native.py emit output by input key; empty runs it on every configure")
+if(EXISTS "${PROJECT_SOURCE_DIR}/tools/decomp_python.py")
+    set_property(
+        DIRECTORY
+        APPEND
+        PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/tools/decomp_python.py"
+    )
+endif()
+if(Python3_EXECUTABLE AND BOF3_NATIVE_EMIT_CACHE)
+    set(_bof3_launcher_args
+        "\"${Python3_EXECUTABLE}\" \"${PROJECT_SOURCE_DIR}/tools/decomp_python.py\" --cache \"${BOF3_NATIVE_EMIT_CACHE}\"")
+    if(CMAKE_HOST_WIN32)
+        set(_bof3_launcher "${CMAKE_CURRENT_BINARY_DIR}/decomp-python.cmd")
+        file(CONFIGURE OUTPUT "${_bof3_launcher}" CONTENT "@${_bof3_launcher_args} %*\r\n" @ONLY)
+    else()
+        set(_bof3_launcher "${CMAKE_CURRENT_BINARY_DIR}/decomp-python")
+        file(CONFIGURE OUTPUT "${_bof3_launcher}" CONTENT "#!/bin/sh\nexec ${_bof3_launcher_args} \"$@\"\n" @ONLY)
+        file(
+            CHMOD "${_bof3_launcher}"
+            PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE
+                        WORLD_READ WORLD_EXECUTE
+        )
+    endif()
+    set(BOF3_DECOMP_GENERATOR_PYTHON "${_bof3_launcher}" CACHE FILEPATH "" FORCE)
+else()
+    set(BOF3_DECOMP_GENERATOR_PYTHON "${Python3_EXECUTABLE}" CACHE FILEPATH "" FORCE)
+endif()
 add_subdirectory("${decomp_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/decomp" EXCLUDE_FROM_ALL)
 
 # Decompiled overlay code intentionally copies past a five-byte name row and trips
@@ -37,10 +67,11 @@ set_target_properties(
     native_game
     native_slots
     PROPERTIES
-        INTERPROCEDURAL_OPTIMIZATION OFF
-        INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF
         UNITY_BUILD OFF
 )
+foreach(_decomp_target IN ITEMS native_game native_slots native native_stub native_game_widescreen)
+    bof3_disable_ipo(${_decomp_target})
+endforeach()
 
 if(MSVC)
     set(_port_game_c_args
@@ -65,6 +96,7 @@ else()
 endif()
 
 add_library(bof3_native_bindings OBJECT native_bindings.c)
+bof3_enable_release_lto(bof3_native_bindings)
 set_target_properties(
     bof3_native_bindings
     PROPERTIES
@@ -77,6 +109,7 @@ target_link_libraries(bof3_native_bindings PRIVATE bof3_psyq_compat)
 target_compile_options(bof3_native_bindings PRIVATE ${_port_game_c_args})
 
 add_library(bof3_native_runtime OBJECT native_runtime.cpp)
+bof3_enable_release_lto(bof3_native_runtime)
 target_link_libraries(
     bof3_native_runtime
     PRIVATE
@@ -106,6 +139,8 @@ set_target_properties(
 
 if(NOT BOF3_ANDROID_APP)
     add_library(bof3_game_module SHARED module_entry.cpp)
+    bof3_enable_release_lto(bof3_game_module)
+    bof3_serialize_final_link(bof3_game_module)
     set_target_properties(
         bof3_game_module
         PROPERTIES

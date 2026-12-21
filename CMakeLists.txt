@@ -23,6 +23,8 @@ include(cmake/BuildInfo.cmake)
 include(cmake/Toolchain.cmake)
 bof3_resolve_build_info()
 include(CTest)
+include(cmake/SharedFormats.cmake)
+bof3_use_shared_formats()
 find_package(Python3 3.12 REQUIRED COMPONENTS Interpreter)
 execute_process(
     COMMAND "${Python3_EXECUTABLE}" -c "import yaml"
@@ -111,6 +113,9 @@ if(BOF3_ANDROID_APP)
     set(SDL_STATIC OFF CACHE BOOL "" FORCE)
 endif()
 add_subdirectory("${sdl_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sdl" SYSTEM EXCLUDE_FROM_ALL)
+foreach(_sdl_target IN ITEMS SDL3-static SDL3-shared SDL3_test SDL_uclibc)
+    bof3_disable_ipo(${_sdl_target})
+endforeach()
 
 add_library(bof3_minicoro INTERFACE)
 target_include_directories(
