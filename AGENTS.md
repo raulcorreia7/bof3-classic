@@ -12,8 +12,5 @@ shared `main` or `enhanced` checkout as a workspace.
   a separate worktree and PR.
 - Mods target Enhanced, not Classic. Pack sources live in `bof3-modpacks`, releases in
   `bof3-mods`.
-- Keep boundaries explicit, interfaces shallow, modules small and cohesive, and subsystems
-  composable and replaceable at named seams. Use explicit state machines/data tables, validate
-  extension points, use simple domain names without unnecessary `Bof3`/`BOF3_` prefixes, and
-  test observable behavior deterministically.
+- Follow [CONTRIBUTING.md](CONTRIBUTING.md) for engineering rules and checks.
 - Never commit game data, disc images, extracted assets, build output, or local paths.
