@@ -1,12 +1,12 @@
 # CI runners
 
-Classic's desktop workflow runs on version tags, a nightly schedule and manual dispatch. Each target
+Classic's desktop workflow runs on version tags and manual dispatch. Each target
 uses its self-hosted repository variable when set and otherwise falls back to the corresponding
 GitHub-hosted runner with a notice from the `plan` job.
 
 ## Runner policy
 
-- Trusted runs (tag pushes, nightly schedule, `workflow_dispatch`) use the matching
+- Trusted runs (tag pushes, `workflow_dispatch`) use the matching
   `SELF_HOSTED_*_RUNNER` repository variable when set. Empty variables fall back to the GitHub-hosted
   runner instead of skipping the target.
 - The `plan` job builds the target matrix for all desktop targets and prints a notice for each
@@ -18,7 +18,7 @@ GitHub-hosted runner with a notice from the `plan` job.
 
 | Variable                         | Targets                                   | Hosted fallback    | Job                 |
 | -------------------------------- | ----------------------------------------- | ------------------ | ------------------- |
-| `SELF_HOSTED_LINUX_RUNNER`       | `linux-x64`, plan, nightly check, publish | `ubuntu-24.04`     | `build`, `publish`  |
+| `SELF_HOSTED_LINUX_RUNNER`       | `linux-x64`, plan, publish                | `ubuntu-24.04`     | `build`, `publish`  |
 | `SELF_HOSTED_LINUX_ARM64_RUNNER` | `linux-arm64`                             | `ubuntu-24.04-arm` | `build`             |
 | `SELF_HOSTED_WINDOWS_RUNNER`     | `windows-x64` (MSYS2 MinGW64)             | `windows-2025`     | `build`             |
 | `SELF_HOSTED_MACOS_RUNNER`       | `macos-arm64`                             | `macos-15`         | `build`             |
@@ -31,9 +31,11 @@ profile mounts a licensed tree at `/opt/msvc` (`/opt/msvc/bin/x64` on `PATH`).
 
 ## Release gating
 
-`publish` runs on `v*` tags and nightly schedules when the matrix `build` succeeds and
-`windows-msvc-wine` succeeds or is skipped. It is not gated on the runner variables being
-configured; empty variables select the hosted fallbacks.
+`publish` runs on `v*` tags when the matrix `build` succeeds and `windows-msvc-wine` succeeds or
+is skipped. It is not gated on the runner variables being configured; empty variables select the
+hosted fallbacks. It validates the tag, CMake version and changelog section, publishes
+`SHA256SUMS.txt` with the archives, and stages a draft release whose notes include the
+changelog section.
 
 ## Known limits
 
