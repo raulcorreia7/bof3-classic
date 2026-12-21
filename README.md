@@ -150,3 +150,5 @@ It builds the standard game code and the desktop runtime.
 Classic’s original code uses the [MIT license](LICENSE). Breath of Fire III belongs to Capcom.
 See [NOTICE](NOTICE) for engine credits and dependency licenses and [NOTICE-game](NOTICE-game)
 for the separately loaded game module.
+
+[Contributor workflow and engineering rules](CONTRIBUTING.md) · [Agent guide](AGENTS.md)
