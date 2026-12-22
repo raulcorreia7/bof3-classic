@@ -25,20 +25,34 @@ the compiler, Python, CMake, Ninja, Git and glslang on `PATH`. For Linux cross-b
 
 ## Build, test and install
 
-From the source root, use the presets or the Make targets. `make debug` builds
-`build/linux-x64/bin/bof3-classic`; `make release` builds
-`build/linux-x64-release/bin/bof3-classic`. The game module (`game.so`, `game.dylib` or `game.dll`)
-is written beside the executable, static archives go to `lib/`, and test binaries and modules are
-written under `tests/`.
+From the source root, fetch submodules with `make setup`, check prerequisites with `make doctor`,
+and build with the presets or Make targets. `PRESET` defaults to the host OS and architecture
+(`linux-x64`, `macos-arm64`, `macos-x64`, or `windows-x64-mingw`). `make debug` builds
+`build/<preset>/bin/bof3-classic`; `make release` builds `build/<release-preset>/bin/bof3-classic`.
+The game module (`game.so`, `game.dylib` or `game.dll`) is written beside the executable, static
+archives go to `lib/`, and test binaries and modules are written under `tests/`.
 
 ```sh
+make setup
+make doctor
 make debug
 make test
 make check
 cmake --install build/linux-x64 --prefix install
 ```
 
-To use CMake directly, configure with a preset from `cmake --list-presets`:
+On Windows with MSVC (without `make`), run `cmake -P tools/doctor.cmake` and invoke the MSVC presets
+directly:
+
+```powershell
+cmake -P tools/doctor.cmake
+cmake --preset windows-x64-msvc
+cmake --build --preset windows-x64-msvc --target bof3-classic bof3_game_module --parallel
+ctest --preset windows-x64-msvc --output-on-failure
+cmake --install build/windows-x64-msvc --prefix install
+```
+
+To use CMake directly on Linux, list available presets with `cmake --list-presets`:
 
 ```sh
 cmake --preset linux-x64
