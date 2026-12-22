@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Removed four unused `constexpr` constants in `src/console/memcard.cpp` to clear Clang
   `-Werror,-Wunused-const-variable` failures on macOS arm64.
+- Rewrote `if !consteval` branches in `src/base/endian.h` as `if consteval { ... } else { ... }`
+  to clear MSVC `C4702` unreachable-code errors under `/W4 /WX`.
 
 ## [0.4.4-rc.3] - 2026-12-22
 
