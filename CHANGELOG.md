@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4-rc.7] - 2026-12-22
+
+### Added
+
+- Added an Android 12+ splash screen (`android/res/values-v31/styles.xml`), pre-API-31 launch
+  drawable (`android/res/drawable/splash_screen.xml`), and adaptive launcher icon (`#51`).
+- Overhauled the Android launcher with a dark theme (`LauncherTheme.java`), SAF disc source
+  (`SafDiscSource.java`) with 1-level folder scanning and multi-file CUE/BIN picking, GPU
+  capability badge, and persistent renderer picker (`#51`).
+- Added multi-renderer support on Android with Vulkan marked optional, OpenGL ES 3.0 feature
+  declaration, and the `--renderer=auto|vulkan|opengles|software` fallback chain (`#51`).
+
+### Fixed
+
+- Matched unversioned Android APK filenames in the release publish workflow job (`#50`).
+
 ## [0.4.4-rc.6] - 2026-12-22
 
 ### Fixed
@@ -295,7 +311,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The current video backend needs Vulkan. Timing, sound and video can differ from a console.
   The opening has been tested. Full campaign coverage is still in progress.
 
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.6...HEAD
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.7...HEAD
+[0.4.4-rc.7]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.6...v0.4.4-rc.7
 [0.4.4-rc.6]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.5...v0.4.4-rc.6
 [0.4.4-rc.5]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.4...v0.4.4-rc.5
 [0.4.4-rc.4]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.3...v0.4.4-rc.4
