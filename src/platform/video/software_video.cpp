@@ -887,7 +887,7 @@ void DrawTexturedRectRow(Pixel* dst_row, int x0, int x1, const Pixel* tex_row, i
 class SoftwareVideo final : public IHostVideo
 {
 public:
-    bool Open(SDL_Window* window);
+    bool Open(SDL_Window* window, const char* renderer_driver = "software");
     void Present(bool) override;
     void Reset() override;
     void HardReset() override;
@@ -1652,13 +1652,14 @@ int SoftwareVideo::PushPrim(const Word* packets, int count)
     return at;
 }
 
-bool SoftwareVideo::Open(SDL_Window* window)
+bool SoftwareVideo::Open(SDL_Window* window, const char* renderer_driver)
 {
     if (!window)
     {
         return true;
     }
-    m_renderer.reset(SDL_CreateRenderer(window, "software"));
+    const char* driver = renderer_driver != nullptr ? renderer_driver : "software";
+    m_renderer.reset(SDL_CreateRenderer(window, driver));
     if (!m_renderer)
     {
         return false;
@@ -1755,10 +1756,10 @@ void SoftwareVideo::Present(bool)
 
 }
 
-std::unique_ptr<IHostVideo> CreateSoftwareVideo(SDL_Window* window)
+std::unique_ptr<IHostVideo> CreateSoftwareVideo(SDL_Window* window, const char* renderer_driver)
 {
     auto video = std::make_unique<SoftwareVideo>();
-    if (!video->Open(window))
+    if (!video->Open(window, renderer_driver))
     {
         return nullptr;
     }

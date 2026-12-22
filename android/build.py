@@ -151,7 +151,8 @@ def package(
     template = (HERE / manifest.name).read_text()
     manifest.write_text(template.replace("PACKAGE_VERSION", version))
     apk = work / f"{stem}.apk"
-    run(
+    res_dir = HERE / "res"
+    link_args = [
         tools / "aapt2",
         "link",
         "-I",
@@ -164,7 +165,12 @@ def package(
         str(target_api),
         "-o",
         apk,
-    )
+    ]
+    if res_dir.is_dir():
+        res_zip = work / "res.zip"
+        run(tools / "aapt2", "compile", "--dir", res_dir, "-o", res_zip)
+        link_args.append(res_zip)
+    run(*link_args)
     strip = find_ndk_strip(Path(os.environ["ANDROID_NDK_HOME"]))
     with zipfile.ZipFile(apk, "a", compression=zipfile.ZIP_DEFLATED) as out:
         out.write(work / "classes.dex", "classes.dex")

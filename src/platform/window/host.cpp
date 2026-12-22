@@ -6,6 +6,7 @@
 #include "base/math.h"
 #include "base/os.h"
 #include "base/raii.h"
+#include "base/strings.h"
 #include "base/trace.h"
 #include "console/backend.h"
 #include "console/gpu/video.h"
@@ -28,6 +29,7 @@
 #include <filesystem>
 #include <format>
 #include <memory>
+#include <optional>
 #include <ratio>
 #include <string>
 #include <string_view>
@@ -78,6 +80,8 @@ struct HostPlatformState
     bool event_watch_installed = false;
     int win_w = kDefaultWindowWidth;
     int win_h = kDefaultWindowHeight;
+    std::optional<RendererMode> renderer_override;
+    const char* active_renderer = "";
     std::string last_init_error;
     std::array<char, kTitleCapacity> title{"PSY-Z"};
 
@@ -234,37 +238,159 @@ IHostVideo& HostVideo() noexcept
     return s_host.software ? *s_host.software : DefaultVideo();
 }
 
-static bool InitRenderer()
+namespace
 {
-    const char* setting = core::GetEnv("BOF3_RENDERER");
-    const std::string_view renderer = setting != nullptr ? setting : "auto";
-    if (renderer != "auto" && renderer != "vulkan" && renderer != "software")
+#ifdef __ANDROID__
+constexpr const char* kHardwareGlDriver = "opengles2";
+#else
+constexpr const char* kHardwareGlDriver = "opengl";
+#endif
+
+RendererMode ResolveRequestedRenderer(bool& valid)
+{
+    valid = true;
+    if (s_host.renderer_override.has_value())
     {
-        s_host.last_init_error = "BOF3_RENDERER must be auto, vulkan or software.";
+        return *s_host.renderer_override;
+    }
+    const char* setting = core::GetEnv("BOF3_RENDERER");
+    if (setting == nullptr || setting[0] == '\0')
+    {
+        return RendererMode::Auto;
+    }
+    RendererMode mode = RendererMode::Auto;
+    if (!ParseRendererMode(setting, mode))
+    {
+        s_host.last_init_error =
+            "BOF3_RENDERER must be auto, vulkan, opengles, gles, opengl or software.";
+        valid = false;
+        return RendererMode::Auto;
+    }
+    return mode;
+}
+
+bool TryInitSdlVideoBackend(const char* driver, std::string_view label, bool is_explicit)
+{
+    s_host.software = CreateSoftwareVideo(s_host.window.get(), driver);
+    if (s_host.software)
+    {
+        s_host.last_init_error.clear();
+        s_host.active_renderer = driver;
+        core::Log::Info("video", "Using {} rendering ({})", label, driver);
+        return true;
+    }
+    const std::string err = std::format("{} renderer failed ({}).", label, SDL_GetError());
+    if (is_explicit)
+    {
+        s_host.last_init_error = err;
+    }
+    else
+    {
+        core::Log::Warn("video", "{}; trying next fallback", err);
+    }
+    return false;
+}
+}
+
+bool ParseRendererMode(std::string_view value, RendererMode& out) noexcept
+{
+    const std::string_view trimmed = core::TrimAscii(value);
+    if (trimmed.empty())
+    {
         return false;
     }
-    if (renderer != "software")
+    const auto eq_ci = [](std::string_view a, std::string_view b) noexcept
     {
-        if (gpu_detail::InitGpuDevice(s_host.window.get(), s_host.headless_mode))
-        {
-            return true;
-        }
-        gpu_detail::ShutdownGpuDevice();
-        if (renderer == "vulkan")
+        if (a.size() != b.size())
         {
             return false;
         }
-        core::Log::Warn("video", "Vulkan unavailable, trying software rendering");
-    }
-    s_host.software = CreateSoftwareVideo(s_host.window.get());
-    if (!s_host.software)
+        for (std::size_t i = 0U; i < a.size(); ++i)
+        {
+            const unsigned char ca = static_cast<unsigned char>(a[i]);
+            const unsigned char lower =
+                (ca >= 'A' && ca <= 'Z') ? static_cast<unsigned char>(ca + ('a' - 'A')) : ca;
+            if (lower != static_cast<unsigned char>(b[i]))
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+    if (eq_ci(trimmed, "auto"))
     {
-        s_host.last_init_error = std::format("Software renderer failed ({}).", SDL_GetError());
+        out = RendererMode::Auto;
+        return true;
+    }
+    if (eq_ci(trimmed, "vulkan"))
+    {
+        out = RendererMode::Vulkan;
+        return true;
+    }
+    if (eq_ci(trimmed, "opengles") || eq_ci(trimmed, "gles") || eq_ci(trimmed, "opengl"))
+    {
+        out = RendererMode::OpenGLES;
+        return true;
+    }
+    if (eq_ci(trimmed, "software"))
+    {
+        out = RendererMode::Software;
+        return true;
+    }
+    return false;
+}
+
+void SetRendererPreference(RendererMode mode) noexcept
+{
+    s_host.renderer_override = mode;
+}
+
+void ClearRendererPreference() noexcept
+{
+    s_host.renderer_override.reset();
+}
+
+std::string_view ActiveRendererName() noexcept
+{
+    return s_host.active_renderer;
+}
+
+static bool InitRenderer()
+{
+    s_host.active_renderer = "";
+    bool valid = true;
+    const RendererMode mode = ResolveRequestedRenderer(valid);
+    if (!valid)
+    {
         return false;
     }
-    s_host.last_init_error.clear();
-    core::Log::Info("video", "Using software rendering");
-    return true;
+    if (mode == RendererMode::Auto || mode == RendererMode::Vulkan)
+    {
+        if (gpu_detail::InitGpuDevice(s_host.window.get(), s_host.headless_mode))
+        {
+            s_host.active_renderer = "vulkan";
+            return true;
+        }
+        gpu_detail::ShutdownGpuDevice();
+        if (mode == RendererMode::Vulkan)
+        {
+            return false;
+        }
+        core::Log::Warn("video", "Vulkan unavailable, trying hardware OpenGL ES/OpenGL rendering");
+    }
+    if (mode == RendererMode::Auto || mode == RendererMode::OpenGLES)
+    {
+        if (TryInitSdlVideoBackend(kHardwareGlDriver, "hardware OpenGL",
+                                   mode == RendererMode::OpenGLES))
+        {
+            return true;
+        }
+        if (mode == RendererMode::OpenGLES)
+        {
+            return false;
+        }
+    }
+    return TryInitSdlVideoBackend("software", "software", mode == RendererMode::Software);
 }
 
 bool InitHostPlatform()
@@ -357,6 +483,7 @@ void ShutdownHostPlatform()
     SDL_Quit();
     s_host.initialized = false;
     s_host.init_ok = false;
+    s_host.active_renderer = "";
     s_host.last_init_error.clear();
 }
 

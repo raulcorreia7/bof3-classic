@@ -100,6 +100,38 @@ Options ParseOptions(int argc, char** argv)
         {
             opt.fullscreen = true;
         }
+        else if (arg.starts_with("--renderer="))
+        {
+            host::RendererMode mode = host::RendererMode::Auto;
+            if (host::ParseRendererMode(arg.substr(std::string_view("--renderer=").size()), mode))
+            {
+                opt.renderer = mode;
+            }
+            else
+            {
+                opt.invalid = true;
+            }
+        }
+        else if (arg == "--renderer")
+        {
+            host::RendererMode mode = host::RendererMode::Auto;
+            if (i + 1U < args.size())
+            {
+                ++i;
+                if (host::ParseRendererMode(args[i], mode))
+                {
+                    opt.renderer = mode;
+                }
+                else
+                {
+                    opt.invalid = true;
+                }
+            }
+            else
+            {
+                opt.invalid = true;
+            }
+        }
         else if (!arg.empty() && !arg.starts_with('-') && opt.disc.empty())
         {
             opt.disc = arg;
@@ -115,16 +147,18 @@ Options ParseOptions(int argc, char** argv)
 std::string HelpText(std::string_view exe_name)
 {
     return std::format(
-        "Usage: {} [DISC] [--fullscreen] [--version] [--build-info] [--help]\n\n"
+        "Usage: {} [DISC] [--fullscreen] [--renderer=MODE] [--version] [--build-info] [--help]\n\n"
         "Faithful PlayStation 1 port of Breath of Fire III.\n\n"
         "Arguments:\n"
-        "  DISC           .cue, raw .bin data track or extracted disc folder\n"
-        "  --fullscreen   Start in fullscreen (toggle: F11 / Alt+Enter)\n"
-        "  --version      Print version, commit and build type\n"
-        "  --build-info   Print version, full commit, build type, compiler and target\n"
-        "  -h, --help     Show this help\n\n"
+        "  DISC             .cue, raw .bin data track or extracted disc folder\n"
+        "  --fullscreen     Start in fullscreen (toggle: F11 / Alt+Enter)\n"
+        "  --renderer=MODE  Video backend: auto, vulkan, opengles, gles, opengl or software\n"
+        "  --version        Print version, commit and build type\n"
+        "  --build-info     Print version, full commit, build type, compiler and target\n"
+        "  -h, --help       Show this help\n\n"
         "Environment:\n"
-        "  BOF3_RENDERER  auto (Vulkan with software fallback), software or vulkan\n",
+        "  BOF3_RENDERER    auto (Vulkan -> OpenGL ES/OpenGL -> software), vulkan,\n"
+        "                   opengles, gles, opengl or software\n",
         exe_name);
 }
 

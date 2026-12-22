@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 final class DiscIndex {
     static final Disc.Track[] TRACKS = {
@@ -22,6 +24,9 @@ public final class DiscTest {
 
     public static void main(String[] args) throws IOException {
         File root = Files.createTempDirectory("disc-test").toFile();
+        if (Disc.inspect(root).installed || Disc.totalBytes() != 9L) {
+            throw new AssertionError("Initial disc state should be empty.");
+        }
         for (String invalid : new String[] {"", "ab", "abcd", "xyz", null}) {
             try {
                 Disc.install(root, name -> {
@@ -35,7 +40,32 @@ public final class DiscTest {
                 }
             }
         }
-        Disc.install(root, name -> data("abc"));
+
+        AtomicBoolean cancel = new AtomicBoolean(true);
+        try {
+            Disc.install(root, name -> data("abc"), new Disc.Progress() {
+                @Override public void onProgress(int idx, int cnt, String name, long done, long total) {}
+                @Override public boolean isCancelled() { return cancel.get(); }
+            });
+            throw new AssertionError("Cancelled import succeeded.");
+        } catch (IOException expected) {
+            if (Disc.cue(root).exists() || new File(root, "disc-import").exists()) {
+                throw new AssertionError("Cancelled import left files behind.");
+            }
+        }
+
+        AtomicInteger progressCalls = new AtomicInteger();
+        Disc.install(root, name -> data("abc"),
+            (idx, cnt, name, done, total) -> progressCalls.incrementAndGet());
+        if (progressCalls.get() == 0) {
+            throw new AssertionError("Expected progress callbacks during install.");
+        }
+        Disc.Status status = Disc.inspect(root);
+        if (!status.installed || status.presentTracks != 3 || status.installedBytes != 9L) {
+            throw new AssertionError("Unexpected disc status after install.");
+        }
+        Disc.verifyInstalled(root, null);
+
         File disc = Disc.cue(root).getParentFile();
         for (Disc.Track track : DiscIndex.TRACKS) {
             File file = new File(disc, track.name);

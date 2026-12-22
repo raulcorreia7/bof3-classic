@@ -1,6 +1,9 @@
 #pragma once
 
+#include "platform/window/host.h"
+
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -19,6 +22,7 @@ struct Config
 struct Options
 {
     std::filesystem::path disc;
+    std::optional<host::RendererMode> renderer;
     bool fullscreen = false;
     bool version = false;
     bool build_info = false;
