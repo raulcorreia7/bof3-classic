@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
-        <color android:color="#FF0D1118" />
+        <shape android:shape="rectangle">
+            <solid android:color="#FF0D1118" />
+        </shape>
     </item>
     <item
-        android:width="144dp"
-        android:height="144dp"
-        android:drawable="@drawable/ic_launcher_fg"
+        android:width="180dp"
+        android:height="180dp"
+        android:drawable="@drawable/splash_emblem"
         android:gravity="center" />
 </layer-list>
