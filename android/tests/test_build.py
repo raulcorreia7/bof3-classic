@@ -59,6 +59,8 @@ class AndroidBuildTest(unittest.TestCase):
         self.assertIn('android:label="BoF3 Classic"', manifest)
         self.assertIn('android:enableOnBackInvokedCallback="true"', manifest)
         self.assertIn('android:icon="@mipmap/ic_launcher"', manifest)
+        self.assertIn('android:roundIcon="@mipmap/ic_launcher_round"', manifest)
+        self.assertIn('android:banner="@drawable/tv_banner"', manifest)
         self.assertIn('android:theme="@style/Theme.Bof3Classic"', manifest)
         self.assertIn('android:theme="@style/Theme.Bof3Classic.Launch"', manifest)
         self.assertIn(
@@ -72,6 +74,7 @@ class AndroidBuildTest(unittest.TestCase):
         expected = (
             "drawable/ic_launcher_bg.xml",
             "drawable/ic_launcher_fg.xml",
+            "drawable/ic_launcher_monochrome.xml",
             "drawable/splash_screen.xml",
             "mipmap-anydpi-v26/ic_launcher.xml",
             "values/styles.xml",
@@ -83,6 +86,30 @@ class AndroidBuildTest(unittest.TestCase):
             self.assertTrue(path.is_file(), f"Missing {path}")
             ET.parse(path)
 
+        for rel in (
+            "drawable-xxxhdpi/ic_launcher_fg_art.png",
+            "drawable-xxxhdpi/splash_emblem.png",
+            "drawable-xhdpi/tv_banner.png",
+            "mipmap-mdpi/ic_launcher.png",
+            "mipmap-hdpi/ic_launcher.png",
+            "mipmap-xhdpi/ic_launcher.png",
+            "mipmap-xxhdpi/ic_launcher.png",
+            "mipmap-xxxhdpi/ic_launcher.png",
+            "mipmap-mdpi/ic_launcher_round.png",
+            "mipmap-hdpi/ic_launcher_round.png",
+            "mipmap-xhdpi/ic_launcher_round.png",
+            "mipmap-xxhdpi/ic_launcher_round.png",
+            "mipmap-xxxhdpi/ic_launcher_round.png",
+        ):
+            self.assertTrue((ANDROID_DIR / "res" / rel).is_file(), rel)
+
+        adaptive = (ANDROID_DIR / "res/mipmap-anydpi-v26/ic_launcher.xml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("@drawable/ic_launcher_fg_art", adaptive)
+        self.assertIn("<monochrome", adaptive)
+        self.assertIn("@drawable/ic_launcher_monochrome", adaptive)
+
         v31 = (ANDROID_DIR / "res/values-v31/styles.xml").read_text(encoding="utf-8")
         self.assertIn("android:windowSplashScreenBackground", v31)
         self.assertIn("#FF0D1118", v31)
@@ -90,6 +117,7 @@ class AndroidBuildTest(unittest.TestCase):
         splash = (ANDROID_DIR / "res/drawable/splash_screen.xml").read_text(encoding="utf-8")
         self.assertIn("<layer-list", splash)
         self.assertIn("#FF0D1118", splash)
+        self.assertIn("@drawable/splash_emblem", splash)
 
     def test_game_activity_is_minimal_sdl_bridge(self) -> None:
         game_java = (ANDROID_DIR / "Game.java").read_text(encoding="utf-8")
