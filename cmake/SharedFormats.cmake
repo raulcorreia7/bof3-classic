@@ -57,7 +57,7 @@ function(bof3_use_shared_formats)
     FetchContent_Declare(
         bof3_formats
         GIT_REPOSITORY https://github.com/raulcorreia7/bof3-formats.git
-        GIT_TAG b71009d074e975d4dc24c1b3b8083cb0c6ea6579
+        GIT_TAG 6c4710aea974f94b7f876c204418acdd62d1576c
     )
     set(_saved_build_testing "${BUILD_TESTING}")
     set(BUILD_TESTING OFF)
@@ -69,6 +69,9 @@ function(bof3_use_shared_formats)
         FetchContent_MakeAvailable(bof3_sdk)
     endif()
     FetchContent_MakeAvailable(bof3_formats)
+    if(MSVC AND TARGET formats_memcard)
+        set_target_properties(formats_memcard PROPERTIES COMPILE_OPTIONS "/W4;/WX;/EHs-c-;/GR-")
+    endif()
     set(BUILD_TESTING "${_saved_build_testing}")
     set(BUILD_TESTING "${_saved_build_testing}" CACHE BOOL "" FORCE)
     message(STATUS "Using pinned public Formats packages")
