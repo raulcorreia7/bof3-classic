@@ -14,6 +14,19 @@ namespace host
 
 class IHostVideo;
 
+enum class RendererMode : std::uint8_t
+{
+    Auto,
+    Vulkan,
+    OpenGLES,
+    Software,
+};
+
+[[nodiscard]] bool ParseRendererMode(std::string_view value, RendererMode& out) noexcept;
+void SetRendererPreference(RendererMode mode) noexcept;
+void ClearRendererPreference() noexcept;
+[[nodiscard]] std::string_view ActiveRendererName() noexcept;
+
 void PollHostEvents();
 
 [[nodiscard]] bool InitHostVideo(bool headless);

@@ -46,7 +46,8 @@ public:
 };
 
 [[nodiscard]] IHostVideo& HostVideo() noexcept;
-[[nodiscard]] std::unique_ptr<IHostVideo> CreateSoftwareVideo(SDL_Window* window);
+[[nodiscard]] std::unique_ptr<IHostVideo>
+CreateSoftwareVideo(SDL_Window* window, const char* renderer_driver = "software");
 
 class CSDL3Video final : public IHostVideo
 {

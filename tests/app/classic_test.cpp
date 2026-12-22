@@ -111,6 +111,41 @@ void TestPlainConfigAndStrictCli()
     CHECK(BuildInfoText().find(build.compiler) != std::string::npos);
     CHECK(BuildInfoText().find(build.target) != std::string::npos);
     CHECK(HelpText("bof3-classic").find("--build-info") != std::string::npos);
+    CHECK(HelpText("bof3-classic").find("--renderer") != std::string::npos);
+    CHECK(HelpText("bof3-classic").find("opengles") != std::string::npos);
+
+    host::RendererMode parsed_mode = host::RendererMode::Auto;
+    CHECK(host::ParseRendererMode("auto", parsed_mode) && parsed_mode == host::RendererMode::Auto);
+    CHECK(host::ParseRendererMode("Vulkan", parsed_mode) &&
+          parsed_mode == host::RendererMode::Vulkan);
+    CHECK(host::ParseRendererMode("opengles", parsed_mode) &&
+          parsed_mode == host::RendererMode::OpenGLES);
+    CHECK(host::ParseRendererMode("gles", parsed_mode) &&
+          parsed_mode == host::RendererMode::OpenGLES);
+    CHECK(host::ParseRendererMode("OpenGL", parsed_mode) &&
+          parsed_mode == host::RendererMode::OpenGLES);
+    CHECK(host::ParseRendererMode("software", parsed_mode) &&
+          parsed_mode == host::RendererMode::Software);
+    CHECK(!host::ParseRendererMode("bogus", parsed_mode));
+    CHECK(!host::ParseRendererMode("", parsed_mode));
+
+    char arg_ren_eq[] = "--renderer=opengles";
+    char* argv_ren_eq[] = {arg0, arg_ren_eq};
+    const Options ren_eq = ParseOptions(2, argv_ren_eq);
+    CHECK(!ren_eq.invalid && ren_eq.renderer == host::RendererMode::OpenGLES);
+
+    char arg_ren[] = "--renderer";
+    char arg_ren_val[] = "software";
+    char* argv_ren_sep[] = {arg0, arg_ren, arg_ren_val};
+    const Options ren_sep = ParseOptions(3, argv_ren_sep);
+    CHECK(!ren_sep.invalid && ren_sep.renderer == host::RendererMode::Software);
+
+    char arg_ren_bad[] = "--renderer=invalid";
+    char* argv_ren_bad[] = {arg0, arg_ren_bad};
+    CHECK(ParseOptions(2, argv_ren_bad).invalid);
+
+    char* argv_ren_missing[] = {arg0, arg_ren};
+    CHECK(ParseOptions(2, argv_ren_missing).invalid);
 
     char arg_help[] = "--help";
     char* argv_help[] = {arg0, arg_help};
@@ -226,14 +261,17 @@ void TestSpuHardwareAccuracy()
 
 void TestSoftwareVideo()
 {
+    host::SetRendererPreference(host::RendererMode::Software);
     const bool ready = host::InitHostPlatform();
     CHECK(ready);
     if (!ready)
     {
         std::fprintf(stderr, "%s\n", std::string(host::LastHostInitError()).c_str());
+        host::ClearRendererPreference();
         host::ShutdownHostPlatform();
         return;
     }
+    CHECK(host::ActiveRendererName() == "software");
     auto& video = host::HostVideo();
     CHECK(&video != &host::DefaultVideo());
     CHECK(psx::ActiveVideo() == &video);
@@ -278,7 +316,9 @@ void TestSoftwareVideo()
     video.SetDisplayMode({.horizontal_resolution = 1, .rgb24 = 1});
     video.Present(true);
     CHECK(!host::QuitRequested());
+    host::ClearRendererPreference();
     host::ShutdownHostPlatform();
+    CHECK(host::ActiveRendererName().empty());
     CHECK(psx::ActiveVideo() == nullptr);
 }
 
