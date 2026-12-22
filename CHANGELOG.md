@@ -7,12 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4-rc.1] - 2026-12-22
+
+### Added
+
+- Added Windows x86 and Android release targets with stripped symbols.
+- Added cross-OS `Makefile` defaults, `doctor.cmake`, PR template, and aligned `ANDROID_BUILD_DIR`
+  with the `android-arm64` CMake preset.
+
 ### Changed
 
+- Updated `third_party/bof3-decomp` through `6861fe43` (`#4055`).
 - Retired the moving `nightly` tag and scheduled nightly release. Release builds run from
   version tags and keep `SHA256SUMS.txt` as the canonical checksum manifest.
 - Release notes now come from the matching Keep a Changelog section, and the release workflow
-  validates the tag, CMake version, and changelog entry before staging a draft release.
+  validates the tag base version against `CMakeLists.txt` (supporting prerelease suffixes such as
+  `-rc.1`) and checks the matching changelog entry before staging a draft release.
+- Migrated the first-party license to `MITNC-1.0`.
+- Switched CI and release workflows to GARM-native `runs-on` fallbacks.
+
+### Fixed
+
+- Removed the unused `libcard` compatibility header.
 
 ## [0.4.3] - 2026-12-20
 
@@ -235,7 +251,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The current video backend needs Vulkan. Timing, sound and video can differ from a console.
   The opening has been tested. Full campaign coverage is still in progress.
 
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.3...HEAD
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.1...HEAD
+[0.4.4-rc.1]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.3...v0.4.4-rc.1
 [0.4.3]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.0...v0.4.1
