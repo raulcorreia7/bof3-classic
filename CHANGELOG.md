@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4-rc.8] - 2026-12-22
+
+### Added
+
+- Added the HD Steam artwork parity suite under `steam/`, including `library-logo-1280x720.png`,
+  `icon-{16..1024}.png`, `app-icon-184x184.jpg`, multi-size `bof3.ico`, 11-chunk PNG `bof3.icns`,
+  text-free `library-hero-3840x1240.png` and `capsule-keyart-*` PNGs, and logo-composited capsules
+  and library capsule (`#53`).
+- Added the HD Android artwork parity suite under `android/res/`, including raster mipmaps
+  (`ic_launcher` and `ic_launcher_round` across `mdpi` to `xxxhdpi`), safe-zone-padded adaptive
+  `ic_launcher_fg_art.png` with radial fade, Android 13+ monochrome vector layer,
+  `drawable-xhdpi/tv_banner.png` (320x180), and `drawable-xxxhdpi/splash_emblem.png` (512x512),
+  wired into `AndroidManifest.xml`, `splash_screen.xml`, and the adaptive icon (`#53`).
+
 ## [0.4.4-rc.7] - 2026-12-22
 
 ### Added
@@ -311,7 +325,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The current video backend needs Vulkan. Timing, sound and video can differ from a console.
   The opening has been tested. Full campaign coverage is still in progress.
 
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.7...HEAD
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.8...HEAD
+[0.4.4-rc.8]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.7...v0.4.4-rc.8
 [0.4.4-rc.7]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.6...v0.4.4-rc.7
 [0.4.4-rc.6]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.5...v0.4.4-rc.6
 [0.4.4-rc.5]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.4...v0.4.4-rc.5
