@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4-rc.4] - 2026-12-22
+
+### Fixed
+
+- Removed four unused `constexpr` constants in `src/console/memcard.cpp` to clear Clang
+  `-Werror,-Wunused-const-variable` failures on macOS arm64.
+- Rewrote `if !consteval` branches in `src/base/endian.h` as `if consteval { ... } else { ... }`
+  to clear MSVC `C4702` unreachable-code errors under `/W4 /WX`.
+
 ## [0.4.4-rc.3] - 2026-12-22
 
 ### Fixed
@@ -267,7 +276,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The current video backend needs Vulkan. Timing, sound and video can differ from a console.
   The opening has been tested. Full campaign coverage is still in progress.
 
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.3...HEAD
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.4...HEAD
+[0.4.4-rc.4]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.3...v0.4.4-rc.4
 [0.4.4-rc.3]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.2...v0.4.4-rc.3
 [0.4.4-rc.2]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.1...v0.4.4-rc.2
 [0.4.4-rc.1]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.3...v0.4.4-rc.1
