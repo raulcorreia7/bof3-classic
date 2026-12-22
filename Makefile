@@ -37,7 +37,7 @@ ANDROID_HOME ?= $(HOME)/Android/sdk
 ANDROID_NDK_VERSION := 30.0.16248370
 ANDROID_NDK_HOME ?= $(if $(wildcard $(ANDROID_HOME)/ndk/$(ANDROID_NDK_VERSION)/build/cmake/android.toolchain.cmake),$(ANDROID_HOME)/ndk/$(ANDROID_NDK_VERSION),$(if $(wildcard /opt/android-ndk/build/cmake/android.toolchain.cmake),/opt/android-ndk,$(ANDROID_HOME)/ndk/$(ANDROID_NDK_VERSION)))
 ANDROID_ABI ?= arm64-v8a
-ANDROID_BUILD_DIR ?= build/android-$(ANDROID_ABI)
+ANDROID_BUILD_DIR ?= $(if $(filter arm64-v8a,$(ANDROID_ABI)),build/android-arm64,build/android-$(ANDROID_ABI))
 ANDROID_TEST_DIR := build/android-tests
 ANDROID_PYTHON ?= $(PYTHON)
 
