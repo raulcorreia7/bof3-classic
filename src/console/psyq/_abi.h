@@ -18,6 +18,16 @@ typedef uint64_t psyq_ot_tag_t __attribute__((__aligned__(4)));
 typedef uint64_t psyq_ot_tag_t;
 #endif
 
+#if defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L)
+  #define PSYQ_INLINE static inline
+#elif defined(_MSC_VER)
+  #define PSYQ_INLINE static __inline
+#elif defined(__GNUC__) || defined(__clang__)
+  #define PSYQ_INLINE static __inline__
+#else
+  #define PSYQ_INLINE static
+#endif
+
 #if defined(__cplusplus)
   #define PSYQ_ASSERT_SIZE(name, type, expected)                                                   \
       static_assert(sizeof(type) == (expected), #name " must match PS1 ABI size")

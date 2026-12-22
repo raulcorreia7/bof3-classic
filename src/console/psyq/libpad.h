@@ -6,18 +6,24 @@
 
 #include <stdint.h>
 
-#define PadStateDiscon 0
-#define PadStateFindPad 1
-#define PadStateFindCTP1 2
-#define PadStateFindCTP2 3
-#define PadStateReqInfo 4
-#define PadStateExecCmd 5
-#define PadStateStable 6
+enum
+{
+    PadStateDiscon = 0,
+    PadStateFindPad = 1,
+    PadStateFindCTP1 = 2,
+    PadStateFindCTP2 = 3,
+    PadStateReqInfo = 4,
+    PadStateExecCmd = 5,
+    PadStateStable = 6
+};
 
-#define InfoModeCurID 1
-#define InfoModeCurExID 2
-#define InfoModeCurExOffs 3
-#define InfoModeIdTable 4
+enum
+{
+    InfoModeCurID = 1,
+    InfoModeCurExID = 2,
+    InfoModeCurExOffs = 3,
+    InfoModeIdTable = 4
+};
 
 PSYQ_EXTERN_C_BEGIN
 

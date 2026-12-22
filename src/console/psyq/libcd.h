@@ -6,53 +6,65 @@
 
 #include <stdint.h>
 
-#define CdlNop 0x01
-#define CdlSetloc 0x02
-#define CdlPlay 0x03
-#define CdlForward 0x04
-#define CdlBackward 0x05
-#define CdlReadN 0x06
-#define CdlStandby 0x07
-#define CdlStop 0x08
-#define CdlPause 0x09
-#define CdlMute 0x0b
-#define CdlDemute 0x0c
-#define CdlSetfilter 0x0d
-#define CdlSetmode 0x0e
-#define CdlGetparam 0x0f
-#define CdlGetlocL 0x10
-#define CdlGetlocP 0x11
-#define CdlGetTN 0x13
-#define CdlGetTD 0x14
-#define CdlSeekL 0x15
-#define CdlSeekP 0x16
-#define CdlReadS 0x1b
+enum
+{
+    CdlNop = 0x01,
+    CdlSetloc = 0x02,
+    CdlPlay = 0x03,
+    CdlForward = 0x04,
+    CdlBackward = 0x05,
+    CdlReadN = 0x06,
+    CdlStandby = 0x07,
+    CdlStop = 0x08,
+    CdlPause = 0x09,
+    CdlMute = 0x0b,
+    CdlDemute = 0x0c,
+    CdlSetfilter = 0x0d,
+    CdlSetmode = 0x0e,
+    CdlGetparam = 0x0f,
+    CdlGetlocL = 0x10,
+    CdlGetlocP = 0x11,
+    CdlGetTN = 0x13,
+    CdlGetTD = 0x14,
+    CdlSeekL = 0x15,
+    CdlSeekP = 0x16,
+    CdlReadS = 0x1b
+};
 
-#define CdlNoIntr 0x00
-#define CdlDataReady 0x01
-#define CdlComplete 0x02
-#define CdlAcknowledge 0x03
-#define CdlDataEnd 0x04
-#define CdlDiskError 0x05
+enum
+{
+    CdlNoIntr = 0x00,
+    CdlDataReady = 0x01,
+    CdlComplete = 0x02,
+    CdlAcknowledge = 0x03,
+    CdlDataEnd = 0x04,
+    CdlDiskError = 0x05
+};
 
-#define CdlStatError 0x01
-#define CdlStatStandby 0x02
-#define CdlStatSeekError 0x04
-#define CdlStatShellOpen 0x10
-#define CdlStatRead 0x20
-#define CdlStatSeek 0x40
-#define CdlStatPlay 0x80
+enum
+{
+    CdlStatError = 0x01,
+    CdlStatStandby = 0x02,
+    CdlStatSeekError = 0x04,
+    CdlStatShellOpen = 0x10,
+    CdlStatRead = 0x20,
+    CdlStatSeek = 0x40,
+    CdlStatPlay = 0x80
+};
 
-#define CdlModeDA 0x01
-#define CdlModeAP 0x02
-#define CdlModeRept 0x04
-#define CdlModeSF 0x08
-#define CdlModeSize0 0x10
-#define CdlModeSize1 0x20
-#define CdlModeRT 0x40
-#define CdlModeSpeed 0x80
-#define CdlModeStream 0x100
-#define CdlModeStream2 0x120
+enum
+{
+    CdlModeDA = 0x01,
+    CdlModeAP = 0x02,
+    CdlModeRept = 0x04,
+    CdlModeSF = 0x08,
+    CdlModeSize0 = 0x10,
+    CdlModeSize1 = 0x20,
+    CdlModeRT = 0x40,
+    CdlModeSpeed = 0x80,
+    CdlModeStream = 0x100,
+    CdlModeStream2 = 0x120
+};
 
 typedef struct
 {
@@ -90,9 +102,6 @@ PSYQ_ASSERT_SIZE(CdlLOC, CdlLOC, 4);
 PSYQ_ASSERT_SIZE(CdlFILTER, CdlFILTER, 4);
 PSYQ_ASSERT_SIZE(CdlFILE, CdlFILE, 24);
 PSYQ_ASSERT_SIZE(CdlATV, CdlATV, 4);
-
-#define CdPause() CdControl(CdlPause, 0, 0)
-#define CdSeekP(p) CdControl(CdlSeekP, (uint8_t*)(p), 0)
 
 PSYQ_EXTERN_C_BEGIN
 
@@ -139,5 +148,15 @@ int32_t StGetNext(uint32_t** addr, uint32_t** header);
 int32_t StGetNextS(uint32_t** addr, uint32_t** header);
 
 PSYQ_EXTERN_C_END
+
+PSYQ_INLINE int CdPause(void)
+{
+    return CdControl(CdlPause, (uint8_t*)0, (uint8_t*)0);
+}
+
+PSYQ_INLINE int CdSeekP(void* p)
+{
+    return CdControl(CdlSeekP, (uint8_t*)p, (uint8_t*)0);
+}
 
 #endif
