@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4-rc.2] - 2026-12-22
+
+### Fixed
+
+- Fixed Windows `windows-msvc-wine` native fallback CI by installing `PyYAML` in a virtual
+  environment and passing `Python3_EXECUTABLE` to CMake.
+- Fixed Windows `windows-x86` CI by installing 64-bit host `glslang`, `python`, and `python-yaml`
+  MSYS2 packages while keeping the `mingw-w64-i686` compiler toolchain.
+
 ## [0.4.4-rc.1] - 2026-12-22
 
 ### Added
@@ -251,7 +260,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The current video backend needs Vulkan. Timing, sound and video can differ from a console.
   The opening has been tested. Full campaign coverage is still in progress.
 
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.1...HEAD
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.2...HEAD
+[0.4.4-rc.2]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.1...v0.4.4-rc.2
 [0.4.4-rc.1]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.3...v0.4.4-rc.1
 [0.4.3]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.1...v0.4.2
