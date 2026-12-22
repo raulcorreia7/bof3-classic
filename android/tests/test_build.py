@@ -1,4 +1,4 @@
-"""Unit tests for Android SDK/NDK discovery in android/build.py."""
+"""Unit tests for Android SDK/NDK discovery, resources, and packaging in android/build.py."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ANDROID_DIR = Path(__file__).resolve().parent.parent
@@ -52,12 +53,43 @@ class AndroidBuildTest(unittest.TestCase):
                 (sdk / "platforms/android-36/android.jar", 36),
             )
 
-    def test_manifest_is_classic_with_predictive_back(self) -> None:
+    def test_manifest_is_classic_with_optional_gpu_features_and_splash(self) -> None:
         manifest = (ANDROID_DIR / "AndroidManifest.xml").read_text(encoding="utf-8")
         self.assertIn('package="org.bof3.port.classic"', manifest)
         self.assertIn('android:label="BoF3 Classic"', manifest)
         self.assertIn('android:enableOnBackInvokedCallback="true"', manifest)
+        self.assertIn('android:icon="@mipmap/ic_launcher"', manifest)
+        self.assertIn('android:theme="@style/Theme.Bof3Classic"', manifest)
+        self.assertIn('android:theme="@style/Theme.Bof3Classic.Launch"', manifest)
+        self.assertIn(
+            'android:name="android.hardware.vulkan.version" android:version="0x00400000" android:required="false"',
+            manifest,
+        )
+        self.assertIn('android:glEsVersion="0x00030000" android:required="false"', manifest)
         self.assertNotIn("EDITION", manifest)
+
+    def test_splash_and_icon_resources_are_valid_xml(self) -> None:
+        expected = (
+            "drawable/ic_launcher_bg.xml",
+            "drawable/ic_launcher_fg.xml",
+            "drawable/splash_screen.xml",
+            "mipmap-anydpi-v26/ic_launcher.xml",
+            "values/styles.xml",
+            "values-v28/styles.xml",
+            "values-v31/styles.xml",
+        )
+        for rel in expected:
+            path = ANDROID_DIR / "res" / rel
+            self.assertTrue(path.is_file(), f"Missing {path}")
+            ET.parse(path)
+
+        v31 = (ANDROID_DIR / "res/values-v31/styles.xml").read_text(encoding="utf-8")
+        self.assertIn("android:windowSplashScreenBackground", v31)
+        self.assertIn("#FF0D1118", v31)
+
+        splash = (ANDROID_DIR / "res/drawable/splash_screen.xml").read_text(encoding="utf-8")
+        self.assertIn("<layer-list", splash)
+        self.assertIn("#FF0D1118", splash)
 
     def test_game_activity_is_minimal_sdl_bridge(self) -> None:
         game_java = (ANDROID_DIR / "Game.java").read_text(encoding="utf-8")
@@ -65,9 +97,22 @@ class AndroidBuildTest(unittest.TestCase):
         self.assertIn('"SDL3"', game_java)
         self.assertIn('"bof3-classic"', game_java)
         self.assertIn('"--fullscreen"', game_java)
+        self.assertIn('"--renderer="', game_java)
         self.assertNotIn("PackInstaller", game_java)
         self.assertNotIn("AssetManager", game_java)
         self.assertFalse((ANDROID_DIR / "PackInstaller.java").exists())
+
+    def test_launcher_supports_saf_gpu_probe_and_renderer_pref(self) -> None:
+        launcher = (ANDROID_DIR / "Launcher.java").read_text(encoding="utf-8")
+        self.assertIn("SharedPreferences", launcher)
+        self.assertIn("FEATURE_VULKAN_HARDWARE_VERSION", launcher)
+        self.assertIn("reqGlEsVersion", launcher)
+        self.assertIn("ACTION_OPEN_DOCUMENT_TREE", launcher)
+        self.assertIn("ACTION_OPEN_DOCUMENT", launcher)
+        self.assertIn("Game.EXTRA_RENDERER", launcher)
+
+        saf = (ANDROID_DIR / "SafDiscSource.java").read_text(encoding="utf-8")
+        self.assertIn("MIME_TYPE_DIR", saf)
 
     def test_cli_help_succeeds(self) -> None:
         proc = subprocess.run(

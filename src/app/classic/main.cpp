@@ -210,6 +210,10 @@ int RunApp(int argc, char** argv)
     }
     ApplyFaithfulDefaults(opt.fullscreen || cfg.fullscreen,
                           std::format("{} (Classic)", game.title));
+    if (opt.renderer.has_value())
+    {
+        host::SetRendererPreference(*opt.renderer);
+    }
     if (!host::InitHostPlatform())
     {
         return ReportInitFailure(game.title);
