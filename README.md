@@ -1,19 +1,16 @@
 # Breath of Fire III Classic
 
-**BOF3 projects:** [Workspace](https://github.com/raulcorreia7/bof3) ·
+**BOF3 projects:**
 [Decompilation](https://github.com/raulcorreia7/bof3-decomp) ·
 [Classic](https://github.com/raulcorreia7/bof3-classic) ·
 [Enhanced](https://github.com/raulcorreia7/bof3-enhanced) ·
-[Downloads](https://github.com/raulcorreia7/bof3-downloads)
+[Downloads](https://github.com/raulcorreia7/bof3-downloads) ·
 [Tools](https://github.com/raulcorreia7/bof3-tools) ·
 [Player](https://github.com/raulcorreia7/bof3-player) ·
-[Studio](https://github.com/raulcorreia7/bof3-studio) ·
 [Mod packs](https://github.com/raulcorreia7/bof3-modpacks) ·
 [Mod releases](https://github.com/raulcorreia7/bof3-mods) ·
-[OpenBOF](https://github.com/raulcorreia7/openbof3) ·
 [Wiki](https://github.com/raulcorreia7/bof3-wiki) ·
-[Status](https://github.com/raulcorreia7/bof3-status) ·
-[Remaster toolkit](https://github.com/raulcorreia7/bof3/tree/main/remaster-assets)
+[Status](https://github.com/raulcorreia7/bof3-status)
 
 A native desktop port of the US PlayStation release (`SLUS-00422`) that keeps the console look and
 rules. It is for players who want the original game on a PC and for developers who work on the port.
@@ -112,9 +109,10 @@ compiler and build target.
 
 ## Requirements
 
-To play, you need your US disc and a release for Linux (x64 or arm64), macOS (x64 or arm64) or
-Windows x64. Vulkan is optional: Classic falls back to software rendering. The Linux x64 archive
-runs on Steam Deck (SteamOS 3.8+, desktop or Game Mode via Add a Non-Steam Game).
+To play, you need your US disc and a release for Linux x64, Windows (x64 or x86), macOS arm64, or
+Android. Linux ARM64 and macOS x64 are not released. Vulkan is optional: Classic falls back to
+software rendering. The Linux x64 archive runs on Steam Deck (SteamOS 3.8+, desktop or Game Mode
+via Add a Non-Steam Game).
 
 To build, you need a C++23 toolchain, CMake 3.28+, Ninja and Python 3.12+ with PyYAML;
 `glslangValidator` is optional and rebuilds the GLSL shaders. The tree is tested with GCC
