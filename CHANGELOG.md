@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4-rc.5] - 2026-12-22
+
+### Fixed
+
+- Updated `third_party/bof3-decomp` to `17fcfbf3` (`#4057`) so `source_stem` and `native.py`
+  normalize paths with POSIX separators on Windows, keeping generated wrapper units beside
+  `prefix.h` under MSVC builds.
+- Built all test targets before running `ctest` in the Windows MSVC workflow jobs
+  (`windows-x64-msvc-wine` and `windows-x64-msvc`).
+
 ## [0.4.4-rc.4] - 2026-12-22
 
 ### Fixed
@@ -276,7 +286,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The current video backend needs Vulkan. Timing, sound and video can differ from a console.
   The opening has been tested. Full campaign coverage is still in progress.
 
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.4...HEAD
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.5...HEAD
+[0.4.4-rc.5]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.4...v0.4.4-rc.5
 [0.4.4-rc.4]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.3...v0.4.4-rc.4
 [0.4.4-rc.3]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.2...v0.4.4-rc.3
 [0.4.4-rc.2]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.1...v0.4.4-rc.2
