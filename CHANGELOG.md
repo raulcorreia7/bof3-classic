@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4-rc.6] - 2026-12-22
+
+### Fixed
+
+- Suppressed Windows modal error dialogs via `SetThreadErrorMode` around `SDL_LoadObject` in
+  `src/platform/window/shared_library.cpp`, preventing `classic_game_module_test` from hanging
+  on corrupt module fixtures under native Windows MSVC.
+- Added `--timeout 120` to CI `ctest` invocations in `.github/workflows/classic.yml`.
+
 ## [0.4.4-rc.5] - 2026-12-22
 
 ### Fixed
@@ -286,7 +295,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The current video backend needs Vulkan. Timing, sound and video can differ from a console.
   The opening has been tested. Full campaign coverage is still in progress.
 
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.5...HEAD
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.6...HEAD
+[0.4.4-rc.6]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.5...v0.4.4-rc.6
 [0.4.4-rc.5]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.4...v0.4.4-rc.5
 [0.4.4-rc.4]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.3...v0.4.4-rc.4
 [0.4.4-rc.3]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.2...v0.4.4-rc.3
