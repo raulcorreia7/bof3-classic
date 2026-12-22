@@ -6,81 +6,103 @@
 
 #include <stdint.h>
 
-#define SPU_OFF 0
-#define SPU_ON 1
-#define SPU_ON_ENV_OFF 2
-#define SPU_RESET 3
+enum
+{
+    SPU_OFF = 0,
+    SPU_ON = 1,
+    SPU_ON_ENV_OFF = 2,
+    SPU_RESET = 3
+};
 
-#define SPU_TRANSFER_BY_DMA 0
-#define SPU_TRANSFER_BY_IO 1
+enum
+{
+    SPU_TRANSFER_BY_DMA = 0,
+    SPU_TRANSFER_BY_IO = 1
+};
 
-#define SPU_KEYCH(x) (1u << (x))
-#define SPU_0CH SPU_KEYCH(0)
-#define SPU_1CH SPU_KEYCH(1)
-#define SPU_2CH SPU_KEYCH(2)
-#define SPU_3CH SPU_KEYCH(3)
-#define SPU_4CH SPU_KEYCH(4)
-#define SPU_5CH SPU_KEYCH(5)
-#define SPU_6CH SPU_KEYCH(6)
-#define SPU_7CH SPU_KEYCH(7)
-#define SPU_8CH SPU_KEYCH(8)
-#define SPU_9CH SPU_KEYCH(9)
-#define SPU_10CH SPU_KEYCH(10)
-#define SPU_11CH SPU_KEYCH(11)
-#define SPU_12CH SPU_KEYCH(12)
-#define SPU_13CH SPU_KEYCH(13)
-#define SPU_14CH SPU_KEYCH(14)
-#define SPU_15CH SPU_KEYCH(15)
-#define SPU_16CH SPU_KEYCH(16)
-#define SPU_17CH SPU_KEYCH(17)
-#define SPU_18CH SPU_KEYCH(18)
-#define SPU_19CH SPU_KEYCH(19)
-#define SPU_20CH SPU_KEYCH(20)
-#define SPU_21CH SPU_KEYCH(21)
-#define SPU_22CH SPU_KEYCH(22)
-#define SPU_23CH SPU_KEYCH(23)
-#define SPU_ALLCH 0x00ffffffu
+PSYQ_INLINE uint32_t SPU_KEYCH(int channel)
+{
+    return 1u << channel;
+}
 
-#define SPU_VOICE_VOLL (1u << 0)
-#define SPU_VOICE_VOLR (1u << 1)
-#define SPU_VOICE_VOLMODEL (1u << 2)
-#define SPU_VOICE_VOLMODER (1u << 3)
-#define SPU_VOICE_PITCH (1u << 4)
-#define SPU_VOICE_NOTE (1u << 5)
-#define SPU_VOICE_SAMPLE_NOTE (1u << 6)
-#define SPU_VOICE_WDSA (1u << 7)
-#define SPU_VOICE_ADSR_AMODE (1u << 8)
-#define SPU_VOICE_ADSR_SMODE (1u << 9)
-#define SPU_VOICE_ADSR_RMODE (1u << 10)
-#define SPU_VOICE_ADSR_AR (1u << 11)
-#define SPU_VOICE_ADSR_DR (1u << 12)
-#define SPU_VOICE_ADSR_SR (1u << 13)
-#define SPU_VOICE_ADSR_RR (1u << 14)
-#define SPU_VOICE_ADSR_SL (1u << 15)
-#define SPU_VOICE_LSAX (1u << 16)
-#define SPU_VOICE_ADSR_ADSR1 (1u << 17)
-#define SPU_VOICE_ADSR_ADSR2 (1u << 18)
+enum
+{
+    SPU_0CH = 1u << 0,
+    SPU_1CH = 1u << 1,
+    SPU_2CH = 1u << 2,
+    SPU_3CH = 1u << 3,
+    SPU_4CH = 1u << 4,
+    SPU_5CH = 1u << 5,
+    SPU_6CH = 1u << 6,
+    SPU_7CH = 1u << 7,
+    SPU_8CH = 1u << 8,
+    SPU_9CH = 1u << 9,
+    SPU_10CH = 1u << 10,
+    SPU_11CH = 1u << 11,
+    SPU_12CH = 1u << 12,
+    SPU_13CH = 1u << 13,
+    SPU_14CH = 1u << 14,
+    SPU_15CH = 1u << 15,
+    SPU_16CH = 1u << 16,
+    SPU_17CH = 1u << 17,
+    SPU_18CH = 1u << 18,
+    SPU_19CH = 1u << 19,
+    SPU_20CH = 1u << 20,
+    SPU_21CH = 1u << 21,
+    SPU_22CH = 1u << 22,
+    SPU_23CH = 1u << 23,
+    SPU_ALLCH = 0x00ffffffu
+};
 
-#define SPU_COMMON_MVOLL (1u << 0)
-#define SPU_COMMON_MVOLR (1u << 1)
-#define SPU_COMMON_MVOLMODEL (1u << 2)
-#define SPU_COMMON_MVOLMODER (1u << 3)
-#define SPU_COMMON_RVOLL (1u << 4)
-#define SPU_COMMON_RVOLR (1u << 5)
-#define SPU_COMMON_CDVOLL (1u << 6)
-#define SPU_COMMON_CDVOLR (1u << 7)
-#define SPU_COMMON_CDREV (1u << 8)
-#define SPU_COMMON_CDMIX (1u << 9)
-#define SPU_COMMON_EXTVOLL (1u << 10)
-#define SPU_COMMON_EXTVOLR (1u << 11)
-#define SPU_COMMON_EXTREV (1u << 12)
-#define SPU_COMMON_EXTMIX (1u << 13)
+enum
+{
+    SPU_VOICE_VOLL = 1u << 0,
+    SPU_VOICE_VOLR = 1u << 1,
+    SPU_VOICE_VOLMODEL = 1u << 2,
+    SPU_VOICE_VOLMODER = 1u << 3,
+    SPU_VOICE_PITCH = 1u << 4,
+    SPU_VOICE_NOTE = 1u << 5,
+    SPU_VOICE_SAMPLE_NOTE = 1u << 6,
+    SPU_VOICE_WDSA = 1u << 7,
+    SPU_VOICE_ADSR_AMODE = 1u << 8,
+    SPU_VOICE_ADSR_SMODE = 1u << 9,
+    SPU_VOICE_ADSR_RMODE = 1u << 10,
+    SPU_VOICE_ADSR_AR = 1u << 11,
+    SPU_VOICE_ADSR_DR = 1u << 12,
+    SPU_VOICE_ADSR_SR = 1u << 13,
+    SPU_VOICE_ADSR_RR = 1u << 14,
+    SPU_VOICE_ADSR_SL = 1u << 15,
+    SPU_VOICE_LSAX = 1u << 16,
+    SPU_VOICE_ADSR_ADSR1 = 1u << 17,
+    SPU_VOICE_ADSR_ADSR2 = 1u << 18
+};
 
-#define SPU_REV_MODE (1u << 0)
-#define SPU_REV_DEPTHL (1u << 1)
-#define SPU_REV_DEPTHR (1u << 2)
-#define SPU_REV_DELAYTIME (1u << 3)
-#define SPU_REV_FEEDBACK (1u << 4)
+enum
+{
+    SPU_COMMON_MVOLL = 1u << 0,
+    SPU_COMMON_MVOLR = 1u << 1,
+    SPU_COMMON_MVOLMODEL = 1u << 2,
+    SPU_COMMON_MVOLMODER = 1u << 3,
+    SPU_COMMON_RVOLL = 1u << 4,
+    SPU_COMMON_RVOLR = 1u << 5,
+    SPU_COMMON_CDVOLL = 1u << 6,
+    SPU_COMMON_CDVOLR = 1u << 7,
+    SPU_COMMON_CDREV = 1u << 8,
+    SPU_COMMON_CDMIX = 1u << 9,
+    SPU_COMMON_EXTVOLL = 1u << 10,
+    SPU_COMMON_EXTVOLR = 1u << 11,
+    SPU_COMMON_EXTREV = 1u << 12,
+    SPU_COMMON_EXTMIX = 1u << 13
+};
+
+enum
+{
+    SPU_REV_MODE = 1u << 0,
+    SPU_REV_DEPTHL = 1u << 1,
+    SPU_REV_DEPTHR = 1u << 2,
+    SPU_REV_DELAYTIME = 1u << 3,
+    SPU_REV_FEEDBACK = 1u << 4
+};
 
 typedef struct
 {

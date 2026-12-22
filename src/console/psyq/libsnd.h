@@ -8,55 +8,76 @@
 #include <stddef.h>
 #include <stdint.h>
 
+enum
+{
 #if UINTPTR_MAX > 0xFFFFFFFFu
-  #define SS_SEQ_TABSIZ 192
+    SS_SEQ_TABSIZ = 192
 #else
-  #define SS_SEQ_TABSIZ 176
+    SS_SEQ_TABSIZ = 176
 #endif
+};
 
-#define SSPLAY_PAUSE 0
-#define SSPLAY_PLAY 1
-#define SSPLAY_INFINITY 0
+enum
+{
+    SSPLAY_PAUSE = 0,
+    SSPLAY_PLAY = 1,
+    SSPLAY_INFINITY = 0
+};
 
-#define SS_IMMEDIATE 0
-#define SS_WAIT_COMPLETED 1
+enum
+{
+    SS_IMMEDIATE = 0,
+    SS_WAIT_COMPLETED = 1
+};
 
-#define SS_MIX 0
-#define SS_SOFF 0
-#define SS_SON 1
-#define SS_SERIAL_A 0
-#define SS_SERIAL_B 1
+enum
+{
+    SS_MIX = 0,
+    SS_SOFF = 0,
+    SS_SON = 1,
+    SS_SERIAL_A = 0,
+    SS_SERIAL_B = 1
+};
 
-#define SS_TICK60 1
-#define SS_TICK240 2
-#define SS_TICK120 3
-#define SS_TICK50 4
-#define SS_TICKVSYNC 5
+enum
+{
+    SS_TICK60 = 1,
+    SS_TICK240 = 2,
+    SS_TICK120 = 3,
+    SS_TICK50 = 4,
+    SS_TICKVSYNC = 5
+};
 
-#define SS_REV_TYPE_OFF 0
-#define SS_REV_TYPE_ROOM 1
-#define SS_REV_TYPE_STUDIO_A 2
-#define SS_REV_TYPE_STUDIO_B 3
-#define SS_REV_TYPE_STUDIO_C 4
-#define SS_REV_TYPE_HALL 5
-#define SS_REV_TYPE_SPACE 6
-#define SS_REV_TYPE_ECHO 7
-#define SS_REV_TYPE_DELAY 8
-#define SS_REV_TYPE_PIPE 9
+enum
+{
+    SS_REV_TYPE_OFF = 0,
+    SS_REV_TYPE_ROOM = 1,
+    SS_REV_TYPE_STUDIO_A = 2,
+    SS_REV_TYPE_STUDIO_B = 3,
+    SS_REV_TYPE_STUDIO_C = 4,
+    SS_REV_TYPE_HALL = 5,
+    SS_REV_TYPE_SPACE = 6,
+    SS_REV_TYPE_ECHO = 7,
+    SS_REV_TYPE_DELAY = 8,
+    SS_REV_TYPE_PIPE = 9
+};
 
-#define CC_NUMBER 0
-#define CC_BANKCHANGE 1
-#define CC_DATAENTRY 2
-#define CC_MAINVOL 3
-#define CC_PANPOT 4
-#define CC_EXPRESSION 5
-#define CC_DAMPER 5
-#define CC_NRPN1 6
-#define CC_NRPN2 7
-#define CC_RPN1 8
-#define CC_RPN2 9
-#define CC_EXTERNAL 10
-#define CC_RESETALL 11
+enum
+{
+    CC_NUMBER = 0,
+    CC_BANKCHANGE = 1,
+    CC_DATAENTRY = 2,
+    CC_MAINVOL = 3,
+    CC_PANPOT = 4,
+    CC_EXPRESSION = 5,
+    CC_DAMPER = 5,
+    CC_NRPN1 = 6,
+    CC_NRPN2 = 7,
+    CC_RPN1 = 8,
+    CC_RPN2 = 9,
+    CC_EXTERNAL = 10,
+    CC_RESETALL = 11
+};
 
 typedef struct VabHdr
 {

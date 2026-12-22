@@ -7,55 +7,80 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define HwVBLANK 0xf0000001u
-#define HwGPU 0xf0000002u
-#define HwCdRom 0xf0000003u
-#define HwDMAC 0xf0000004u
-#define HwRTC0 0xf0000005u
-#define HwRTC1 0xf0000006u
-#define HwRTC2 0xf0000007u
-#define HwCNTL 0xf0000008u
-#define HwSPU 0xf0000009u
-#define HwPIO 0xf000000au
-#define HwSIO 0xf000000bu
-#define HwCPU 0xf0000010u
-#define HwCARD 0xf0000011u
-#define HwCARD_0 0xf0000012u
-#define HwCARD_1 0xf0000013u
-#define SwCARD 0xf4000001u
-#define SwMATH 0xf4000002u
+#if defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+enum : uint32_t
+#else
+enum
+#endif
+{
+    HwVBLANK = 0xf0000001u,
+    HwGPU = 0xf0000002u,
+    HwCdRom = 0xf0000003u,
+    HwDMAC = 0xf0000004u,
+    HwRTC0 = 0xf0000005u,
+    HwRTC1 = 0xf0000006u,
+    HwRTC2 = 0xf0000007u,
+    HwCNTL = 0xf0000008u,
+    HwSPU = 0xf0000009u,
+    HwPIO = 0xf000000au,
+    HwSIO = 0xf000000bu,
+    HwCPU = 0xf0000010u,
+    HwCARD = 0xf0000011u,
+    HwCARD_0 = 0xf0000012u,
+    HwCARD_1 = 0xf0000013u,
+    SwCARD = 0xf4000001u,
+    SwMATH = 0xf4000002u,
+    DescEv = 0xf1000000u,
+    RCntCNT0 = 0xf2000000u,
+    RCntCNT1 = 0xf2000001u,
+    RCntCNT2 = 0xf2000002u,
+    RCntCNT3 = 0xf2000003u
+};
 
-#define DescEv 0xf1000000u
-#define RCntCNT0 0xf2000000u
-#define RCntCNT1 0xf2000001u
-#define RCntCNT2 0xf2000002u
-#define RCntCNT3 0xf2000003u
+enum
+{
+    EvSpINT = 0x00000002,
+    EvSpIOE = 0x00000004,
+    EvSpTIMOUT = 0x00000100,
+    EvSpTRAP = 0x00001000,
+    EvSpNEW = 0x00002000,
+    EvSpERROR = 0x00008000
+};
 
-#define EvSpINT 0x00000002
-#define EvSpIOE 0x00000004
-#define EvSpTIMOUT 0x00000100
-#define EvSpTRAP 0x00001000
-#define EvSpNEW 0x00002000
-#define EvSpERROR 0x00008000
+enum
+{
+    EvMdINTR = 0x1000,
+    EvMdNOINTR = 0x2000
+};
 
-#define EvMdINTR 0x1000
-#define EvMdNOINTR 0x2000
+enum
+{
+    EvStUNUSED = 0x0000,
+    EvStWAIT = 0x1000,
+    EvStACTIVE = 0x2000,
+    EvStALREADY = 0x4000
+};
 
-#define EvStUNUSED 0x0000
-#define EvStWAIT 0x1000
-#define EvStACTIVE 0x2000
-#define EvStALREADY 0x4000
+enum
+{
+    RCntMdINTR = 0x1000,
+    RCntMdSC = 0x0001
+};
 
-#define RCntMdINTR 0x1000
-#define RCntMdSC 0x0001
-
-#define CAUSE_BD 0x80000000u
-#define CAUSE_CEMASK 0x30000000u
-#define CAUSE_CESHIFT 28
-#define CAUSE_IPMASK 0x0000ff00u
-#define CAUSE_IPSHIFT 8
-#define CAUSE_EXCMASK 0x0000003cu
-#define CAUSE_EXCSHIFT 2
+#if defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L)
+enum : uint32_t
+#else
+enum
+#endif
+{
+    CAUSE_BD = 0x80000000u,
+    CAUSE_CEMASK = 0x30000000u,
+    CAUSE_CESHIFT = 28,
+    CAUSE_IPMASK = 0x0000ff00u,
+    CAUSE_IPSHIFT = 8,
+    CAUSE_EXCMASK = 0x0000003cu,
+    CAUSE_EXCSHIFT = 2
+};
 
 struct ToT
 {
