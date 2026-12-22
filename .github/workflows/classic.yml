@@ -541,9 +541,10 @@ jobs:
           sha256sum "${files[@]}" | tee SHA256SUMS.txt
           sha256sum --check --ignore-missing SHA256SUMS.txt
           version="${TAG#v}"
+          base_version="${version%%-*}"
           cmake_version="$(sed -n 's/^project(bof3-classic VERSION \([0-9.]*\).*/\1/p' ../CMakeLists.txt)"
-          if [ "$version" != "$cmake_version" ]; then
-            echo "Tag version $version does not match CMakeLists.txt version $cmake_version" >&2
+          if [ "$base_version" != "$cmake_version" ]; then
+            echo "Tag base version $base_version does not match CMakeLists.txt version $cmake_version" >&2
             exit 1
           fi
           awk -v v="$version" '
