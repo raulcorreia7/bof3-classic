@@ -126,25 +126,30 @@ lists the full set per platform.
 Set `BOF3_TRACE=/path/to/trace.tsv` to write an opt-in main-thread timing/audio TSV trace when
 diagnosing pacing or sound issues.
 
-Classic builds with CMake and Ninja presets. Fetch the pinned submodules once, then build
-`build/<preset>/bin/bof3-classic` with `make debug` (or `make release`) and run the media-free tests
-with `make test`. `make check` runs the full format, build, header, lint and test gate:
+Classic builds with CMake and Ninja presets. `PRESET` defaults to your host (`linux-x64`,
+`macos-arm64`, `macos-x64`, or `windows-x64-mingw` on Windows shells). Fetch the pinned submodules
+once with `make setup`, verify host prerequisites with `make doctor`, build with `make debug` (or
+`make release`), and run the media-free tests with `make test`. `make check` runs the full format,
+build, header, lint, and test gate:
 
 ```sh
-git submodule update --init
-make debug      # Debug preset into build/linux-x64/bin/bof3-classic
-make release    # Release preset into build/linux-x64-release/bin/bof3-classic
+make setup
+make doctor
+make debug
+make release
 make test
 make check
 ```
 
-Or configure and build with a CMake preset directly:
+On Windows with MSVC (without `make`), configure and build with a CMake preset directly:
 
 ```sh
-cmake --preset linux-x64
-cmake --build --preset linux-x64 --target bof3-classic bof3_game_module --parallel
-ctest --preset linux-x64 --output-on-failure
+cmake --preset windows-x64-msvc
+cmake --build --preset windows-x64-msvc --target bof3-classic bof3_game_module --parallel
+ctest --preset windows-x64-msvc --output-on-failure
 ```
+
+To use CMake directly on Linux, substitute `linux-x64` (or `macos-arm64` on Apple Silicon).
 
 [CI runners](docs/ci.md) describes the self-hosted runner policy, gated profiles and macOS
 cross-compile limit.
