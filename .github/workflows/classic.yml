@@ -14,7 +14,17 @@ concurrency:
 
 jobs:
   plan:
-    runs-on: ${{ (github.actor == github.repository_owner && vars.SELF_HOSTED_LINUX_RUNNER) || 'ubuntu-24.04' }}
+    runs-on: >-
+      ${{
+        (github.event_name != 'pull_request_target'
+          && github.actor == github.repository_owner
+          && (github.event_name != 'pull_request'
+            || github.event.pull_request.head.repo.full_name == github.repository)
+          && vars.USE_GITHUB_HOSTED_RUNNERS != 'true'
+          && vars.SELF_HOSTED_LINUX_RUNNER != '')
+        && vars.SELF_HOSTED_LINUX_RUNNER
+        || 'ubuntu-24.04'
+      }}
     timeout-minutes: 5
     outputs:
       matrix: ${{ steps.targets.outputs.matrix }}
@@ -22,6 +32,8 @@ jobs:
       - name: Select configured self-hosted targets
         id: targets
         env:
+          USE_HOSTED: ${{ vars.USE_GITHUB_HOSTED_RUNNERS }}
+          IS_OWNER: ${{ github.actor == github.repository_owner }}
           LINUX: ${{ vars.SELF_HOSTED_LINUX_RUNNER }}
           WINDOWS: ${{ vars.SELF_HOSTED_WINDOWS_RUNNER }}
           MACOS: ${{ vars.SELF_HOSTED_MACOS_RUNNER }}
@@ -30,9 +42,13 @@ jobs:
           import json, os
 
           notices = []
+          allow_self_hosted = (
+              os.environ.get("IS_OWNER") == "true"
+              and os.environ.get("USE_HOSTED") != "true"
+          )
 
           def runner(variable: str, hosted: str, label: str) -> str:
-              configured = os.environ.get(variable, "")
+              configured = os.environ.get(variable, "") if allow_self_hosted else ""
               if configured:
                   return configured
               notices.append(f"{label} uses GitHub-hosted {hosted}.")
@@ -55,7 +71,7 @@ jobs:
                   "shell": "msys2 {0}",
               },
           ]
-          macos_runner = runner("MACOS", "macos-15", "macOS arm64")
+          macos_runner = runner("MACOS", "macos-latest", "macOS arm64")
           entries.extend([{"target": "macos-arm64", "runner": macos_runner, "shell": "bash"}])
           for notice in notices:
               print(f"::notice title=Runner fallback::{notice}")
@@ -336,13 +352,17 @@ jobs:
           retention-days: 1
 
   android:
-    if: >-
+    runs-on: >-
       ${{
-        !cancelled()
-        && github.actor == github.repository_owner
-        && vars.SELF_HOSTED_ANDROID_RUNNER != ''
+        (github.event_name != 'pull_request_target'
+          && github.actor == github.repository_owner
+          && (github.event_name != 'pull_request'
+            || github.event.pull_request.head.repo.full_name == github.repository)
+          && vars.USE_GITHUB_HOSTED_RUNNERS != 'true'
+          && (vars.SELF_HOSTED_ANDROID_RUNNER != '' || vars.SELF_HOSTED_LINUX_RUNNER != ''))
+        && (vars.SELF_HOSTED_ANDROID_RUNNER || vars.SELF_HOSTED_LINUX_RUNNER)
+        || 'ubuntu-24.04'
       }}
-    runs-on: ${{ vars.SELF_HOSTED_ANDROID_RUNNER }}
     timeout-minutes: 60
     env:
       ANDROID_PYTHON: python3
@@ -351,6 +371,44 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
+      - name: Install Android host tools (GitHub-hosted fallback)
+        if: runner.environment != 'self-hosted'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build cmake ccache default-jdk-headless
+      - name: Set up Android SDK (GitHub-hosted fallback)
+        if: runner.environment != 'self-hosted'
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0 ndk;30.0.16248370 platform-tools'
+      - name: Resolve Android SDK and NDK
+        run: |
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$sdk" ]; then
+            for candidate in /opt/android-sdk "$HOME/Android/sdk"; do
+              if [ -d "$candidate" ]; then
+                sdk="$candidate"
+                break
+              fi
+            done
+          fi
+          if [ -z "$sdk" ]; then
+            echo "ANDROID_HOME or ANDROID_SDK_ROOT must be set" >&2
+            exit 1
+          fi
+          ndk="${ANDROID_NDK_HOME:-}"
+          if [ -z "$ndk" ] || [ ! -f "$ndk/build/cmake/android.toolchain.cmake" ]; then
+            ndk=""
+            if [ -f "/opt/android-ndk/build/cmake/android.toolchain.cmake" ]; then
+              ndk="/opt/android-ndk"
+            elif [ -d "$sdk/ndk" ]; then
+              ndk="$(find "$sdk/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+            fi
+          fi
+          test -f "$ndk/build/cmake/android.toolchain.cmake"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
       - name: Test disc import
         run: make android-test
       - name: Build Classic Android arm64 APK
@@ -376,8 +434,17 @@ jobs:
           retention-days: 30
 
   windows-msvc-wine:
-    if: vars.SELF_HOSTED_MSVC_RUNNER != ''
-    runs-on: ${{ vars.SELF_HOSTED_MSVC_RUNNER }}
+    runs-on: >-
+      ${{
+        (github.event_name != 'pull_request_target'
+          && github.actor == github.repository_owner
+          && (github.event_name != 'pull_request'
+            || github.event.pull_request.head.repo.full_name == github.repository)
+          && vars.USE_GITHUB_HOSTED_RUNNERS != 'true'
+          && vars.SELF_HOSTED_MSVC_RUNNER != '')
+        && vars.SELF_HOSTED_MSVC_RUNNER
+        || 'windows-2025'
+      }}
     timeout-minutes: 45
     env:
       SDL_VIDEO_DRIVER: offscreen
@@ -388,18 +455,38 @@ jobs:
           submodules: true
           persist-credentials: false
       - name: Check licensed MSVC toolchain is mounted
+        if: runner.os == 'Linux'
+        shell: bash
         run: |
           test -d /opt/msvc/bin/x64 || {
             echo "::error title=Licensed MSVC tree missing::Mount the licensed MSVC toolchain at /opt/msvc." >&2
             exit 1
           }
       - name: Configure, build and test (windows-x64-msvc-wine)
+        if: runner.os == 'Linux'
+        shell: bash
         run: |
           export PATH="/opt/msvc/bin/x64:$PATH"
           cmake --preset windows-x64-msvc-wine
           cmake --build --preset windows-x64-msvc-wine --target bof3-classic bof3_game_module
           cmake --build --preset windows-x64-msvc-wine --target all_verify_interface_header_sets
           ctest --preset windows-x64-msvc-wine --output-on-failure --no-tests=error
+      - name: Configure, build and test (native Windows MSVC fallback)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $install = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $install) { throw "Visual Studio C++ build tools not found." }
+          $vcvars = Join-Path $install "VC\Auxiliary\Build\vcvars64.bat"
+          cmd /c "`"$vcvars`" && set" | ForEach-Object {
+            if ($_ -match "^([^=]+)=(.*)$") {
+              [Environment]::SetEnvironmentVariable($matches[1], $matches[2], "Process")
+            }
+          }
+          cmake --preset windows-x64-msvc
+          cmake --build --preset windows-x64-msvc --target bof3-classic bof3_game_module all_verify_interface_header_sets
+          ctest --preset windows-x64-msvc --output-on-failure --no-tests=error
 
   publish:
     needs: [build, android, windows-msvc-wine]
@@ -411,7 +498,17 @@ jobs:
         && (needs.windows-msvc-wine.result == 'success' || needs.windows-msvc-wine.result == 'skipped')
         && (needs.android.result == 'success' || needs.android.result == 'skipped')
       }}
-    runs-on: ${{ (github.actor == github.repository_owner && vars.SELF_HOSTED_LINUX_RUNNER) || 'ubuntu-24.04' }}
+    runs-on: >-
+      ${{
+        (github.event_name != 'pull_request_target'
+          && github.actor == github.repository_owner
+          && (github.event_name != 'pull_request'
+            || github.event.pull_request.head.repo.full_name == github.repository)
+          && vars.USE_GITHUB_HOSTED_RUNNERS != 'true'
+          && vars.SELF_HOSTED_LINUX_RUNNER != '')
+        && vars.SELF_HOSTED_LINUX_RUNNER
+        || 'ubuntu-24.04'
+      }}
     timeout-minutes: 15
     permissions:
       contents: write
