@@ -6,9 +6,12 @@
 
 #include <stdint.h>
 
-#define ONE 4096
-#define TMPVTXNUM 16
-#define OUTVTXNUM 10
+enum
+{
+    ONE = 4096,
+    TMPVTXNUM = 16,
+    OUTVTXNUM = 10
+};
 
 typedef struct
 {

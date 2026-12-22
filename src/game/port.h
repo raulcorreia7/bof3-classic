@@ -12,38 +12,48 @@
   #define O_TAG psyq_ot_tag_t
 #endif
 
+PSYQ_EXTERN_C_BEGIN
+
 void* bof3_host_ptr(uint32_t address);
 uint32_t bof3_guest_addr(const void* host);
 uint64_t bof3_ot_encode_addr(uintptr_t addr);
 void* bof3_ot_decode_addr(uint64_t addr);
-#define PSX_ADDR(address) bof3_host_ptr((uint32_t)(address))
+#define PSX_ADDR bof3_host_ptr
 #define PSX_GUEST_ADDR(host) bof3_guest_addr((const void*)(host))
-#define PSYQ_OT_ENCODE_ADDR(addr) bof3_ot_encode_addr((uintptr_t)(addr))
-#define PSYQ_OT_DECODE_ADDR(addr) bof3_ot_decode_addr((uint64_t)(addr))
+#define PSYQ_OT_ENCODE_ADDR bof3_ot_encode_addr
+#define PSYQ_OT_DECODE_ADDR bof3_ot_decode_addr
 
 int Port_PlayLogoMovie(void);
 void Port_OnFrameBoundary(void);
 void Port_SetResumeSite(uint8_t site);
 int Port_ActivateOverlay(uint32_t load_arg, uint32_t first_word, uint32_t bytes_left);
-#define HOOK_LOGO_MOVIE() Port_PlayLogoMovie()
-#define HOOK_FRAME_BOUNDARY() Port_OnFrameBoundary()
-#define HOOK_RESUME_SITE(site) Port_SetResumeSite((uint8_t)(site))
-#define HOOK_EMI_LOAD_ENTRY(load_arg, first_word, sz)                                              \
-    Port_ActivateOverlay((uint32_t)(load_arg), (uint32_t)(first_word), (uint32_t)(sz))
-
-#include "platform/mem.h"
-
-#undef KERNEL_RAM
-#define KERNEL_RAM(offset) MEM_PTR(u8, 0x80000100u + (u32)(offset))
+#define HOOK_LOGO_MOVIE Port_PlayLogoMovie
+#define HOOK_FRAME_BOUNDARY Port_OnFrameBoundary
+#define HOOK_RESUME_SITE Port_SetResumeSite
+#define HOOK_EMI_LOAD_ENTRY Port_ActivateOverlay
 
 void PS1_EnterCriticalSection(void);
 void PS1_ExitCriticalSection(void);
+
+PSYQ_DECLARE_FILE_IO_FUNCS();
+
+PSYQ_EXTERN_C_END
+
+#include "platform/mem.h"
+
+PSYQ_INLINE uint8_t* bof3_kernel_ram(uint32_t offset)
+{
+    return (uint8_t*)bof3_host_ptr(0x80000100u + offset);
+}
+
+#undef KERNEL_RAM
+#define KERNEL_RAM bof3_kernel_ram
+
 #undef EnterCriticalSection
 #undef ExitCriticalSection
 #define EnterCriticalSection PS1_EnterCriticalSection
 #define ExitCriticalSection PS1_ExitCriticalSection
 
-PSYQ_DECLARE_FILE_IO_FUNCS();
 #undef open
 #undef close
 #undef read

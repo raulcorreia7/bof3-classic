@@ -6,23 +6,29 @@
 
 #include <stdint.h>
 
-#define MODE_NTSC 0
-#define MODE_PAL 1
+enum
+{
+    MODE_NTSC = 0,
+    MODE_PAL = 1
+};
 
-#define PADL2 (1u << 0)
-#define PADR2 (1u << 1)
-#define PADL1 (1u << 2)
-#define PADR1 (1u << 3)
-#define PADRup (1u << 4)
-#define PADRright (1u << 5)
-#define PADRdown (1u << 6)
-#define PADRleft (1u << 7)
-#define PADselect (1u << 8)
-#define PADstart (1u << 11)
-#define PADLup (1u << 12)
-#define PADLright (1u << 13)
-#define PADLdown (1u << 14)
-#define PADLleft (1u << 15)
+enum
+{
+    PADL2 = (1u << 0),
+    PADR2 = (1u << 1),
+    PADL1 = (1u << 2),
+    PADR1 = (1u << 3),
+    PADRup = (1u << 4),
+    PADRright = (1u << 5),
+    PADRdown = (1u << 6),
+    PADRleft = (1u << 7),
+    PADselect = (1u << 8),
+    PADstart = (1u << 11),
+    PADLup = (1u << 12),
+    PADLright = (1u << 13),
+    PADLdown = (1u << 14),
+    PADLleft = (1u << 15)
+};
 
 PSYQ_EXTERN_C_BEGIN
 
