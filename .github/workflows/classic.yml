@@ -470,7 +470,7 @@ jobs:
         run: |
           export PATH="/opt/msvc/bin/x64:$PATH"
           cmake --preset windows-x64-msvc-wine
-          cmake --build --preset windows-x64-msvc-wine --target bof3-classic bof3_game_module
+          cmake --build --preset windows-x64-msvc-wine --target all
           cmake --build --preset windows-x64-msvc-wine --target all_verify_interface_header_sets
           ctest --preset windows-x64-msvc-wine --output-on-failure --no-tests=error
       - name: Configure, build and test (native Windows MSVC fallback)
@@ -489,7 +489,7 @@ jobs:
           python -m venv build/py
           build/py/Scripts/python.exe -m pip install --no-warn-script-location pyyaml
           cmake --preset windows-x64-msvc -DPython3_EXECUTABLE="$PWD/build/py/Scripts/python.exe"
-          cmake --build --preset windows-x64-msvc --target bof3-classic bof3_game_module all_verify_interface_header_sets
+          cmake --build --preset windows-x64-msvc --target all all_verify_interface_header_sets
           ctest --preset windows-x64-msvc --output-on-failure --no-tests=error
 
   publish:
