@@ -2,7 +2,9 @@
 
 #include "base/clock.h"
 
+#include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <string_view>
@@ -18,8 +20,54 @@ enum class RendererMode : std::uint8_t
 {
     Auto,
     Vulkan,
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+    OpenGLES,
+#endif
     Software,
 };
+
+enum class RendererFallbackStep : std::uint8_t
+{
+    Vulkan,
+    HardwareGles,
+    Software,
+};
+
+struct RendererFallbackPlan
+{
+    std::array<RendererFallbackStep, 3> steps{};
+    std::size_t count = 0U;
+};
+
+[[nodiscard]] constexpr RendererFallbackPlan
+ResolveRendererFallbackPlan(RendererMode mode, bool mobile_gles_enabled) noexcept
+{
+    RendererFallbackPlan plan{};
+    auto push = [&plan](RendererFallbackStep step) noexcept { plan.steps[plan.count++] = step; };
+    switch (mode)
+    {
+    case RendererMode::Auto:
+        push(RendererFallbackStep::Vulkan);
+        if (mobile_gles_enabled)
+        {
+            push(RendererFallbackStep::HardwareGles);
+        }
+        push(RendererFallbackStep::Software);
+        break;
+    case RendererMode::Vulkan:
+        push(RendererFallbackStep::Vulkan);
+        break;
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+    case RendererMode::OpenGLES:
+        push(RendererFallbackStep::HardwareGles);
+        break;
+#endif
+    case RendererMode::Software:
+        push(RendererFallbackStep::Software);
+        break;
+    }
+    return plan;
+}
 
 [[nodiscard]] bool ParseRendererMode(std::string_view value, RendererMode& out) noexcept;
 void SetRendererPreference(RendererMode mode) noexcept;

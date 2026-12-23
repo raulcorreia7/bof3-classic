@@ -128,6 +128,20 @@ void TestPlainConfigAndStrictCli()
     CHECK(!host::ParseRendererMode("bogus", parsed_mode));
     CHECK(!host::ParseRendererMode("", parsed_mode));
 
+    const auto desktop_auto = host::ResolveRendererFallbackPlan(host::RendererMode::Auto, false);
+    CHECK(desktop_auto.count == 2U);
+    CHECK(desktop_auto.steps[0] == host::RendererFallbackStep::Vulkan);
+    CHECK(desktop_auto.steps[1] == host::RendererFallbackStep::Software);
+    const auto mobile_auto = host::ResolveRendererFallbackPlan(host::RendererMode::Auto, true);
+    CHECK(mobile_auto.count == 3U);
+    CHECK(mobile_auto.steps[0] == host::RendererFallbackStep::Vulkan);
+    CHECK(mobile_auto.steps[1] == host::RendererFallbackStep::HardwareGles);
+    CHECK(mobile_auto.steps[2] == host::RendererFallbackStep::Software);
+    const auto only_vk = host::ResolveRendererFallbackPlan(host::RendererMode::Vulkan, true);
+    CHECK(only_vk.count == 1U && only_vk.steps[0] == host::RendererFallbackStep::Vulkan);
+    const auto only_sw = host::ResolveRendererFallbackPlan(host::RendererMode::Software, true);
+    CHECK(only_sw.count == 1U && only_sw.steps[0] == host::RendererFallbackStep::Software);
+
     char arg_ren_eq[] = "--renderer=vulkan";
     char* argv_ren_eq[] = {arg0, arg_ren_eq};
     const Options ren_eq = ParseOptions(2, argv_ren_eq);

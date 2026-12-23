@@ -241,22 +241,26 @@ void Expect(bool cond, std::string_view msg)
 
 void TestRendererModes()
 {
-    Expect(std::string_view(bof3_android_disc_default_renderer(1)) == "vulkan",
-           "default renderer with Vulkan");
+    Expect(std::string_view(bof3_android_disc_default_renderer(1)) == "auto",
+           "default renderer with Vulkan is auto");
     Expect(std::string_view(bof3_android_disc_default_renderer(0)) == "auto",
-           "default renderer without Vulkan");
+           "default renderer without Vulkan is auto");
     Expect(std::string_view(bof3_android_disc_sanitize_renderer("vulkan")) == "vulkan",
            "sanitize vulkan");
     Expect(std::string_view(bof3_android_disc_sanitize_renderer(" AUTO ")) == "auto",
            "sanitize auto with whitespace");
     Expect(std::string_view(bof3_android_disc_sanitize_renderer("Software")) == "software",
            "sanitize software");
-    Expect(std::string_view(bof3_android_disc_sanitize_renderer("opengles")) == "vulkan",
-           "legacy opengles maps to vulkan");
-    Expect(std::string_view(bof3_android_disc_sanitize_renderer("unknown")) == "vulkan",
-           "unknown mode maps to vulkan");
-    Expect(std::string_view(bof3_android_disc_sanitize_renderer(nullptr)) == "vulkan",
-           "null mode maps to vulkan");
+    Expect(std::string_view(bof3_android_disc_sanitize_renderer("opengles")) == "opengles",
+           "sanitize opengles");
+    Expect(std::string_view(bof3_android_disc_sanitize_renderer("gles")) == "opengles",
+           "gles alias maps to opengles");
+    Expect(std::string_view(bof3_android_disc_sanitize_renderer("OpenGL")) == "opengles",
+           "opengl alias maps to opengles");
+    Expect(std::string_view(bof3_android_disc_sanitize_renderer("unknown")) == "auto",
+           "unknown mode maps to auto");
+    Expect(std::string_view(bof3_android_disc_sanitize_renderer(nullptr)) == "auto",
+           "null mode maps to auto");
 }
 
 void TestEmptyAndCounts()

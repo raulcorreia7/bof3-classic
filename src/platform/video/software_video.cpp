@@ -968,6 +968,7 @@ private:
     void RasterUntexturedTriangle(const Vertex& a, const Vertex& b, const Vertex& c, int area,
                                   int y0, int y1, int left, int right, const RasterState& st);
     void Line(Vertex a, Vertex b, const Paint& paint);
+    bool RecreateTexture();
     bool Scanout();
     Word DisplayPixel24(int x, int y) const noexcept;
 
@@ -994,6 +995,7 @@ private:
     int m_page = 0;
     int m_keep_u = 255, m_keep_v = 255, m_set_u = 0, m_set_v = 0;
     bool m_flip_x = false, m_flip_y = false, m_dither = false;
+    bool m_present_warned = false;
 };
 
 RasterState SoftwareVideo::MakeRasterState(int clut) const noexcept
@@ -1652,6 +1654,20 @@ int SoftwareVideo::PushPrim(const Word* packets, int count)
     return at;
 }
 
+bool SoftwareVideo::RecreateTexture()
+{
+    constexpr int kMaxDisplayWidth = 640;
+    constexpr int kMaxDisplayHeight = 480;
+    if (!m_renderer)
+    {
+        return false;
+    }
+    m_texture.reset(SDL_CreateTexture(m_renderer.get(), SDL_PIXELFORMAT_XRGB8888,
+                                      SDL_TEXTUREACCESS_STREAMING, kMaxDisplayWidth,
+                                      kMaxDisplayHeight));
+    return m_texture && SDL_SetTextureScaleMode(m_texture.get(), SDL_SCALEMODE_NEAREST);
+}
+
 bool SoftwareVideo::Open(SDL_Window* window, const char* renderer_driver)
 {
     if (!window)
@@ -1664,9 +1680,7 @@ bool SoftwareVideo::Open(SDL_Window* window, const char* renderer_driver)
     {
         return false;
     }
-    m_texture.reset(SDL_CreateTexture(m_renderer.get(), SDL_PIXELFORMAT_XRGB8888,
-                                      SDL_TEXTUREACCESS_STREAMING, 640, 480));
-    return m_texture && SDL_SetTextureScaleMode(m_texture.get(), SDL_SCALEMODE_NEAREST);
+    return RecreateTexture();
 }
 
 Word SoftwareVideo::DisplayPixel24(int x, int y) const noexcept
@@ -1732,6 +1746,10 @@ bool SoftwareVideo::Scanout()
     {
         return false;
     }
+    if (width <= 0 || height <= 0)
+    {
+        return true;
+    }
     const auto layout = ComputePresentLayout(width, height, {0, 0, w, h},
                                              ConsoleDisplayAspect(m_horizontal, m_vertical, m_pal));
     const SDL_FRect src{0, 0, static_cast<float>(w), static_cast<float>(h)};
@@ -1742,16 +1760,29 @@ bool SoftwareVideo::Scanout()
 
 void SoftwareVideo::Present(bool)
 {
-    if (!m_renderer)
+    if (!m_renderer || IsHostInBackground() || !IsHostWindowVisible())
     {
         return;
     }
-    if (!SDL_RenderClear(m_renderer.get()) || (m_frame.display_on && !Scanout()) ||
-        !SDL_RenderPresent(m_renderer.get()))
+    const bool ok = SDL_RenderClear(m_renderer.get()) && (!m_frame.display_on || Scanout()) &&
+                    SDL_RenderPresent(m_renderer.get());
+    if (ok)
     {
-        core::Log::Error("video", "Software presentation failed: {}", SDL_GetError());
-        RequestQuit();
+        m_present_warned = false;
+        return;
     }
+#ifdef __ANDROID__
+    if (!m_present_warned)
+    {
+        m_present_warned = true;
+        core::Log::Warn("video", "Transient software surface reset ({}); recreating texture",
+                        SDL_GetError());
+    }
+    (void)RecreateTexture();
+#else
+    core::Log::Error("video", "Software presentation failed: {}", SDL_GetError());
+    RequestQuit();
+#endif
 }
 
 }

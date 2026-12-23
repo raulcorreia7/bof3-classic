@@ -135,8 +135,7 @@ class AndroidBuildTest(unittest.TestCase):
         self.assertIn("Play Breath of Fire III", strings)
         self.assertIn("NO VULKAN · SOFTWARE FALLBACK", strings)
         self.assertIn(".cue+.bin · .iso · .bfs · .zip", strings)
-        self.assertNotIn("opengles", strings.lower())
-        self.assertNotIn("OpenGL ES", strings)
+        self.assertIn("falls back to OpenGL ES or software when unavailable", strings)
 
         v31 = (ANDROID_DIR / "res/values-v31/styles.xml").read_text(encoding="utf-8")
         self.assertIn("android:windowSplashScreenBackground", v31)
@@ -168,9 +167,7 @@ class AndroidBuildTest(unittest.TestCase):
 
         for path in java_files:
             content = path.read_text(encoding="utf-8")
-            self.assertNotIn("opengles", content.lower(), path.name)
             self.assertNotIn("reqGlEsVersion", content, path.name)
-            self.assertNotIn("OpenGL ES", content, path.name)
 
         game = (ANDROID_DIR / "Game.java").read_text(encoding="utf-8")
         self.assertIn("extends SDLActivity", game)
