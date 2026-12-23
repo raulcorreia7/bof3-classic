@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-23
+
+### Fixed
+
+- Registered the Ninja `link` job pool via the `JOB_POOLS` global property in
+  `cmake/Toolchain.cmake` so Release builds no longer fail with `unknown pool name 'link'` (`#62`).
+
 ## [0.4.4] - 2026-12-23
 
 ### Added
@@ -304,4 +311,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [0.4.2]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.1...v0.4.2
 [0.4.3]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.2...v0.4.3
 [0.4.4]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.3...v0.4.4
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4...HEAD
+[0.4.5]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4...v0.4.5
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.5...HEAD
