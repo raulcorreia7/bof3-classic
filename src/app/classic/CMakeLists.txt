@@ -28,12 +28,7 @@ target_link_libraries(
     PRIVATE ${_classic_psx_link} bof3_warnings
 )
 target_include_directories(bof3_classic_config PUBLIC "${PROJECT_SOURCE_DIR}/src")
-if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    # Release gives bof3_psx -O3 via bof3_enable_hot_opt; bof3_classic_config anchors -O2 __psyz targets.
-    bof3_enable_stl_pch(bof3_classic_config)
-else()
-    bof3_reuse_pch(bof3_psx bof3_classic_config)
-endif()
+bof3_enable_stl_pch(bof3_classic_config)
 bof3_enable_release_lto(bof3_classic_config)
 
 if(BOF3_ANDROID_APP)
@@ -83,11 +78,7 @@ target_link_libraries(
         ${_classic_psx_link}
         bof3_warnings
 )
-if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    bof3_reuse_pch(bof3_classic_config bof3-classic)
-else()
-    bof3_reuse_pch(bof3_psx bof3-classic)
-endif()
+bof3_reuse_pch(bof3_classic_config bof3-classic)
 
 set(_classic_link_args "")
 if(NOT MSVC AND NOT APPLE AND NOT ANDROID)
@@ -113,11 +104,7 @@ if(BUILD_TESTING)
     set_target_properties(classic_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
     target_link_libraries(classic_test PRIVATE bof3_classic_config ${_classic_psx_link} SDL3::SDL3 bof3_warnings)
     target_link_options(classic_test PRIVATE ${_classic_link_args})
-    if(CMAKE_BUILD_TYPE STREQUAL "Release")
-        bof3_reuse_pch(bof3_classic_config classic_test)
-    else()
-        bof3_reuse_pch(bof3_psx classic_test)
-    endif()
+    bof3_reuse_pch(bof3_classic_config classic_test)
     add_test(NAME classic_test COMMAND classic_test)
     add_test(NAME classic_software COMMAND classic_test --software)
     set_tests_properties(classic_software PROPERTIES
@@ -151,11 +138,7 @@ if(BUILD_TESTING)
     set_target_properties(classic_game_module_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
     target_link_libraries(classic_game_module_test PRIVATE bof3_machine ${_classic_psx_link} SDL3::SDL3 bof3_warnings)
     target_link_options(classic_game_module_test PRIVATE ${_classic_link_args})
-    if(CMAKE_BUILD_TYPE STREQUAL "Release")
-        bof3_reuse_pch(bof3_machine classic_game_module_test)
-    else()
-        bof3_reuse_pch(bof3_core classic_game_module_test)
-    endif()
+    bof3_reuse_pch(bof3_stl_pch classic_game_module_test)
     add_test(
         NAME classic_game_module_test
         COMMAND

@@ -27,10 +27,5 @@ target_link_libraries(
     PRIVATE bof3_warnings
 )
 target_include_directories(bof3_machine PUBLIC "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/src/api")
-if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    # Release gives bof3_core -O3 via bof3_enable_hot_opt; bof3_machine anchors -O2 non-__psyz targets.
-    bof3_enable_stl_pch(bof3_machine)
-else()
-    bof3_reuse_pch(bof3_core bof3_machine)
-endif()
+bof3_enable_stl_pch(bof3_machine)
 bof3_enable_release_lto(bof3_machine)

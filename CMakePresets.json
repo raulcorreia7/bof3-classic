@@ -52,39 +52,6 @@
             }
         },
         {
-            "name": "linux-dev-clang",
-            "displayName": "Linux Fast Dev Clang (Ninja, -Og -g1, wild/mold, Split DWARF, PCH)",
-            "inherits": "linux-dev",
-            "cacheVariables": {
-                "CMAKE_C_COMPILER": "clang",
-                "CMAKE_CXX_COMPILER": "clang++"
-            }
-        },
-        {
-            "name": "linux-trace",
-            "displayName": "Linux Clang -ftime-trace (for ClangBuildAnalyzer)",
-            "inherits": "linux-dev-clang",
-            "cacheVariables": {
-                "BOF3_CCACHE": "OFF",
-                "BOF3_UNITY_BUILD": "OFF",
-                "CMAKE_C_FLAGS_DEBUG": "-Og -g1 -fno-omit-frame-pointer -ftime-trace",
-                "CMAKE_CXX_FLAGS_DEBUG": "-Og -g1 -fno-omit-frame-pointer -ftime-trace"
-            }
-        },
-        {
-            "name": "linux-x64-release-fast",
-            "displayName": "Linux x86_64 Release Fast (Clang, Unity, ThinLTO + cache)",
-            "inherits": "linux-x64-release",
-            "cacheVariables": {
-                "CMAKE_C_COMPILER": "clang",
-                "CMAKE_CXX_COMPILER": "clang++",
-                "CMAKE_VERIFY_INTERFACE_HEADER_SETS": "OFF",
-                "BOF3_UNITY_BUILD": "ON",
-                "BOF3_PCH": "ON",
-                "BOF3_LTO": "ON"
-            }
-        },
-        {
             "name": "linux-x64-release",
             "displayName": "Linux x86_64 (Release -O2)",
             "inherits": "base",
@@ -326,18 +293,6 @@
             "configurePreset": "linux-dev"
         },
         {
-            "name": "linux-dev-clang",
-            "configurePreset": "linux-dev-clang"
-        },
-        {
-            "name": "linux-trace",
-            "configurePreset": "linux-trace"
-        },
-        {
-            "name": "linux-x64-release-fast",
-            "configurePreset": "linux-x64-release-fast"
-        },
-        {
             "name": "linux-x64-release",
             "configurePreset": "linux-x64-release"
         },
@@ -418,16 +373,6 @@
             "name": "linux-dev",
             "inherits": "test-base",
             "configurePreset": "linux-dev"
-        },
-        {
-            "name": "linux-dev-clang",
-            "inherits": "test-base",
-            "configurePreset": "linux-dev-clang"
-        },
-        {
-            "name": "linux-x64-release-fast",
-            "inherits": "test-base",
-            "configurePreset": "linux-x64-release-fast"
         },
         {
             "name": "linux-x64-release",

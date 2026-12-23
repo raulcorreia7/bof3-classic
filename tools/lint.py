@@ -21,7 +21,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE_FILENAME = ".lint-cache.json"
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.MULTILINE)
 
 
@@ -65,7 +65,7 @@ def _strip_pch_args(tokens: list[str]) -> list[str]:
     n = len(tokens)
     while i < n:
         tok = tokens[i]
-        if tok in ("-Winvalid-pch", "-fpch-preprocess"):
+        if tok in ("-Winvalid-pch", "-fpch-preprocess", "-gsplit-dwarf") or tok.startswith("-gz"):
             i += 1
             continue
         if (

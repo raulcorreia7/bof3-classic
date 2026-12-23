@@ -1,4 +1,4 @@
-# Toolchain acceleration (ccache, fast linker, split DWARF, unity build, PCH, LTO) and shared compiler warnings.
+# Toolchain acceleration and shared compiler warnings.
 
 set(CMAKE_OPTIMIZE_DEPENDENCIES ON)
 
@@ -8,10 +8,9 @@ option(BOF3_LTO "Enable IPO/LTO for Release builds when supported" ON)
 set(BOF3_LTO_JOBS "auto" CACHE STRING "Maximum parallel GCC LTO workers for Release links")
 set(BOF3_LINK_JOBS "1" CACHE STRING "Maximum concurrent Ninja final link jobs for shipped Release binaries")
 option(BOF3_FAST_LINKER "Use wild, mold, or lld linker on Linux when available" ON)
-option(BOF3_SPLIT_DWARF "Enable -gsplit-dwarf (and zstd debug compression when supported) for fast Debug links" OFF)
-option(BOF3_GDB_INDEX "Emit .gdb_index under Split DWARF + mold/lld (slower link, faster GDB attach)" OFF)
-option(BOF3_THIN_ARCHIVES "Use thin static archives (ar T) for non-installed Debug builds on Linux" OFF)
+option(BOF3_GDB_INDEX "Emit .gdb_index under Split DWARF + mold/lld" OFF)
 option(BOF3_MSVC_FASTLINK "Use /DEBUG:FASTLINK for Debug builds on MSVC" ON)
+option(BOF3_TIME_TRACE "Emit per-TU compile timing traces when supported" OFF)
 set(BOF3_PORT_ARCH "" CACHE STRING "Optional -march=<arch> applied to port targets only (e.g. x86-64-v3)")
 
 set(BOF3_PCH "AUTO" CACHE STRING "Precompiled headers: AUTO, ON, OFF")
@@ -21,8 +20,38 @@ if(NOT _bof3_pch_mode MATCHES "^(AUTO|ON|OFF)$")
     message(FATAL_ERROR "Invalid BOF3_PCH='${BOF3_PCH}'; expected AUTO, ON, or OFF")
 endif()
 
+set(BOF3_SPLIT_DWARF "AUTO" CACHE STRING "Split DWARF for Linux Debug builds: AUTO, ON, OFF")
+set_property(CACHE BOF3_SPLIT_DWARF PROPERTY STRINGS AUTO ON OFF)
+string(TOUPPER "${BOF3_SPLIT_DWARF}" _bof3_split_dwarf_mode)
+if(NOT _bof3_split_dwarf_mode MATCHES "^(AUTO|ON|OFF)$")
+    message(FATAL_ERROR "Invalid BOF3_SPLIT_DWARF='${BOF3_SPLIT_DWARF}'; expected AUTO, ON, or OFF")
+endif()
+
+set(BOF3_THIN_ARCHIVES "AUTO" CACHE STRING "Thin static archives for Linux Debug builds: AUTO, ON, OFF")
+set_property(CACHE BOF3_THIN_ARCHIVES PROPERTY STRINGS AUTO ON OFF)
+string(TOUPPER "${BOF3_THIN_ARCHIVES}" _bof3_thin_archives_mode)
+if(NOT _bof3_thin_archives_mode MATCHES "^(AUTO|ON|OFF)$")
+    message(FATAL_ERROR "Invalid BOF3_THIN_ARCHIVES='${BOF3_THIN_ARCHIVES}'; expected AUTO, ON, or OFF")
+endif()
+
+if(BOF3_TIME_TRACE)
+    include(CheckCXXCompilerFlag)
+    check_cxx_compiler_flag("-ftime-trace" _bof3_has_ftime_trace)
+    if(_bof3_has_ftime_trace)
+        add_compile_options(-ftime-trace)
+        message(STATUS "bof3 time trace: -ftime-trace")
+    else()
+        check_cxx_compiler_flag("-ftime-report" _bof3_has_ftime_report)
+        if(_bof3_has_ftime_report)
+            add_compile_options(-ftime-report)
+            message(STATUS "bof3 time trace: -ftime-report")
+        endif()
+    endif()
+endif()
+
 if(
     BOF3_CCACHE
+    AND NOT BOF3_TIME_TRACE
     AND NOT DEFINED CMAKE_C_COMPILER_LAUNCHER
     AND NOT DEFINED CMAKE_CXX_COMPILER_LAUNCHER
 )
@@ -35,7 +64,7 @@ if(
     if(_bof3_launcher_candidate)
         get_filename_component(_bof3_launcher_name "${_bof3_launcher_candidate}" NAME_WE)
         string(TOLOWER "${_bof3_launcher_name}" _bof3_launcher_name)
-        if(_bof3_pch_mode STREQUAL "ON" AND _bof3_launcher_name STREQUAL "ccache")
+        if(NOT _bof3_pch_mode STREQUAL "OFF" AND _bof3_launcher_name STREQUAL "ccache")
             set(_bof3_sloppiness "pch_defines,time_macros,include_file_ctime,include_file_mtime")
             if(DEFINED ENV{CCACHE_SLOPPINESS} AND NOT "$ENV{CCACHE_SLOPPINESS}" STREQUAL "")
                 set(_bof3_sloppiness "$ENV{CCACHE_SLOPPINESS}")
@@ -59,8 +88,6 @@ if(
         set(CMAKE_CXX_COMPILER_LAUNCHER "${_bof3_launcher_value}")
     endif()
 endif()
-# BOF3_PCH=ON works with ccache when sloppiness=pch_defines,time_macros is configured.
-# In AUTO mode, inspect ccache configuration rather than disabling PCH unconditionally.
 if(_bof3_pch_mode STREQUAL "OFF")
     set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
 elseif(_bof3_pch_mode STREQUAL "AUTO")
@@ -72,21 +99,6 @@ elseif(_bof3_pch_mode STREQUAL "AUTO")
     endif()
     if(_launcher_exe MATCHES "sccache")
         set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
-    elseif(_launcher_exe MATCHES "ccache")
-        execute_process(
-            COMMAND "${_launcher_exe}" --get-config sloppiness
-            OUTPUT_VARIABLE _ccache_sloppiness
-            ERROR_QUIET
-            RESULT_VARIABLE _ccache_sloppiness_rc
-            OUTPUT_STRIP_TRAILING_WHITESPACE
-        )
-        if(
-            NOT _ccache_sloppiness_rc EQUAL 0
-            OR NOT _ccache_sloppiness MATCHES "pch_defines"
-            OR NOT _ccache_sloppiness MATCHES "time_macros"
-        )
-            set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
-        endif()
     endif()
 endif()
 if(NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
@@ -252,8 +264,14 @@ if(NOT DEFINED CMAKE_LINKER_TYPE AND NOT _bof3_fast_ld_flag STREQUAL "")
     set(_bof3_probe_ld_prefix "${_bof3_fast_ld_flag};")
 endif()
 
+set(_bof3_use_split_dwarf FALSE)
+if(_bof3_split_dwarf_mode STREQUAL "ON")
+    set(_bof3_use_split_dwarf TRUE)
+elseif(_bof3_split_dwarf_mode STREQUAL "AUTO" AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(_bof3_use_split_dwarf TRUE)
+endif()
 if(
-    BOF3_SPLIT_DWARF
+    _bof3_use_split_dwarf
     AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
     AND NOT CMAKE_CROSSCOMPILING
     AND (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -261,15 +279,15 @@ if(
     include(CheckCXXCompilerFlag)
     check_cxx_compiler_flag("-gsplit-dwarf" _bof3_has_split_dwarf)
     if(_bof3_has_split_dwarf)
-        add_compile_options($<$<CONFIG:Debug,RelWithDebInfo>:-gsplit-dwarf>)
+        add_compile_options($<$<CONFIG:Debug>:-gsplit-dwarf>)
         check_cxx_compiler_flag("-gz=zstd" _bof3_has_gz_zstd)
         if(_bof3_has_gz_zstd)
-            add_compile_options($<$<CONFIG:Debug,RelWithDebInfo>:-gz=zstd>)
+            add_compile_options($<$<CONFIG:Debug>:-gz=zstd>)
         endif()
         if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
             check_cxx_compiler_flag("-gsimple-template-names" _bof3_has_simple_templates)
             if(_bof3_has_simple_templates)
-                add_compile_options($<$<AND:$<CONFIG:Debug,RelWithDebInfo>,$<COMPILE_LANGUAGE:CXX>>:-gsimple-template-names>)
+                add_compile_options($<$<AND:$<CONFIG:Debug>,$<COMPILE_LANGUAGE:CXX>>:-gsimple-template-names>)
             endif()
         endif()
         if(
@@ -280,20 +298,25 @@ if(
             include(CheckLinkerFlag)
             check_linker_flag(CXX "${_bof3_probe_ld_prefix}LINKER:--gdb-index" _bof3_has_gdb_index)
             if(_bof3_has_gdb_index)
-                add_link_options($<$<CONFIG:Debug,RelWithDebInfo>:LINKER:--gdb-index>)
+                add_link_options($<$<CONFIG:Debug>:LINKER:--gdb-index>)
             endif()
         endif()
     endif()
 endif()
 
+set(_bof3_use_thin_archives FALSE)
+if(_bof3_thin_archives_mode STREQUAL "ON")
+    set(_bof3_use_thin_archives TRUE)
+elseif(_bof3_thin_archives_mode STREQUAL "AUTO" AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(_bof3_use_thin_archives TRUE)
+endif()
 if(
-    BOF3_THIN_ARCHIVES
+    _bof3_use_thin_archives
     AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
     AND NOT CMAKE_CROSSCOMPILING
     AND NOT _bof3_is_release_lto
     AND CMAKE_AR
 )
-    # Thin archives avoid copying .o payloads into static .a files during local dev builds.
     set(CMAKE_C_ARCHIVE_CREATE "<CMAKE_AR> qcTP <TARGET> <LINK_FLAGS> <OBJECTS>")
     set(CMAKE_CXX_ARCHIVE_CREATE "<CMAKE_AR> qcTP <TARGET> <LINK_FLAGS> <OBJECTS>")
     set(CMAKE_C_ARCHIVE_APPEND "<CMAKE_AR> qTP <TARGET> <LINK_FLAGS> <OBJECTS>")
@@ -315,6 +338,7 @@ endif()
 
 if(
     BOF3_UNITY_BUILD
+    AND NOT BOF3_TIME_TRACE
     AND NOT CMAKE_CXX_CLANG_TIDY
     AND NOT CMAKE_C_CLANG_TIDY
 )
