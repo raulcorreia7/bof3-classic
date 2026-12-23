@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <filesystem>
 #include <format>
 #include <string_view>
 #include <utility>
@@ -27,16 +26,26 @@ struct Log
     [[nodiscard]] static Level GetLevel() noexcept;
     [[nodiscard]] static bool ShouldLog(Level level, std::string_view channel = {}) noexcept;
     static void SetStderr(bool on) noexcept;
-    static bool Open(const std::filesystem::path& file);
+    static bool Open(const char* file);
+
+    template <typename Path>
+        requires requires(const Path& p) { p.c_str(); }
+    static bool Open(const Path& file)
+    {
+        return OpenPathRaw(file.c_str());
+    }
+
     static void Flush();
     static void Close();
     static void Write(Level level, std::string_view category, std::string_view message);
+    static void VWrite(Level level, std::string_view category, std::string_view format,
+                       std::format_args args);
 
     template <typename... Args>
     static void WriteFormatted(Level level, std::string_view category,
                                std::format_string<Args...> format, Args&&... args)
     {
-        Write(level, category, std::format(format, std::forward<Args>(args)...));
+        VWrite(level, category, format.get(), std::make_format_args(args...));
     }
 
     template <typename... Args>
@@ -45,7 +54,7 @@ struct Log
     {
         if (ShouldLog(level, category))
         {
-            Write(level, category, std::format(format, std::forward<Args>(args)...));
+            VWrite(level, category, format.get(), std::make_format_args(args...));
         }
     }
 
@@ -78,6 +87,12 @@ struct Log
     {
         Print(Level::Trace, category, format, std::forward<Args>(args)...);
     }
+
+private:
+    static bool OpenPathRaw(const char* path);
+#ifdef _WIN32
+    static bool OpenPathRaw(const wchar_t* path);
+#endif
 };
 
 }

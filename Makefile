@@ -109,8 +109,7 @@ format-check: ## Verify C/C++ formatting.
 	$(MAKE) format CHECK=1
 
 lint: $(BUILD_DIR)/build.ninja ## Run clang-tidy on classic C++ sources (excludes decomp and PsyQ).
-	@git ls-files -z 'src/*.cpp' 'tests/*.cpp' | \
-		xargs -0 -r -P $(LINT_WORKERS) -n 1 $(CLANG_TIDY) -p $(BUILD_DIR) --quiet
+	@"$(PYTHON)" tools/lint.py --build "$(BUILD_DIR)" --jobs "$(LINT_WORKERS)"
 
 check: ## Run format check, build, header verification, lint, and tests.
 	$(MAKE) format CHECK=1

@@ -66,8 +66,8 @@ constexpr int kNoiseVagIndex = 0xFF;
 constexpr int kBendCenter = 0x2000;
 constexpr int kBendFinePerSemitone = 128;
 constexpr int kInfiniteLoopMarker = 127;
-constexpr unsigned int kByteMask = 0xFFU;
-constexpr int kByteShift = 8;
+constexpr unsigned int kSndByteMask = 0xFFU;
+constexpr int kSndByteShift = 8;
 constexpr int kMidiStatusBit = 0x80;
 constexpr int kMidiStatusMask = 0xF0;
 constexpr int kMidiChannelMask = 0x0F;
@@ -168,7 +168,7 @@ constexpr std::array<ControlSlotMapping, 8> kControlSlots = {{
 
 [[nodiscard]] constexpr int16_t MakeSeqSep(int16_t access, int16_t seq) noexcept
 {
-    return static_cast<int16_t>(access | (seq << kByteShift));
+    return static_cast<int16_t>(access | (seq << kSndByteShift));
 }
 
 [[nodiscard]] constexpr bool ValidScoreIndex(int16_t access, int16_t seq) noexcept
@@ -275,8 +275,8 @@ void ApplyLevels(int voice, int volume, int pan)
     if (v->seq_sep_no != kSelfSep)
     {
         const auto access =
-            static_cast<int16_t>(static_cast<unsigned int>(v->seq_sep_no) & kByteMask);
-        const auto seq = static_cast<int16_t>(v->seq_sep_no >> kByteShift);
+            static_cast<int16_t>(static_cast<unsigned int>(v->seq_sep_no) & kSndByteMask);
+        const auto seq = static_cast<int16_t>(v->seq_sep_no >> kSndByteShift);
         const SeqStruct* score = Score(access, seq);
         left = scale * score->voll / kMaxMidiValue;
         right = scale * score->volr / kMaxMidiValue;
@@ -940,9 +940,9 @@ extern "C"
 
     void _SsVmGetSeqVol(short sep, short* voll, short* volr)
     {
-        const auto access = static_cast<int16_t>(static_cast<unsigned int>(sep) & kByteMask);
+        const auto access = static_cast<int16_t>(static_cast<unsigned int>(sep) & kSndByteMask);
         const auto seq =
-            static_cast<int16_t>(static_cast<unsigned int>(sep >> kByteShift) & kByteMask);
+            static_cast<int16_t>(static_cast<unsigned int>(sep >> kSndByteShift) & kSndByteMask);
         const SeqStruct* score = Score(access, seq);
         *voll = static_cast<short>(score->voll);
         *volr = static_cast<short>(score->volr);
@@ -950,9 +950,10 @@ extern "C"
 
     short _SsVmSetSeqVol(short seq_sep_no, u16 voll, u16 volr, short arg3)
     {
-        const auto access = static_cast<int16_t>(static_cast<unsigned int>(seq_sep_no) & kByteMask);
-        const auto seq =
-            static_cast<int16_t>(static_cast<unsigned int>(seq_sep_no >> kByteShift) & kByteMask);
+        const auto access =
+            static_cast<int16_t>(static_cast<unsigned int>(seq_sep_no) & kSndByteMask);
+        const auto seq = static_cast<int16_t>(
+            static_cast<unsigned int>(seq_sep_no >> kSndByteShift) & kSndByteMask);
         SeqStruct* score = Score(access, seq);
 
         _svm_cur.seq_sep_no = seq_sep_no;

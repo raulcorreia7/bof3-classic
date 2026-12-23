@@ -77,7 +77,7 @@ constexpr unsigned kColorGreenShift = 8U;
 constexpr unsigned kColorBlueShift = 16U;
 constexpr unsigned kCoordHighShift = 16U;
 constexpr unsigned kOpcodeShift = 24U;
-constexpr std::uint32_t kByteMask = 0xFFU;
+constexpr std::uint32_t kGpuByteMask = 0xFFU;
 constexpr std::uint32_t kHalfMask = 0xFFFFU;
 
 constexpr std::uint32_t kDrawMoveWords = 5U;
@@ -364,7 +364,7 @@ std::uint32_t DispatchGp0Command(psx::IVideo& video, const std::uint32_t* words,
                                  std::uint32_t remaining)
 {
     const std::uint32_t op = words[0];
-    const auto code = static_cast<std::uint8_t>((op >> kOpcodeShift) & kByteMask);
+    const auto code = static_cast<std::uint8_t>((op >> kOpcodeShift) & kGpuByteMask);
     if (code >= kOpPrimMin && code < kOpPrimMax)
     {
         const int consumed = video.PushPrim(words, static_cast<int>(remaining));
@@ -386,9 +386,9 @@ std::uint32_t DispatchGp0Command(psx::IVideo& video, const std::uint32_t* words,
             static_cast<std::int16_t>(words[2] & kHalfMask),
             static_cast<std::int16_t>((words[2] >> kCoordHighShift) & kHalfMask)};
         psx::NoteGpuCycles(RectPixels(rect.w, rect.h) / 2U);
-        video.ClearImage(rect, static_cast<std::uint8_t>(op & kByteMask),
-                         static_cast<std::uint8_t>((op >> kColorGreenShift) & kByteMask),
-                         static_cast<std::uint8_t>((op >> kColorBlueShift) & kByteMask));
+        video.ClearImage(rect, static_cast<std::uint8_t>(op & kGpuByteMask),
+                         static_cast<std::uint8_t>((op >> kColorGreenShift) & kGpuByteMask),
+                         static_cast<std::uint8_t>((op >> kColorBlueShift) & kGpuByteMask));
         return kFillRectWords;
     }
     if (code == kOpVramCopy && remaining >= kVramCopyWords)

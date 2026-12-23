@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cstdio>
 #include <filesystem>
+#include <format>
 #include <mutex>
 #include <string_view>
 
@@ -68,17 +69,50 @@ void Log::SetStderr(bool on) noexcept
     s_stderr.store(on, std::memory_order_relaxed);
 }
 
-bool Log::Open(const std::filesystem::path& file)
+bool Log::Open(const char* file)
 {
+    return OpenPathRaw(file);
+}
+
+bool Log::OpenPathRaw(const char* path)
+{
+    if (path == nullptr || path[0] == '\0')
+    {
+        const std::scoped_lock lock(s_log_mutex);
+        s_log_file.reset();
+        return false;
+    }
+    const std::filesystem::path file(path);
     const std::scoped_lock lock(s_log_mutex);
     s_log_file.reset();
-    if (file.empty() || !EnsureParentDir(file))
+    if (!EnsureParentDir(file))
     {
         return false;
     }
     s_log_file = OpenFile(file, "wb");
     return static_cast<bool>(s_log_file);
 }
+
+#ifdef _WIN32
+bool Log::OpenPathRaw(const wchar_t* path)
+{
+    if (path == nullptr || path[0] == L'\0')
+    {
+        const std::scoped_lock lock(s_log_mutex);
+        s_log_file.reset();
+        return false;
+    }
+    const std::filesystem::path file(path);
+    const std::scoped_lock lock(s_log_mutex);
+    s_log_file.reset();
+    if (!EnsureParentDir(file))
+    {
+        return false;
+    }
+    s_log_file = OpenFile(file, "wb");
+    return static_cast<bool>(s_log_file);
+}
+#endif
 
 void Log::Flush()
 {
@@ -122,6 +156,12 @@ void Log::Write(Level level, std::string_view category, std::string_view message
     {
         WriteLine(stderr, level, category, message);
     }
+}
+
+void Log::VWrite(Level level, std::string_view category, std::string_view format,
+                 std::format_args args)
+{
+    Write(level, category, std::vformat(format, args));
 }
 
 }
