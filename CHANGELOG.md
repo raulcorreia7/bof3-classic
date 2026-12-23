@@ -7,6 +7,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-23
+
+### Changed
+
+- **For Players**
+  - Tightened README wording so setup, disc requirements, and build options are easier to scan
+    (`#66`).
+- **For Developers**
+  - Organized changelog entries by audience (`For Players` and `For Developers`) to keep release
+    notes clear and scannable (`#66`).
+
 ## [0.4.7] - 2026-12-23
 
 ### Fixed
@@ -374,4 +385,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [0.4.5]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4...v0.4.5
 [0.4.6]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.5...v0.4.6
 [0.4.7]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.6...v0.4.7
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.7...HEAD
+[0.4.8]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.7...v0.4.8
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.8...HEAD
