@@ -7,6 +7,29 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.11] - 2026-12-23
+
+### Fixed
+
+- **For Players**
+  - Added an explicit `OpenGL ES` renderer option in the Android launcher to match the backend
+    selector, updated fallback labels and documentation, and improved Android surface-loss recovery
+    when using OpenGL ES or software presentation.
+  - Added Android Back button quit handling and cleared stuck touch fingers when losing focus or
+    entering the background.
+- **For Developers**
+  - Enabled `SDL_OPENGLES ON` for Emscripten in `CMakeLists.txt`, added optional
+    `android:glEsVersion="0x00020000"` in `android/AndroidManifest.xml`, and removed the private
+    sibling `../decomp` fallback path from `CMakeLists.txt`.
+  - Guarded `DisableBrokenLinuxHidapiDrivers()` under `#if defined(__linux__) && !defined(__ANDROID__)`
+    and invoked it before `SDL_Init` in `src/platform/window/host.cpp` and `GamepadPool::OpenConnected`.
+  - Retained `m_window` and `m_driver_name` in `SoftwareVideo` to recreate the renderer once on
+    Android surface loss, capped consecutive present failures at 30, and rejected silent software
+    fallback when probing `"opengles2"`.
+  - Added `UsesSdlRendererFallback()` and `IsCpuSoftwareRenderer()` in `src/platform/window/host.{h,cpp}`,
+    added `opengles` pill/string parity in `Launcher.java` and launcher layouts, and expanded
+    `android/tests/test_build.py`.
+
 ## [0.4.10] - 2026-12-23
 
 ### Fixed
@@ -416,4 +439,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [0.4.8]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.7...v0.4.8
 [0.4.9]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.8...v0.4.9
 [0.4.10]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.9...v0.4.10
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.10...HEAD
+[0.4.11]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.10...v0.4.11
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.11...HEAD

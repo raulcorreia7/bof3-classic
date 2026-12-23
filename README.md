@@ -61,12 +61,12 @@ before using them. A full playthrough hasn't been verified yet.
 
 ### Choose a renderer
 
-Classic tries Vulkan first. If Vulkan cannot start, Classic draws the game on the CPU and displays
-it through SDL. This experimental software renderer can differ in shading and timing and may run
-slowly on older CPUs.
+Classic tries Vulkan first. If Vulkan cannot start, Classic falls back to OpenGL ES on Android and
+web builds, then to CPU software rendering through SDL. The experimental software renderer can
+differ in shading and timing and may run slowly on older CPUs.
 
-Set `BOF3_RENDERER` before launch to choose a renderer. Use `software` to skip Vulkan, `vulkan` to
-require it or `auto` for the default behavior.
+Set `BOF3_RENDERER` before launch to choose a renderer. Use `software` to skip Vulkan, `opengles`
+on Android or web builds, `vulkan` to require Vulkan, or `auto` for the default behavior.
 
 On Linux or macOS, set the variable for one launch.
 
@@ -112,7 +112,7 @@ compiler and build target.
 
 To play, you need your US disc and a release for Linux x64, Windows (x64 or x86), macOS arm64, or
 Android. We don't publish Linux ARM64 or macOS x64 builds. Vulkan is optional: Classic falls back to
-software rendering. The Linux x64 archive runs on Steam Deck (SteamOS 3.8+, desktop or Game Mode
+OpenGL ES on Android and web builds, or to software rendering. The Linux x64 archive runs on Steam Deck (SteamOS 3.8+, desktop or Game Mode
 via Add a Non-Steam Game).
 
 To build, you need a C++23 toolchain, CMake 3.28+, Ninja and Python 3.12+ with PyYAML;
