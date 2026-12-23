@@ -23,7 +23,7 @@ namespace psx
 {
 namespace
 {
-constexpr std::uint32_t kDataOffset = 24;
+constexpr std::uint32_t kDiscDataOffset = 24;
 
 std::optional<std::filesystem::path> SingleCueIn(const std::filesystem::path& folder)
 {
@@ -97,11 +97,11 @@ std::optional<std::vector<std::uint8_t>> IDiscSource::ReadFile(std::string_view 
         const std::uint32_t count = std::min(kSectorSize, file->size - offset);
         const std::span<const std::uint8_t> view =
             SectorView(file->lba + (offset / kSectorSize), scratch);
-        if (view.size() < kDataOffset + count)
+        if (view.size() < kDiscDataOffset + count)
         {
             return std::nullopt;
         }
-        const auto payload = view.subspan(kDataOffset, count);
+        const auto payload = view.subspan(kDiscDataOffset, count);
         data.insert(data.end(), payload.begin(), payload.end());
         offset += count;
     }
@@ -151,8 +151,8 @@ std::string_view NormalizeDiscPathInto(std::string_view path, core::Arena& arena
 
 std::string NormalizeDiscPath(std::string_view path)
 {
-    constexpr std::size_t kPathScratchBytes = 512U;
-    core::StackArena<kPathScratchBytes> scratch;
+    constexpr std::size_t kDiscPathScratchBytes = 512U;
+    core::StackArena<kDiscPathScratchBytes> scratch;
     if (const std::string_view normalized = NormalizeDiscPathInto(path, scratch.Get());
         !normalized.empty() || path.empty())
     {

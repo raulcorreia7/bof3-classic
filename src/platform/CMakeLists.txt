@@ -33,6 +33,7 @@ target_link_libraries(
         bof3_warnings
 )
 target_include_directories(bof3_host PUBLIC "${PROJECT_SOURCE_DIR}/src")
+bof3_reuse_pch(bof3_host bof3_psx)
 bof3_enable_release_lto(bof3_host)
 include("${PROJECT_SOURCE_DIR}/cmake/Shaders.cmake")
 if(WIN32 AND NOT MSVC)
@@ -60,6 +61,11 @@ if(BOF3_ANDROID_APP OR ZLIB_FOUND)
         PRIVATE ZLIB::ZLIB bof3_warnings
     )
     target_include_directories(bof3_android_disc PUBLIC "${PROJECT_SOURCE_DIR}/src")
+    if(CMAKE_BUILD_TYPE STREQUAL "Release")
+        bof3_reuse_pch(bof3_android_disc bof3_machine)
+    else()
+        bof3_reuse_pch(bof3_android_disc bof3_core)
+    endif()
     bof3_enable_release_lto(bof3_android_disc)
 
     if(BUILD_TESTING)
@@ -76,6 +82,11 @@ if(BOF3_ANDROID_APP OR ZLIB_FOUND)
             android_disc_import_test
             PRIVATE bof3_android_disc ZLIB::ZLIB bof3_warnings
         )
+        if(CMAKE_BUILD_TYPE STREQUAL "Release")
+            bof3_reuse_pch(android_disc_import_test bof3_machine)
+        else()
+            bof3_reuse_pch(android_disc_import_test bof3_core)
+        endif()
         add_test(NAME android_disc_import_test COMMAND android_disc_import_test)
     endif()
 else()

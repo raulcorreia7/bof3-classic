@@ -1,12 +1,17 @@
-# Toolchain acceleration (ccache, fast linker, unity build, LTO) and shared compiler warnings.
+# Toolchain acceleration (ccache, fast linker, split DWARF, unity build, PCH, LTO) and shared compiler warnings.
+
+set(CMAKE_OPTIMIZE_DEPENDENCIES ON)
 
 option(BOF3_CCACHE "Use ccache compiler launcher when available" ON)
-option(BOF3_UNITY_BUILD "Enable CMake UNITY_BUILD for faster Release/non-tidy builds" OFF)
+option(BOF3_UNITY_BUILD "Enable CMake UNITY_BUILD for faster clean/Release non-tidy builds" OFF)
 option(BOF3_LTO "Enable IPO/LTO for Release builds when supported" ON)
-set(BOF3_LTO_JOBS "2" CACHE STRING "Maximum parallel GCC LTO workers for Release links")
+set(BOF3_LTO_JOBS "auto" CACHE STRING "Maximum parallel GCC LTO workers for Release links")
 set(BOF3_LINK_JOBS "1" CACHE STRING "Maximum concurrent Ninja final link jobs for shipped Release binaries")
-option(BOF3_FAST_LINKER "Use mold or lld linker on Linux when available" ON)
+option(BOF3_FAST_LINKER "Use wild, mold, or lld linker on Linux when available" ON)
 option(BOF3_SPLIT_DWARF "Enable -gsplit-dwarf (and zstd debug compression when supported) for fast Debug links" OFF)
+option(BOF3_GDB_INDEX "Emit .gdb_index under Split DWARF + mold/lld (slower link, faster GDB attach)" OFF)
+option(BOF3_THIN_ARCHIVES "Use thin static archives (ar T) for non-installed Debug builds on Linux" OFF)
+option(BOF3_MSVC_FASTLINK "Use /DEBUG:FASTLINK for Debug builds on MSVC" ON)
 set(BOF3_PORT_ARCH "" CACHE STRING "Optional -march=<arch> applied to port targets only (e.g. x86-64-v3)")
 
 set(BOF3_PCH "AUTO" CACHE STRING "Precompiled headers: AUTO, ON, OFF")
@@ -31,15 +36,18 @@ if(
         get_filename_component(_bof3_launcher_name "${_bof3_launcher_candidate}" NAME_WE)
         string(TOLOWER "${_bof3_launcher_name}" _bof3_launcher_name)
         if(_bof3_pch_mode STREQUAL "ON" AND _bof3_launcher_name STREQUAL "ccache")
-            set(_bof3_sloppiness "pch_defines,time_macros")
+            set(_bof3_sloppiness "pch_defines,time_macros,include_file_ctime,include_file_mtime")
             if(DEFINED ENV{CCACHE_SLOPPINESS} AND NOT "$ENV{CCACHE_SLOPPINESS}" STREQUAL "")
                 set(_bof3_sloppiness "$ENV{CCACHE_SLOPPINESS}")
-                if(NOT _bof3_sloppiness MATCHES "(^|,)pch_defines(,|$)")
-                    string(APPEND _bof3_sloppiness ",pch_defines")
-                endif()
-                if(NOT _bof3_sloppiness MATCHES "(^|,)time_macros(,|$)")
-                    string(APPEND _bof3_sloppiness ",time_macros")
-                endif()
+                foreach(
+                    _bof3_req_slop
+                    IN
+                    ITEMS pch_defines time_macros include_file_ctime include_file_mtime
+                )
+                    if(NOT _bof3_sloppiness MATCHES "(^|,)${_bof3_req_slop}(,|$)")
+                        string(APPEND _bof3_sloppiness ",${_bof3_req_slop}")
+                    endif()
+                endforeach()
             endif()
             set(_bof3_launcher_value
                 "${CMAKE_COMMAND};-E;env;CCACHE_SLOPPINESS=${_bof3_sloppiness};${_bof3_launcher_candidate}"
@@ -51,34 +59,105 @@ if(
         set(CMAKE_CXX_COMPILER_LAUNCHER "${_bof3_launcher_value}")
     endif()
 endif()
-# ccache cannot cache PCH compiles without relaxing #define checks; keep builds cacheable.
-if(
-    _bof3_pch_mode STREQUAL "OFF"
-    OR (
-        _bof3_pch_mode STREQUAL "AUTO"
-        AND (
-            CMAKE_C_COMPILER_LAUNCHER MATCHES "ccache"
-            OR CMAKE_CXX_COMPILER_LAUNCHER MATCHES "ccache"
-        )
-    )
-)
+# BOF3_PCH=ON works with ccache when sloppiness=pch_defines,time_macros is configured.
+# In AUTO mode, inspect ccache configuration rather than disabling PCH unconditionally.
+if(_bof3_pch_mode STREQUAL "OFF")
     set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
+elseif(_bof3_pch_mode STREQUAL "AUTO")
+    set(_launcher_exe "")
+    if(CMAKE_CXX_COMPILER_LAUNCHER)
+        list(GET CMAKE_CXX_COMPILER_LAUNCHER 0 _launcher_exe)
+    elseif(CMAKE_C_COMPILER_LAUNCHER)
+        list(GET CMAKE_C_COMPILER_LAUNCHER 0 _launcher_exe)
+    endif()
+    if(_launcher_exe MATCHES "sccache")
+        set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
+    elseif(_launcher_exe MATCHES "ccache")
+        execute_process(
+            COMMAND "${_launcher_exe}" --get-config sloppiness
+            OUTPUT_VARIABLE _ccache_sloppiness
+            ERROR_QUIET
+            RESULT_VARIABLE _ccache_sloppiness_rc
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+        )
+        if(
+            NOT _ccache_sloppiness_rc EQUAL 0
+            OR NOT _ccache_sloppiness MATCHES "pch_defines"
+            OR NOT _ccache_sloppiness MATCHES "time_macros"
+        )
+            set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
+        endif()
+    endif()
+endif()
+if(NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
+    set(CMAKE_PCH_INSTANTIATE_TEMPLATES ON)
+    if(CMAKE_C_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        add_compile_options(
+            $<$<AND:$<COMPILE_LANGUAGE:C>,$<C_COMPILER_ID:GNU>>:-fpch-preprocess>
+            $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CXX_COMPILER_ID:GNU>>:-fpch-preprocess>
+        )
+    endif()
 endif()
 
+# Shared C++ PCH anchor helpers; targets reusing an anchor must match -D, -fPIC, and Release -O flags.
+function(bof3_enable_pch target)
+    if(CMAKE_DISABLE_PRECOMPILE_HEADERS OR CMAKE_CXX_CLANG_TIDY OR NOT TARGET "${target}")
+        return()
+    endif()
+    target_precompile_headers(
+        "${target}"
+        PRIVATE
+            "$<$<COMPILE_LANGUAGE:CXX>:<algorithm>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<array>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<cstddef>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<cstdint>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<filesystem>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<format>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<optional>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<span>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<string>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<string_view>>"
+            "$<$<COMPILE_LANGUAGE:CXX>:<vector>>"
+    )
+endfunction()
+
+function(bof3_reuse_pch target anchor)
+    if(
+        CMAKE_DISABLE_PRECOMPILE_HEADERS
+        OR CMAKE_CXX_CLANG_TIDY
+        OR NOT TARGET "${target}"
+        OR NOT TARGET "${anchor}"
+    )
+        return()
+    endif()
+    target_precompile_headers("${target}" REUSE_FROM "${anchor}")
+endfunction()
+
 set(_bof3_fast_ld_flag "")
+set(_bof3_fast_ld_name "")
+set(_bof3_is_release_lto FALSE)
+if(BOF3_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release")
+    set(_bof3_is_release_lto TRUE)
+endif()
 if(
     BOF3_FAST_LINKER
     AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
     AND (CMAKE_C_COMPILER_ID STREQUAL "GNU" OR CMAKE_C_COMPILER_ID MATCHES "Clang")
-    AND NOT CMAKE_EXE_LINKER_FLAGS MATCHES "-fuse-ld="
-    AND NOT CMAKE_SHARED_LINKER_FLAGS MATCHES "-fuse-ld="
-    AND NOT CMAKE_MODULE_LINKER_FLAGS MATCHES "-fuse-ld="
+    AND NOT CMAKE_EXE_LINKER_FLAGS MATCHES "-fuse-ld=|--ld-path="
+    AND NOT CMAKE_SHARED_LINKER_FLAGS MATCHES "-fuse-ld=|--ld-path="
+    AND NOT CMAKE_MODULE_LINKER_FLAGS MATCHES "-fuse-ld=|--ld-path="
 )
     include(CheckLinkerFlag)
-    # ld.lld cannot read GCC -fno-fat-lto-objects archives; skip it under GCC Release LTO.
-    set(_bof3_ld_candidates "mold:mold")
-    if(NOT (BOF3_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release" AND (CMAKE_C_COMPILER_ID STREQUAL "GNU" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")))
-        list(APPEND _bof3_ld_candidates "lld:ld.lld")
+    if(_bof3_is_release_lto)
+        if(CMAKE_C_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            # Prefer lld for Clang ThinLTO + incremental ThinLTO cache.
+            set(_bof3_ld_candidates "lld:ld.lld" "mold:mold")
+        else()
+            # ld.lld/wild cannot read GCC -fno-fat-lto-objects archives; use mold under GCC Release LTO.
+            set(_bof3_ld_candidates "mold:mold")
+        endif()
+    else()
+        set(_bof3_ld_candidates "wild:wild" "mold:mold" "lld:ld.lld")
     endif()
     foreach(_bof3_ld_candidate IN LISTS _bof3_ld_candidates)
         string(REPLACE ":" ";" _bof3_ld_pair "${_bof3_ld_candidate}")
@@ -89,9 +168,19 @@ if(
             check_linker_flag(CXX "-fuse-ld=${_bof3_ld_name}" _bof3_ld_${_bof3_ld_name}_ok)
             if(_bof3_ld_${_bof3_ld_name}_ok)
                 set(_bof3_fast_ld_flag "-fuse-ld=${_bof3_ld_name}")
+                set(_bof3_fast_ld_name "${_bof3_ld_name}")
                 add_link_options("${_bof3_fast_ld_flag}")
                 message(STATUS "bof3 fast linker: ${_bof3_ld_name}")
                 break()
+            elseif(_bof3_ld_name STREQUAL "wild" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+                check_linker_flag(CXX "--ld-path=wild" _bof3_ld_wild_path_ok)
+                if(_bof3_ld_wild_path_ok)
+                    set(_bof3_fast_ld_flag "--ld-path=wild")
+                    set(_bof3_fast_ld_name "wild")
+                    add_link_options("${_bof3_fast_ld_flag}")
+                    message(STATUS "bof3 fast linker: wild (--ld-path=wild)")
+                    break()
+                endif()
             endif()
         endif()
     endforeach()
@@ -111,7 +200,17 @@ if(
         if(_bof3_has_gz_zstd)
             add_compile_options($<$<CONFIG:Debug,RelWithDebInfo>:-gz=zstd>)
         endif()
-        if(NOT _bof3_fast_ld_flag STREQUAL "")
+        if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            check_cxx_compiler_flag("-gsimple-template-names" _bof3_has_simple_templates)
+            if(_bof3_has_simple_templates)
+                add_compile_options($<$<AND:$<CONFIG:Debug,RelWithDebInfo>,$<COMPILE_LANGUAGE:CXX>>:-gsimple-template-names>)
+            endif()
+        endif()
+        if(
+            BOF3_GDB_INDEX
+            AND NOT _bof3_fast_ld_flag STREQUAL ""
+            AND NOT _bof3_fast_ld_name STREQUAL "wild"
+        )
             include(CheckLinkerFlag)
             check_linker_flag(CXX "${_bof3_fast_ld_flag};-Wl,--gdb-index" _bof3_has_gdb_index)
             if(_bof3_has_gdb_index)
@@ -119,6 +218,21 @@ if(
             endif()
         endif()
     endif()
+endif()
+
+if(
+    BOF3_THIN_ARCHIVES
+    AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
+    AND NOT CMAKE_CROSSCOMPILING
+    AND NOT _bof3_is_release_lto
+    AND CMAKE_AR
+)
+    # Thin archives avoid copying .o payloads into static .a files during local dev builds.
+    set(CMAKE_C_ARCHIVE_CREATE "<CMAKE_AR> qcTP <TARGET> <LINK_FLAGS> <OBJECTS>")
+    set(CMAKE_CXX_ARCHIVE_CREATE "<CMAKE_AR> qcTP <TARGET> <LINK_FLAGS> <OBJECTS>")
+    set(CMAKE_C_ARCHIVE_APPEND "<CMAKE_AR> qTP <TARGET> <LINK_FLAGS> <OBJECTS>")
+    set(CMAKE_CXX_ARCHIVE_APPEND "<CMAKE_AR> qTP <TARGET> <LINK_FLAGS> <OBJECTS>")
+    message(STATUS "bof3 thin archives: ON (${CMAKE_AR} qcTP)")
 endif()
 
 if(CMAKE_GENERATOR MATCHES "Ninja" AND NOT CMAKE_JOB_POOLS)
@@ -137,17 +251,38 @@ if(
     BOF3_UNITY_BUILD
     AND NOT CMAKE_CXX_CLANG_TIDY
     AND NOT CMAKE_C_CLANG_TIDY
-    AND CMAKE_BUILD_TYPE STREQUAL "Release"
 )
+    if(NOT DEFINED CMAKE_UNITY_BUILD_BATCH_SIZE)
+        set(CMAKE_UNITY_BUILD_BATCH_SIZE 16)
+    endif()
     set(CMAKE_UNITY_BUILD ON)
 endif()
 
 set(_bof3_ipo_enabled FALSE)
+set(_bof3_thinlto_cache_flags "")
 if(BOF3_LTO AND NOT MINGW AND CMAKE_BUILD_TYPE STREQUAL "Release")
     include(CheckIPOSupported)
     check_ipo_supported(RESULT _bof3_ipo_supported OUTPUT _bof3_ipo_error)
     if(_bof3_ipo_supported)
         set(_bof3_ipo_enabled TRUE)
+        if(
+            CMAKE_SYSTEM_NAME STREQUAL "Linux"
+            AND _bof3_fast_ld_name STREQUAL "lld"
+            AND CMAKE_CXX_COMPILER_ID MATCHES "Clang"
+        )
+            include(CheckLinkerFlag)
+            set(_bof3_thinlto_cache_dir "${CMAKE_BINARY_DIR}/.thinlto-cache")
+            check_linker_flag(
+                CXX
+                "${_bof3_fast_ld_flag};-flto=thin;-Wl,--thinlto-cache-dir=${_bof3_thinlto_cache_dir}"
+                _bof3_has_thinlto_cache
+            )
+            if(_bof3_has_thinlto_cache)
+                set(_bof3_thinlto_cache_flags
+                    "-Wl,--thinlto-cache-dir=${_bof3_thinlto_cache_dir}"
+                )
+            endif()
+        endif()
     endif()
 endif()
 
@@ -163,6 +298,8 @@ function(bof3_enable_release_lto target)
         AND NOT BOF3_LTO_JOBS STREQUAL ""
     )
         target_link_options("${target}" PRIVATE $<$<CONFIG:Release>:-flto=${BOF3_LTO_JOBS}>)
+    elseif(_bof3_thinlto_cache_flags)
+        target_link_options("${target}" PRIVATE $<$<CONFIG:Release>:${_bof3_thinlto_cache_flags}>)
     endif()
 endfunction()
 
@@ -212,9 +349,12 @@ if(MSVC)
     target_compile_options(
         bof3_warnings
         INTERFACE
-            $<$<COMPILE_LANGUAGE:C,CXX>:/W4 /WX /permissive->
+            $<$<COMPILE_LANGUAGE:C,CXX>:/W4 /WX /permissive- /Zc:inline>
             $<$<COMPILE_LANGUAGE:CXX>:/EHs-c- /GR->
     )
+    if(BOF3_MSVC_FASTLINK)
+        add_link_options($<$<CONFIG:Debug>:/DEBUG:FASTLINK>)
+    endif()
     target_compile_definitions(
         bof3_warnings
         INTERFACE

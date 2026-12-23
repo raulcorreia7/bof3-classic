@@ -29,8 +29,8 @@ namespace
 {
 constexpr std::uint32_t kVolumeDescriptorLba = 16;
 constexpr std::uint32_t kModeOffset = 15;
-constexpr std::uint8_t kMode2 = 2;
-constexpr std::uint32_t kDataOffset = 24;
+constexpr std::uint8_t kCueMode2 = 2;
+constexpr std::uint32_t kCueDataOffset = 24;
 constexpr std::array<std::uint8_t, 7> kPrimaryDescriptor = {1, 'C', 'D', '0', '0', '1', 1};
 constexpr std::uint32_t kRootRecordOffset = 156;
 
@@ -40,7 +40,7 @@ constexpr std::uint32_t kRecordNameLength = 32;
 constexpr std::uint32_t kRecordName = 33;
 constexpr std::string_view kFilePrefix = "FILE ";
 constexpr std::size_t kMaxFindCacheEntries = 64U;
-constexpr std::size_t kPathScratchBytes = 512U;
+constexpr std::size_t kCuePathScratchBytes = 512U;
 
 using File = core::UniqueFile;
 using RawSector = std::array<std::uint8_t, kRawSectorSize>;
@@ -85,13 +85,13 @@ public:
     {
         RawSector scratch{};
         const auto raw = SectorView(kVolumeDescriptorLba, scratch);
-        if (raw.empty() || (!m_cooked_iso && raw[kModeOffset] != kMode2) ||
-            std::memcmp(raw.data() + kDataOffset, kPrimaryDescriptor.data(),
+        if (raw.empty() || (!m_cooked_iso && raw[kModeOffset] != kCueMode2) ||
+            std::memcmp(raw.data() + kCueDataOffset, kPrimaryDescriptor.data(),
                         kPrimaryDescriptor.size()) != 0)
         {
             return false;
         }
-        const auto* root = raw.data() + kDataOffset + kRootRecordOffset;
+        const auto* root = raw.data() + kCueDataOffset + kRootRecordOffset;
         m_root_dir = RecordExtent(root, m_total_sectors);
         return ValidRecord(root, kSectorSize - kRootRecordOffset) && m_root_dir &&
                m_root_dir->size != 0U;
@@ -99,7 +99,7 @@ public:
 
     std::optional<DiscFile> Find(std::string_view path) override
     {
-        core::StackArena<kPathScratchBytes> path_arena;
+        core::StackArena<kCuePathScratchBytes> path_arena;
         const std::string_view normalized = NormalizeDiscPathInto(path, path_arena.Get());
         const std::string key = (!normalized.empty() || path.empty()) ? std::string(normalized)
                                                                       : NormalizeDiscPath(path);
@@ -202,7 +202,7 @@ private:
     std::optional<DiscFile> FindInDirectory(const DiscFile& directory, std::string_view name)
     {
         RawSector scratch{};
-        core::StackArena<kPathScratchBytes> entry_arena;
+        core::StackArena<kCuePathScratchBytes> entry_arena;
         auto remaining = directory.size;
         for (auto lba = directory.lba; remaining != 0U; ++lba)
         {
@@ -214,7 +214,7 @@ private:
 
             const auto bytes = std::min(remaining, kSectorSize);
             remaining -= bytes;
-            const std::uint8_t* records = raw.data() + kDataOffset;
+            const std::uint8_t* records = raw.data() + kCueDataOffset;
             for (std::uint32_t pos = 0; pos < bytes && records[pos] != 0; pos += records[pos])
             {
                 if (!ValidRecord(records + pos, bytes - pos))

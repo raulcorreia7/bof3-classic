@@ -1,6 +1,5 @@
 #include "console/memcard.h"
 
-#include "base/bits.h"
 #include "base/endian.h"
 #include "base/fs.h"
 #include "base/log.h"
@@ -12,6 +11,7 @@
 #include "console/psyq/_backend.h"
 #include "console/psyq/kernel.h"
 
+#include "formats/memcard/abi.h"
 #include "formats/memcard/facade.hpp"
 
 #include <algorithm>

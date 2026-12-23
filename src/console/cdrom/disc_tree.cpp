@@ -29,16 +29,13 @@ namespace psx
 namespace
 {
 constexpr std::uint32_t kLeadIn = 150;
-constexpr std::uint32_t kFramesPerSecond = 75;
-constexpr std::uint32_t kSecondsPerMinute = 60;
-constexpr std::uint8_t kMode2 = 2;
 constexpr std::uint8_t kSubmodeData = 0x08;
 
 constexpr std::size_t kHeaderOffset = 12;
 constexpr std::size_t kHeaderModeOffset = 3;
 constexpr std::size_t kSubheaderOffset = 16;
 constexpr std::size_t kSubheaderBytes = 8;
-constexpr std::size_t kDataOffset = 24;
+constexpr std::size_t kTreeDataOffset = 24;
 
 constexpr std::array<std::uint8_t, kHeaderOffset> kSync = {0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
                                                            0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00};
@@ -387,10 +384,10 @@ void ComposeSector(std::uint32_t lba, std::span<const std::uint8_t> payload, std
     core::MemoryCopy(raw, kSync.data(), kSync.size());
 
     const std::uint32_t frames = lba + kLeadIn;
-    raw[kHeaderOffset + 0] = ToBcd(frames / (kSecondsPerMinute * kFramesPerSecond));
-    raw[kHeaderOffset + 1] = ToBcd(frames / kFramesPerSecond % kSecondsPerMinute);
-    raw[kHeaderOffset + 2] = ToBcd(frames % kFramesPerSecond);
-    raw[kHeaderOffset + kHeaderModeOffset] = kMode2;
+    raw[kHeaderOffset + 0] = ToBcd(frames / (psx::kSecondsPerMinute * psx::kFramesPerSecond));
+    raw[kHeaderOffset + 1] = ToBcd(frames / psx::kFramesPerSecond % psx::kSecondsPerMinute);
+    raw[kHeaderOffset + 2] = ToBcd(frames % psx::kFramesPerSecond);
+    raw[kHeaderOffset + kHeaderModeOffset] = psx::kMode2;
 
     if (payload.size() == kXaSectorSize)
     {
@@ -401,7 +398,7 @@ void ComposeSector(std::uint32_t lba, std::span<const std::uint8_t> payload, std
     const std::array<std::uint8_t, kSubheaderBytes> subheader = {0, 0, kSubmodeData, 0,
                                                                  0, 0, kSubmodeData, 0};
     core::MemoryCopy(raw + kSubheaderOffset, subheader.data(), subheader.size());
-    core::MemoryCopy(raw + kDataOffset, payload.data(),
+    core::MemoryCopy(raw + kTreeDataOffset, payload.data(),
                      std::min<std::size_t>(payload.size(), kSectorSize));
 }
 

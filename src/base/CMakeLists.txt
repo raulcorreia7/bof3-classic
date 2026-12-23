@@ -31,6 +31,7 @@ target_link_libraries(
     PUBLIC bof3_platform
     PRIVATE bof3_warnings
 )
+bof3_enable_pch(bof3_core)
 bof3_enable_release_lto(bof3_core)
 
 add_library(bof3_platform STATIC os.cpp)
@@ -42,6 +43,10 @@ target_sources(
         FILES os.h
 )
 target_link_libraries(bof3_platform PRIVATE bof3_warnings)
+if(NOT CMAKE_BUILD_TYPE STREQUAL "Release")
+    # Release gives bof3_core -O3 via bof3_enable_hot_opt, which Clang rejects on -O2 reuse.
+    bof3_reuse_pch(bof3_platform bof3_core)
+endif()
 bof3_enable_release_lto(bof3_platform)
 if(WIN32)
     target_link_libraries(bof3_platform PRIVATE psapi)
