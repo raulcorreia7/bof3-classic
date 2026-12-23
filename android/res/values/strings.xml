@@ -27,7 +27,7 @@
     <string name="hint_vulkan_ok">Vulkan hardware rendering (recommended when supported).</string>
     <string name="hint_vulkan_missing">Vulkan not reported on this device; Auto or Software is recommended.</string>
     <string name="hint_software">CPU software rasterizer. Always available, slower on high resolutions.</string>
-    <string name="hint_auto">Auto: prefers Vulkan hardware rendering and falls back to software when unavailable.</string>
+    <string name="hint_auto">Auto: prefers Vulkan hardware rendering and falls back to OpenGL ES or software when unavailable.</string>
 
     <string name="section_disc">DISC IMAGE</string>
     <string name="disc_desc_empty">Choose the folder containing your Breath of Fire III disc, or select individual files. Exact Redump US dumps are SHA-1 verified automatically.</string>
