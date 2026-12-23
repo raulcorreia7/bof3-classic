@@ -1,12 +1,14 @@
 # git-cliff: drafts Keep a Changelog entries from Conventional Commits.
-# Run: git cliff --unreleased --strip all.
+# Run: git cliff --unreleased --strip all
+# After drafting, group bullets under "- **For Players**" and "- **For Developers**"
+# and rewrite commit titles into plain, reader-friendly sentences (no test-function dumps).
 [changelog]
 header = ""
 body = """
 {% for group, commits in commits | group_by(attribute="group") %}
 ### {{ group | striptags | trim }}
 {% for commit in commits %}
-- {% if commit.breaking %}**Breaking:** {% endif %}{{ commit.message | upper_first }}{% if commit.scope %} (`{{ commit.scope }}`){% endif %} ({{ commit.id | truncate(length=7, end="") }})
+- {% if commit.breaking %}**Breaking:** {% endif %}{% if commit.scope %}**{{ commit.scope }}:** {% endif %}{{ commit.message | upper_first | trim_end_matches(pat=".") }}.
 {%- endfor %}
 {% endfor %}
 """
