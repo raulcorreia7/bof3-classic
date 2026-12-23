@@ -30,6 +30,7 @@
 #include <zlib.h>
 
 #if defined(_WIN32)
+  #include <fcntl.h>
   #include <io.h>
 #else
   #include <fcntl.h>
