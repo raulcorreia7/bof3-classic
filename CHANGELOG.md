@@ -7,41 +7,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [0.4.4-rc.9] - 2026-12-23
+## [0.4.4] - 2026-12-23
 
 ### Added
 
 - Added native standalone `.iso`, `.img`, and `.bfs` disc image support alongside `.cue`, `.bin`,
   and extracted folders (`#59`).
+- Added Windows x86 and Android release targets with stripped symbols, cross-OS `Makefile` defaults,
+  `doctor.cmake`, PR template, and aligned `ANDROID_BUILD_DIR` with the `android-arm64` CMake
+  preset.
 - Added the `linux-dev` CMake preset (`-Og -g1 -fno-omit-frame-pointer`), optional
   `BOF3_SPLIT_DWARF` (`-gsplit-dwarf`, `-gz=zstd`, `-Wl,--gdb-index`), `sccache` fallback when
   `ccache` is unavailable, `CCACHE_SLOPPINESS` propagation with PCH, and default Ninja `link` job
   pooling (`#56`).
-
-### Changed
-
-- Replaced the Android Java disc manager and programmatic theme builders with a library-backed C++23
-  disc core (`ZLIB::ZLIB` streaming ZIP extraction with zip-slip, symlink, entry, and size guards),
-  C11 ABI, thin JNI bridge, and declarative Material XML layouts compiled via `aapt2 link --java`
-  (`#59`).
-- Upgraded the Android launcher to be Vulkan-first with the HD splash emblem header, edition and
-  status pills, native ripple and gold focus-ring buttons, accessible touch targets and typography,
-  and universal SAF disc import (`#57`).
-- Migrated PSYQ function-like and integer constant macros to portable `PSYQ_INLINE` functions and
-  grouped `enum` constants, and ported `src/console/spu/libsnd.c` to C++23
-  `src/console/spu/libsnd.cpp` with unchanged `extern "C"` ABI exports (`#55`).
-
-### Removed
-
-- Opted out of optional Vulkan 1.0 features (clip distance, depth clamping, indirect draw first
-  instance, and anisotropy) for mobile GPU compatibility, enabled depth clipping on graphics
-  pipelines, and removed the OpenGL ES fallback path and `glEsVersion` manifest requirement (`#57`,
-  `#58`).
-
-## [0.4.4-rc.8] - 2026-12-22
-
-### Added
-
 - Added the HD Steam artwork parity suite under `steam/`, including `library-logo-1280x720.png`,
   `icon-{16..1024}.png`, `app-icon-184x184.jpg`, multi-size `bof3.ico`, 11-chunk PNG `bof3.icns`,
   text-free `library-hero-3840x1240.png` and `capsule-keyart-*` PNGs, and logo-composited capsules
@@ -51,89 +29,50 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `ic_launcher_fg_art.png` with radial fade, Android 13+ monochrome vector layer,
   `drawable-xhdpi/tv_banner.png` (320x180), and `drawable-xxxhdpi/splash_emblem.png` (512x512),
   wired into `AndroidManifest.xml`, `splash_screen.xml`, and the adaptive icon (`#53`).
-
-## [0.4.4-rc.7] - 2026-12-22
-
-### Added
-
 - Added an Android 12+ splash screen (`android/res/values-v31/styles.xml`), pre-API-31 launch
   drawable (`android/res/drawable/splash_screen.xml`), and adaptive launcher icon (`#51`).
-- Overhauled the Android launcher with a dark theme (`LauncherTheme.java`), SAF disc source
-  (`SafDiscSource.java`) with 1-level folder scanning and multi-file CUE/BIN picking, GPU capability
-  badge, and persistent renderer picker (`#51`).
-- Added multi-renderer support on Android with Vulkan marked optional, OpenGL ES 3.0 feature
-  declaration, and the `--renderer=auto|vulkan|opengles|software` fallback chain (`#51`).
+
+### Changed
+
+- Replaced the Android Java disc manager and programmatic theme builders with a library-backed C++23
+  disc core (`ZLIB::ZLIB` streaming ZIP extraction with zip-slip, symlink, entry, and size guards),
+  C11 ABI, thin JNI bridge, and declarative Material XML layouts compiled via `aapt2 link --java`
+  (`#59`).
+- Upgraded the Android launcher to be Vulkan-first with the HD splash emblem header, edition and
+  status pills, native ripple and gold focus-ring buttons, accessible touch targets and typography,
+  GPU capability badge, persistent renderer picker, and universal SAF disc import (`#51`, `#57`).
+- Migrated PSYQ function-like and integer constant macros to portable `PSYQ_INLINE` functions and
+  grouped `enum` constants, and ported `src/console/spu/libsnd.c` to C++23
+  `src/console/spu/libsnd.cpp` with unchanged `extern "C"` ABI exports (`#55`).
+- Updated `third_party/bof3-decomp` through `17fcfbf3` (`#4055`, `#4057`), fixing POSIX separator
+  normalization on Windows MSVC builds.
+- Retired the moving `nightly` tag and scheduled nightly release; release builds run from version
+  tags, keep `SHA256SUMS.txt` as the canonical checksum manifest, validate the tag base version
+  against `CMakeLists.txt` and `CHANGELOG.md`, and stage draft releases from Keep a Changelog notes.
+- Migrated the first-party license to `MITNC-1.0` and switched CI and release workflows to
+  GARM-native `runs-on` fallbacks.
 
 ### Fixed
 
 - Matched unversioned Android APK filenames in the release publish workflow job (`#50`).
-
-## [0.4.4-rc.6] - 2026-12-22
-
-### Fixed
-
 - Suppressed Windows modal error dialogs via `SetThreadErrorMode` around `SDL_LoadObject` in
-  `src/platform/window/shared_library.cpp`, preventing `classic_game_module_test` from hanging on
-  corrupt module fixtures under native Windows MSVC.
-- Added `--timeout 120` to CI `ctest` invocations in `.github/workflows/classic.yml`.
-
-## [0.4.4-rc.5] - 2026-12-22
-
-### Fixed
-
-- Updated `third_party/bof3-decomp` to `17fcfbf3` (`#4057`) so `source_stem` and `native.py`
-  normalize paths with POSIX separators on Windows, keeping generated wrapper units beside
-  `prefix.h` under MSVC builds.
-- Built all test targets before running `ctest` in the Windows MSVC workflow jobs
-  (`windows-x64-msvc-wine` and `windows-x64-msvc`).
-
-## [0.4.4-rc.4] - 2026-12-22
-
-### Fixed
-
-- Removed four unused `constexpr` constants in `src/console/memcard.cpp` to clear Clang
-  `-Werror,-Wunused-const-variable` failures on macOS arm64.
-- Rewrote `if !consteval` branches in `src/base/endian.h` as `if consteval { ... } else { ... }` to
-  clear MSVC `C4702` unreachable-code errors under `/W4 /WX`.
-
-## [0.4.4-rc.3] - 2026-12-22
-
-### Fixed
-
-- Fixed Windows `windows-msvc-wine` native MSVC builds by updating `bof3_formats` to `6c4710ae` and
-  enforcing MSVC-compatible compile options on `formats_memcard`.
-
-## [0.4.4-rc.2] - 2026-12-22
-
-### Fixed
-
-- Fixed Windows `windows-msvc-wine` native fallback CI by installing `PyYAML` in a virtual
-  environment and passing `Python3_EXECUTABLE` to CMake.
+  `src/platform/window/shared_library.cpp`, added `--timeout 120` to CI `ctest` invocations, and
+  built all test targets before running `ctest` in Windows MSVC workflow jobs.
+- Removed four unused `constexpr` constants in `src/console/memcard.cpp` for macOS arm64 Clang and
+  rewrote `if !consteval` branches in `src/base/endian.h` for MSVC `C4702` under `/W4 /WX`.
+- Fixed Windows `windows-msvc-wine` builds by updating `bof3_formats` to `6c4710ae`, enforcing
+  MSVC-compatible options on `formats_memcard`, installing `PyYAML` in a virtual environment, and
+  passing `Python3_EXECUTABLE` to CMake.
 - Fixed Windows `windows-x86` CI by installing 64-bit host `glslang`, `python`, and `python-yaml`
   MSYS2 packages while keeping the `mingw-w64-i686` compiler toolchain.
-
-## [0.4.4-rc.1] - 2026-12-22
-
-### Added
-
-- Added Windows x86 and Android release targets with stripped symbols.
-- Added cross-OS `Makefile` defaults, `doctor.cmake`, PR template, and aligned `ANDROID_BUILD_DIR`
-  with the `android-arm64` CMake preset.
-
-### Changed
-
-- Updated `third_party/bof3-decomp` through `6861fe43` (`#4055`).
-- Retired the moving `nightly` tag and scheduled nightly release. Release builds run from version
-  tags and keep `SHA256SUMS.txt` as the canonical checksum manifest.
-- Release notes now come from the matching Keep a Changelog section, and the release workflow
-  validates the tag base version against `CMakeLists.txt` (supporting prerelease suffixes such as
-  `-rc.1`) and checks the matching changelog entry before staging a draft release.
-- Migrated the first-party license to `MITNC-1.0`.
-- Switched CI and release workflows to GARM-native `runs-on` fallbacks.
-
-### Fixed
-
 - Removed the unused `libcard` compatibility header.
+
+### Removed
+
+- Opted out of optional Vulkan 1.0 features (clip distance, depth clamping, indirect draw first
+  instance, and anisotropy) for mobile GPU compatibility, enabled depth clipping on graphics
+  pipelines, and removed the OpenGL ES fallback path and `glEsVersion` manifest requirement (`#57`,
+  `#58`).
 
 ## [0.4.3] - 2026-12-20
 
@@ -364,13 +303,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [0.4.1]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.0...v0.4.1
 [0.4.2]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.1...v0.4.2
 [0.4.3]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.2...v0.4.3
-[0.4.4-rc.1]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.3...v0.4.4-rc.1
-[0.4.4-rc.2]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.1...v0.4.4-rc.2
-[0.4.4-rc.3]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.2...v0.4.4-rc.3
-[0.4.4-rc.4]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.3...v0.4.4-rc.4
-[0.4.4-rc.5]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.4...v0.4.4-rc.5
-[0.4.4-rc.6]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.5...v0.4.4-rc.6
-[0.4.4-rc.7]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.6...v0.4.4-rc.7
-[0.4.4-rc.8]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.7...v0.4.4-rc.8
-[0.4.4-rc.9]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.8...v0.4.4-rc.9
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4-rc.9...HEAD
+[0.4.4]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.3...v0.4.4
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4...HEAD
