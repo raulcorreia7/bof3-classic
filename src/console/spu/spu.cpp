@@ -72,7 +72,7 @@ constexpr int kMaxAdpcmFilter = 4;
 constexpr int kAdpcmPredictorShift = 6;
 constexpr unsigned kAdpcmNibbleShift = 12U;
 constexpr unsigned kNibbleBits = 4U;
-constexpr std::uint8_t kNibbleMask = 0x0FU;
+constexpr std::uint8_t kSpuNibbleMask = 0x0FU;
 
 constexpr std::size_t kRegMainVolL = 0x180U >> 1U;
 constexpr std::size_t kRegMainVolR = 0x182U >> 1U;
@@ -371,12 +371,12 @@ inline std::int16_t InterpolateGaussPtr(const std::int16_t* h, std::uint32_t cou
 void DecodeAdpcmBlockImpl(const std::uint8_t* block, std::int16_t& prev1, std::int16_t& prev2,
                           std::int16_t* out) noexcept
 {
-    int shift = block[0] & kNibbleMask;
+    int shift = block[0] & kSpuNibbleMask;
     if (shift > kMaxAdpcmShift)
     {
         shift = kReservedAdpcmShift;
     }
-    int filter = (block[0] >> kNibbleBits) & kNibbleMask;
+    int filter = (block[0] >> kNibbleBits) & kSpuNibbleMask;
     if (filter > kMaxAdpcmFilter)
     {
         filter = 0;
@@ -389,7 +389,7 @@ void DecodeAdpcmBlockImpl(const std::uint8_t* block, std::int16_t& prev1, std::i
     for (std::size_t i = 0U; i < kAdpcmDataBytes; ++i)
     {
         const std::uint8_t byte = block[2U + i];
-        const auto lo = static_cast<std::uint16_t>(byte & kNibbleMask);
+        const auto lo = static_cast<std::uint16_t>(byte & kSpuNibbleMask);
         const int scaled0 =
             static_cast<int>(static_cast<std::int16_t>(lo << kAdpcmNibbleShift)) >> shift;
         const int pred0 = ((p1 * f0) >> kAdpcmPredictorShift) + ((p2 * f1) >> kAdpcmPredictorShift);
@@ -517,11 +517,11 @@ void Spu::SetTransferAddr(std::uint32_t addr)
 
 void Spu::FifoWrite(std::uint16_t word)
 {
-    constexpr std::uint16_t kByteMask = 0xFFU;
-    constexpr unsigned kByteShift = 8U;
-    m_ram[m_transfer_addr] = static_cast<std::uint8_t>(word & kByteMask);
+    constexpr std::uint16_t kSpuByteMask = 0xFFU;
+    constexpr unsigned kSpuByteShift = 8U;
+    m_ram[m_transfer_addr] = static_cast<std::uint8_t>(word & kSpuByteMask);
     m_ram[(m_transfer_addr + 1U) & kRamMask] =
-        static_cast<std::uint8_t>((word >> kByteShift) & kByteMask);
+        static_cast<std::uint8_t>((word >> kSpuByteShift) & kSpuByteMask);
     m_transfer_addr = (m_transfer_addr + 2U) & kRamMask;
 }
 
@@ -863,7 +863,7 @@ void Spu::StepEnvelopeSlow(std::size_t voice)
     else if (old_phase == AdsrPhase::Decay)
     {
         const std::int32_t sustain_lvl =
-            std::min<std::int32_t>(((adsr1 & kNibbleMask) + 1) * kSustainLevelUnit, kLevelMax);
+            std::min<std::int32_t>(((adsr1 & kSpuNibbleMask) + 1) * kSustainLevelUnit, kLevelMax);
         if (v.env_level <= sustain_lvl)
         {
             v.env_phase = AdsrPhase::Sustain;

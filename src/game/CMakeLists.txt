@@ -1,5 +1,6 @@
 add_library(bof3_game STATIC game.cpp emi.cpp)
 target_link_libraries(bof3_game PUBLIC bof3_machine PRIVATE bof3_warnings)
+bof3_enable_stl_pch(bof3_game)
 bof3_enable_release_lto(bof3_game)
 
 set(_prelude "${CMAKE_CURRENT_SOURCE_DIR}/port.h")
@@ -47,6 +48,9 @@ if(Python3_EXECUTABLE AND BOF3_NATIVE_EMIT_CACHE)
 else()
     set(BOF3_DECOMP_GENERATOR_PYTHON "${Python3_EXECUTABLE}" CACHE FILEPATH "" FORCE)
 endif()
+set(BOF3_DECOMP_NATIVE_UNBUNDLED_SOURCES
+    "emi+etc+game+00/engine+area+map+area_setup_script.c"
+    CACHE STRING "" FORCE)
 add_subdirectory("${decomp_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/decomp" EXCLUDE_FROM_ALL)
 
 # Decompiled overlay code intentionally copies past a five-byte name row and trips
@@ -117,15 +121,24 @@ target_link_libraries(
         native_slots
         bof3_warnings
 )
+bof3_reuse_pch(bof3_game bof3_native_runtime)
 
-add_library(bof3_code INTERFACE)
-target_sources(
+add_library(
     bof3_code
-    INTERFACE
-        $<TARGET_OBJECTS:bof3_native_bindings>
-        $<TARGET_OBJECTS:bof3_native_runtime>
-        $<TARGET_OBJECTS:native_game>
-        $<TARGET_OBJECTS:native_slots>
+    STATIC
+    $<TARGET_OBJECTS:bof3_native_bindings>
+    $<TARGET_OBJECTS:bof3_native_runtime>
+    $<TARGET_OBJECTS:native_game>
+    $<TARGET_OBJECTS:native_slots>
+)
+set_target_properties(
+    bof3_code
+    PROPERTIES
+        LINKER_LANGUAGE CXX
+        POSITION_INDEPENDENT_CODE ON
+        INTERPROCEDURAL_OPTIMIZATION OFF
+        INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF
+        UNITY_BUILD OFF
 )
 
 set_target_properties(
@@ -158,6 +171,7 @@ if(NOT BOF3_ANDROID_APP)
             bof3_code
             bof3_warnings
     )
+    bof3_reuse_pch(bof3_game bof3_game_module)
     add_dependencies(bof3_game_module bof3_game)
 
     if(APPLE)

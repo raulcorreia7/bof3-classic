@@ -9,6 +9,7 @@
 #include "platform/video/video.h"
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <format>

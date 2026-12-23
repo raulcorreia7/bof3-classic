@@ -109,8 +109,8 @@ std::uint32_t PackStaticAddress(std::uintptr_t addr) noexcept
     const auto delta =
         static_cast<std::int64_t>(addr) -
         static_cast<std::int64_t>(reinterpret_cast<std::uintptr_t>(&s_static_anchor));
-    constexpr auto kHalf = static_cast<std::int64_t>(kStaticWindowHalf);
-    if (delta > -kHalf && delta < kHalf)
+    constexpr auto kWindowHalfSigned = static_cast<std::int64_t>(kStaticWindowHalf);
+    if (delta > -kWindowHalfSigned && delta < kWindowHalfSigned)
     {
         return kStaticWindowBase + static_cast<std::uint32_t>(delta);
     }
