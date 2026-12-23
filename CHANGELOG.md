@@ -7,6 +7,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-23
+
+### Fixed
+
+- Checked `deflateInit2` and `deflate` return codes without `assert` in
+  `tests/platform/android_disc_import_test.cpp` so Release (`-DNDEBUG`) builds avoid
+  `-Werror=unused-variable`.
+- Included `<fcntl.h>` on Windows in `src/platform/android/disc_import.cpp` so MinGW x64 and x86
+  builds declare `_O_RDONLY` and `_O_BINARY`.
+
 ## [0.4.5] - 2026-12-23
 
 ### Fixed
@@ -312,4 +322,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [0.4.3]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.2...v0.4.3
 [0.4.4]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.3...v0.4.4
 [0.4.5]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.4...v0.4.5
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.5...HEAD
+[0.4.6]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.5...v0.4.6
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.6...HEAD

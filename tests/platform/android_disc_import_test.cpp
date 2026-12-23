@@ -115,14 +115,20 @@ std::vector<std::uint8_t> DeflateRaw(const std::vector<std::uint8_t>& input)
     z_stream zs{};
     const int init_rc =
         deflateInit2(&zs, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY);
-    assert(init_rc == Z_OK);
+    if (init_rc != Z_OK)
+    {
+        std::abort();
+    }
     std::vector<std::uint8_t> out(compressBound(static_cast<uLong>(input.size())) + 64U);
     zs.next_in = const_cast<Bytef*>(input.data());
     zs.avail_in = static_cast<uInt>(input.size());
     zs.next_out = out.data();
     zs.avail_out = static_cast<uInt>(out.size());
     const int rc = deflate(&zs, Z_FINISH);
-    assert(rc == Z_STREAM_END);
+    if (rc != Z_STREAM_END)
+    {
+        std::abort();
+    }
     out.resize(zs.total_out);
     (void)deflateEnd(&zs);
     return out;
