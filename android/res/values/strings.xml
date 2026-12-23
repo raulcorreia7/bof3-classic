@@ -19,13 +19,15 @@
     <string name="play_hint">Faithful 1:1 PlayStation 1 port with hardware and software renderers.</string>
 
     <string name="section_graphics">GRAPHICS &amp; RENDERER</string>
-    <string name="gpu_no_vulkan">NO VULKAN · SOFTWARE FALLBACK</string>
+    <string name="gpu_no_vulkan">NO VULKAN · GLES / SOFTWARE FALLBACK</string>
     <string name="gpu_vulkan_ready">%1$s READY</string>
     <string name="renderer_vulkan">Vulkan</string>
+    <string name="renderer_opengles">OpenGL ES</string>
     <string name="renderer_auto">Auto</string>
     <string name="renderer_software">Software</string>
     <string name="hint_vulkan_ok">Vulkan hardware rendering (recommended when supported).</string>
-    <string name="hint_vulkan_missing">Vulkan not reported on this device; Auto or Software is recommended.</string>
+    <string name="hint_vulkan_missing">Vulkan not reported on this device; Auto, OpenGL ES, or Software is recommended.</string>
+    <string name="hint_opengles">OpenGL ES hardware rendering. Faster than CPU software when Vulkan is unavailable.</string>
     <string name="hint_software">CPU software rasterizer. Always available, slower on high resolutions.</string>
     <string name="hint_auto">Auto: prefers Vulkan hardware rendering and falls back to OpenGL ES or software when unavailable.</string>
 

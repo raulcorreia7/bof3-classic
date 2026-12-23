@@ -229,33 +229,54 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/space_lg"
-                    android:orientation="horizontal">
+                    android:orientation="vertical">
 
-                    <Button
-                        android:id="@+id/btn_renderer_vulkan"
-                        style="@style/Bof3ButtonPill"
-                        android:layout_width="0dp"
-                        android:layout_height="@dimen/touch_target_min"
-                        android:layout_weight="1"
-                        android:layout_marginEnd="@dimen/space_sm"
-                        android:text="@string/renderer_vulkan" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
 
-                    <Button
-                        android:id="@+id/btn_renderer_auto"
-                        style="@style/Bof3ButtonPill"
-                        android:layout_width="0dp"
-                        android:layout_height="@dimen/touch_target_min"
-                        android:layout_weight="1"
-                        android:layout_marginEnd="@dimen/space_sm"
-                        android:text="@string/renderer_auto" />
+                        <Button
+                            android:id="@+id/btn_renderer_vulkan"
+                            style="@style/Bof3ButtonPill"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_target_min"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="@dimen/space_sm"
+                            android:text="@string/renderer_vulkan" />
 
-                    <Button
-                        android:id="@+id/btn_renderer_software"
-                        style="@style/Bof3ButtonPill"
-                        android:layout_width="0dp"
-                        android:layout_height="@dimen/touch_target_min"
-                        android:layout_weight="1"
-                        android:text="@string/renderer_software" />
+                        <Button
+                            android:id="@+id/btn_renderer_opengles"
+                            style="@style/Bof3ButtonPill"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_target_min"
+                            android:layout_weight="1"
+                            android:text="@string/renderer_opengles" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_sm"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btn_renderer_auto"
+                            style="@style/Bof3ButtonPill"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_target_min"
+                            android:layout_weight="1"
+                            android:layout_marginEnd="@dimen/space_sm"
+                            android:text="@string/renderer_auto" />
+
+                        <Button
+                            android:id="@+id/btn_renderer_software"
+                            style="@style/Bof3ButtonPill"
+                            android:layout_width="0dp"
+                            android:layout_height="@dimen/touch_target_min"
+                            android:layout_weight="1"
+                            android:text="@string/renderer_software" />
+                    </LinearLayout>
                 </LinearLayout>
 
                 <TextView

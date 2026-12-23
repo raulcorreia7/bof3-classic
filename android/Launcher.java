@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class Launcher extends Activity {
     private static final int PICK_FOLDER = 1, PICK_FILES = 2;
     private static final String PREFS_NAME = "bof3_classic_prefs", PREF_RENDERER = "renderer";
-    private static final String[] RENDERERS = {"vulkan", "auto", "software"};
+    private static final String[] RENDERERS = {"vulkan", "opengles", "auto", "software"};
 
     private SharedPreferences prefs;
     private ExecutorService worker;
@@ -94,7 +94,8 @@ public final class Launcher extends Activity {
         replaceButton = findViewById(R.id.btn_replace); replaceButton.setOnClickListener(v -> startFolderPicker());
         cancelButton = findViewById(R.id.btn_cancel); cancelButton.setOnClickListener(v -> cancelTask());
         rendererButtons = new Button[] {
-            findViewById(R.id.btn_renderer_vulkan), findViewById(R.id.btn_renderer_auto), findViewById(R.id.btn_renderer_software)};
+            findViewById(R.id.btn_renderer_vulkan), findViewById(R.id.btn_renderer_opengles),
+            findViewById(R.id.btn_renderer_auto), findViewById(R.id.btn_renderer_software)};
         for (int i = 0; i < RENDERERS.length; i++) {
             final String mode = RENDERERS[i];
             rendererButtons[i].setOnClickListener(v -> selectRenderer(mode));
@@ -213,6 +214,7 @@ public final class Launcher extends Activity {
         }
         int hint = "vulkan".equals(selectedRenderer)
             ? (hasVk ? R.string.hint_vulkan_ok : R.string.hint_vulkan_missing)
+            : "opengles".equals(selectedRenderer) ? R.string.hint_opengles
             : "software".equals(selectedRenderer) ? R.string.hint_software : R.string.hint_auto;
         rendererHint.setText(hint);
     }
