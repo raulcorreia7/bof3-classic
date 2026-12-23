@@ -30,6 +30,6 @@ shared `main` or `enhanced` checkout as a workspace.
   [bof3-modpacks](https://github.com/raulcorreia7/bof3-modpacks), published packs live in
   [bof3-mods](https://github.com/raulcorreia7/bof3-mods), and user releases are linked from
   [bof3-downloads](https://github.com/raulcorreia7/bof3-downloads).
-- **Limitations:** Linux ARM64 and macOS x64 are not released. `windows-msvc-wine` and Android
-  jobs run only when their matching `SELF_HOSTED_*_RUNNER` variables are set. The software
+- **Limitations:** Linux ARM64 and macOS x64 are not released. The Android
+  job runs only when `SELF_HOSTED_ANDROID_RUNNER` is set. The software
   renderer is experimental and may differ from Vulkan in shading and timing.
