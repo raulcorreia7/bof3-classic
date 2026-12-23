@@ -18,6 +18,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <utility>
 
 #if defined(__x86_64__) || defined(_M_X64) || defined(__SSE2__)
@@ -969,6 +971,8 @@ private:
                                   int y0, int y1, int left, int right, const RasterState& st);
     void Line(Vertex a, Vertex b, const Paint& paint);
     bool RecreateTexture();
+    bool RecreateRenderer();
+    bool RenderFrame();
     bool Scanout();
     Word DisplayPixel24(int x, int y) const noexcept;
 
@@ -985,6 +989,8 @@ private:
                                                                              SDL_DestroyRenderer};
     std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> m_texture{nullptr,
                                                                           SDL_DestroyTexture};
+    SDL_Window* m_window = nullptr;
+    std::string m_driver_name = "software";
     std::array<Pixel, kWidth * kHeight> m_vram{};
     psx::FrameInfo m_frame{};
     int m_horizontal = 256, m_vertical = 240;
@@ -996,6 +1002,7 @@ private:
     int m_keep_u = 255, m_keep_v = 255, m_set_u = 0, m_set_v = 0;
     bool m_flip_x = false, m_flip_y = false, m_dither = false;
     bool m_present_warned = false;
+    int m_consecutive_present_failures = 0;
 };
 
 RasterState SoftwareVideo::MakeRasterState(int clut) const noexcept
@@ -1668,19 +1675,40 @@ bool SoftwareVideo::RecreateTexture()
     return m_texture && SDL_SetTextureScaleMode(m_texture.get(), SDL_SCALEMODE_NEAREST);
 }
 
-bool SoftwareVideo::Open(SDL_Window* window, const char* renderer_driver)
+bool SoftwareVideo::RecreateRenderer()
 {
-    if (!window)
+    m_texture.reset();
+    m_renderer.reset();
+    if (!m_window)
     {
-        return true;
+        return false;
     }
-    const char* driver = renderer_driver != nullptr ? renderer_driver : "software";
-    m_renderer.reset(SDL_CreateRenderer(window, driver));
+    const char* driver = m_driver_name.empty() ? "software" : m_driver_name.c_str();
+    m_renderer.reset(SDL_CreateRenderer(m_window, driver));
     if (!m_renderer)
     {
         return false;
     }
+    const char* actual_name = SDL_GetRendererName(m_renderer.get());
+    if (std::string_view(driver) == "opengles2" && actual_name != nullptr &&
+        std::string_view(actual_name) == "software")
+    {
+        m_renderer.reset();
+        return false;
+    }
     return RecreateTexture();
+}
+
+bool SoftwareVideo::Open(SDL_Window* window, const char* renderer_driver)
+{
+    m_window = window;
+    m_driver_name = renderer_driver != nullptr ? renderer_driver : "software";
+    m_consecutive_present_failures = 0;
+    if (!window)
+    {
+        return true;
+    }
+    return RecreateRenderer();
 }
 
 Word SoftwareVideo::DisplayPixel24(int x, int y) const noexcept
@@ -1758,27 +1786,50 @@ bool SoftwareVideo::Scanout()
     return SDL_RenderTexture(m_renderer.get(), m_texture.get(), &src, &dst);
 }
 
+bool SoftwareVideo::RenderFrame()
+{
+    return m_renderer && SDL_RenderClear(m_renderer.get()) && (!m_frame.display_on || Scanout()) &&
+           SDL_RenderPresent(m_renderer.get());
+}
+
 void SoftwareVideo::Present(bool)
 {
     if (!m_renderer || IsHostInBackground() || !IsHostWindowVisible())
     {
         return;
     }
-    const bool ok = SDL_RenderClear(m_renderer.get()) && (!m_frame.display_on || Scanout()) &&
-                    SDL_RenderPresent(m_renderer.get());
-    if (ok)
+    if (RenderFrame())
     {
         m_present_warned = false;
+        m_consecutive_present_failures = 0;
         return;
     }
 #ifdef __ANDROID__
+    constexpr int kMaxConsecutivePresentFailures = 30;
     if (!m_present_warned)
     {
         m_present_warned = true;
         core::Log::Warn("video", "Transient software surface reset ({}); recreating texture",
                         SDL_GetError());
     }
-    (void)RecreateTexture();
+    if (RecreateTexture() && RenderFrame())
+    {
+        m_present_warned = false;
+        m_consecutive_present_failures = 0;
+        return;
+    }
+    if (RecreateRenderer() && RenderFrame())
+    {
+        m_present_warned = false;
+        m_consecutive_present_failures = 0;
+        return;
+    }
+    if (++m_consecutive_present_failures >= kMaxConsecutivePresentFailures)
+    {
+        core::Log::Error("video", "Software presentation failed {} times consecutively: {}",
+                         m_consecutive_present_failures, SDL_GetError());
+        RequestQuit();
+    }
 #else
     core::Log::Error("video", "Software presentation failed: {}", SDL_GetError());
     RequestQuit();

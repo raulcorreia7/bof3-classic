@@ -205,9 +205,22 @@ bool IsWindowlessVideoDriver() noexcept
            (std::string_view(driver) == "offscreen" || std::string_view(driver) == "dummy");
 }
 
+void DisableBrokenLinuxHidapiDrivers() noexcept
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+    for (const char* hint : {SDL_HINT_HIDAPI_LIBUSB, SDL_HINT_HIDAPI_UDEV,
+                             SDL_HINT_JOYSTICK_HIDAPI_8BITDO, SDL_HINT_JOYSTICK_HIDAPI})
+    {
+        SDL_SetHintWithPriority(hint, "0", SDL_HINT_DEFAULT);
+    }
+    SDL_SetHintWithPriority("SDL_JOYSTICK_DISABLE_UDEV", "1", SDL_HINT_DEFAULT);
+#endif
+}
+
 bool InitHostVideo(bool headless)
 {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+    DisableBrokenLinuxHidapiDrivers();
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
         const char* err = SDL_GetError();
@@ -353,6 +366,16 @@ void ClearRendererPreference() noexcept
 std::string_view ActiveRendererName() noexcept
 {
     return s_host.active_renderer;
+}
+
+bool UsesSdlRendererFallback() noexcept
+{
+    return s_host.software != nullptr;
+}
+
+bool IsCpuSoftwareRenderer() noexcept
+{
+    return std::string_view(s_host.active_renderer) == "software";
 }
 
 static bool InitRenderer()

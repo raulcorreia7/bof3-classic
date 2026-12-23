@@ -178,14 +178,7 @@ void GamepadPool::Deleter::operator()(SDL_Gamepad* pad) const noexcept
 bool GamepadPool::OpenConnected(bool log_events)
 {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
-#if defined(__linux__)
-    for (const char* hint : {SDL_HINT_HIDAPI_LIBUSB, SDL_HINT_HIDAPI_UDEV,
-                             SDL_HINT_JOYSTICK_HIDAPI_8BITDO, SDL_HINT_JOYSTICK_HIDAPI})
-    {
-        SDL_SetHintWithPriority(hint, "0", SDL_HINT_DEFAULT);
-    }
-    SDL_SetHintWithPriority("SDL_JOYSTICK_DISABLE_UDEV", "1", SDL_HINT_DEFAULT);
-#endif
+    DisableBrokenLinuxHidapiDrivers();
     const bool already = SDL_WasInit(SDL_INIT_GAMEPAD) != 0U;
     if (!already)
     {
@@ -400,7 +393,11 @@ void HandleHostKeyDown(const SDL_KeyboardEvent& key)
         return;
     }
     const bool alt = (key.mod & SDL_KMOD_ALT) != 0U;
-    if (key.key == SDLK_ESCAPE)
+    if (key.key == SDLK_ESCAPE
+#ifdef __ANDROID__
+        || key.key == SDLK_AC_BACK
+#endif
+    )
     {
         RequestQuit();
     }
@@ -490,6 +487,11 @@ void DefaultPadHost::OnEvent(const SDL_Event& event)
     else if (event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED)
     {
         ReleaseFinger(static_cast<std::uint64_t>(event.tfinger.fingerID));
+    }
+    else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+             event.type == SDL_EVENT_WILL_ENTER_BACKGROUND)
+    {
+        m_finger_count = 0U;
     }
 }
 
