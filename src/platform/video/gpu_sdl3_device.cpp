@@ -177,24 +177,77 @@ void ReleaseGpuResources()
     ReleaseRgb24Shadow();
 }
 
-SDL_GPUDevice* CreateVulkanGpuDevice(bool debug_mode)
+struct VulkanDeviceProfile
+{
+    std::uint32_t api_major = 0U;
+    std::uint32_t api_minor = 0U;
+    bool use_anisotropy = false;
+    bool use_vulkan_options = true;
+};
+
+constexpr std::array<VulkanDeviceProfile, 5> kVulkanFallbackProfiles = {{
+    {.api_major = 1U, .api_minor = 1U, .use_anisotropy = true, .use_vulkan_options = true},
+    {.api_major = 1U, .api_minor = 1U, .use_anisotropy = false, .use_vulkan_options = true},
+    {.api_major = 1U, .api_minor = 0U, .use_anisotropy = true, .use_vulkan_options = true},
+    {.api_major = 1U, .api_minor = 0U, .use_anisotropy = false, .use_vulkan_options = true},
+    {.api_major = 0U, .api_minor = 0U, .use_anisotropy = false, .use_vulkan_options = false},
+}};
+
+void SetBaseGpuDeviceProperties(SDL_PropertiesID props, bool debug_mode, bool anisotropy) noexcept
+{
+    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
+    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, debug_mode);
+    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN, false);
+    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_DEPTH_CLAMPING_BOOLEAN, false);
+    SDL_SetBooleanProperty(
+        props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN, false);
+    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN,
+                           anisotropy);
+}
+
+SDL_GPUDevice* TryCreateVulkanProfile(const VulkanDeviceProfile& profile, bool debug_mode)
 {
     const SDL_PropertiesID props = SDL_CreateProperties();
     if (props == 0)
     {
         return nullptr;
     }
-    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
-    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, debug_mode);
+    SetBaseGpuDeviceProperties(props, debug_mode, profile.use_anisotropy);
     SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, "vulkan");
-    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN, false);
-    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_DEPTH_CLAMPING_BOOLEAN, false);
-    SDL_SetBooleanProperty(
-        props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN, false);
-    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN, false);
+    SDL_GPUVulkanOptions vk_opts{};
+    if (profile.use_vulkan_options)
+    {
+        vk_opts.vulkan_api_version = (profile.api_major << 22U) | (profile.api_minor << 12U);
+        SDL_SetPointerProperty(props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_OPTIONS_POINTER, &vk_opts);
+    }
     SDL_GPUDevice* dev = SDL_CreateGPUDeviceWithProperties(props);
     SDL_DestroyProperties(props);
     return dev;
+}
+
+SDL_GPUDevice* TryCreateGenericSpirvDevice(bool debug_mode)
+{
+    const SDL_PropertiesID props = SDL_CreateProperties();
+    if (props == 0)
+    {
+        return nullptr;
+    }
+    SetBaseGpuDeviceProperties(props, debug_mode, false);
+    SDL_GPUDevice* dev = SDL_CreateGPUDeviceWithProperties(props);
+    SDL_DestroyProperties(props);
+    return dev;
+}
+
+SDL_GPUDevice* CreateVulkanGpuDevice(bool debug_mode)
+{
+    for (const VulkanDeviceProfile& profile : kVulkanFallbackProfiles)
+    {
+        if (SDL_GPUDevice* dev = TryCreateVulkanProfile(profile, debug_mode); dev != nullptr)
+        {
+            return dev;
+        }
+    }
+    return TryCreateGenericSpirvDevice(debug_mode);
 }
 
 bool CreateDeviceAndSwapchain(SDL_Window* window, bool headless)
@@ -356,6 +409,7 @@ void ConfigureVSync()
         return;
     }
     SDL_GPUPresentMode mode = SDL_GPU_PRESENTMODE_VSYNC;
+#ifndef __ANDROID__
     if (SDL_WindowSupportsGPUPresentMode(dev, ActiveGpu().window, SDL_GPU_PRESENTMODE_MAILBOX))
     {
         mode = SDL_GPU_PRESENTMODE_MAILBOX;
@@ -365,6 +419,7 @@ void ConfigureVSync()
     {
         mode = SDL_GPU_PRESENTMODE_IMMEDIATE;
     }
+#endif
     if (static_cast<int>(mode) == ActiveGpu().applied_present_mode)
     {
         return;
@@ -443,6 +498,44 @@ void GpuPrepareForSurfaceChange()
     Draw_FlushBuffer();
     SubmitCmd();
     SDL_WaitForGPUIdle(ActiveGpu().device.get());
+}
+
+void GpuNotifyLifecycleEvent(bool entering_background) noexcept
+{
+    const auto next = entering_background ? SurfaceLifecycleState::Backgrounded
+                                          : SurfaceLifecycleState::ResumePending;
+    ActiveGpu().surface_lifecycle.store(next, std::memory_order_release);
+}
+
+void InvalidateStaleSwapchainPipelines()
+{
+    ActiveGpu().present_pipe.Reset();
+    ActiveGpu().present_pipe_format = SDL_GPU_TEXTUREFORMAT_INVALID;
+}
+
+void ConsumePendingSurfaceResume()
+{
+    GpuContext& gpu = ActiveGpu();
+    if (gpu.surface_lifecycle.load(std::memory_order_acquire) !=
+        SurfaceLifecycleState::ResumePending)
+    {
+        return;
+    }
+    const SurfaceLifecycleState prev =
+        gpu.surface_lifecycle.exchange(SurfaceLifecycleState::Active, std::memory_order_acq_rel);
+    if (prev != SurfaceLifecycleState::ResumePending)
+    {
+        return;
+    }
+    GpuPrepareForSurfaceChange();
+    if (gpu.window != nullptr)
+    {
+        SDL_GetWindowSizeInPixels(gpu.window, &gpu.win_w, &gpu.win_h);
+    }
+    gpu.swapchain_acquire_warned = false;
+    gpu.applied_present_mode = -1;
+    InvalidateStaleSwapchainPipelines();
+    ConfigureVSync();
 }
 
 }

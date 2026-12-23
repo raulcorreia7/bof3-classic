@@ -10,6 +10,7 @@
 #include <SDL3/SDL.h>
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
@@ -243,6 +244,53 @@ struct ReadbackEntry
     GpuPacketWord* dst = nullptr;
 };
 
+enum class SurfaceLifecycleState : std::uint8_t
+{
+    Active = 0,
+    Backgrounded = 1,
+    ResumePending = 2,
+};
+
+struct ScopedRenderPass
+{
+    SDL_GPURenderPass* pass = nullptr;
+
+    ScopedRenderPass() noexcept = default;
+
+    explicit ScopedRenderPass(SDL_GPURenderPass* p) noexcept : pass(p) {}
+
+    ~ScopedRenderPass()
+    {
+        if (pass != nullptr)
+        {
+            SDL_EndGPURenderPass(pass);
+        }
+    }
+
+    ScopedRenderPass(const ScopedRenderPass&) = delete;
+    ScopedRenderPass& operator=(const ScopedRenderPass&) = delete;
+
+    ScopedRenderPass(ScopedRenderPass&& other) noexcept : pass(other.pass) { other.pass = nullptr; }
+
+    ScopedRenderPass& operator=(ScopedRenderPass&& other) noexcept
+    {
+        if (this != &other)
+        {
+            if (pass != nullptr)
+            {
+                SDL_EndGPURenderPass(pass);
+            }
+            pass = other.pass;
+            other.pass = nullptr;
+        }
+        return *this;
+    }
+
+    [[nodiscard]] explicit operator bool() const noexcept { return pass != nullptr; }
+
+    [[nodiscard]] SDL_GPURenderPass* Get() const noexcept { return pass; }
+};
+
 }
 
 struct GpuContext
@@ -254,6 +302,8 @@ struct GpuContext
     bool headless_mode = false;
     bool initialized = false;
     bool init_ok = false;
+    std::atomic<gpu_detail::SurfaceLifecycleState> surface_lifecycle{
+        gpu_detail::SurfaceLifecycleState::Active};
 
     gpu_detail::GpuTextureHandle vram_1x;
     gpu_detail::GpuTextureHandle vram_sample;
@@ -533,6 +583,9 @@ void ResetGpuState();
 void GpuNotifyWindowResized(int width, int height);
 void GpuNotifyDisplayChanged();
 void GpuPrepareForSurfaceChange();
+void GpuNotifyLifecycleEvent(bool entering_background) noexcept;
+void ConsumePendingSurfaceResume();
+void InvalidateStaleSwapchainPipelines();
 void SetHostInitError(std::string_view message);
 
 void ConvertRgb5551ToRgba(const std::uint16_t* src, std::uint8_t* dst, std::size_t pixels);

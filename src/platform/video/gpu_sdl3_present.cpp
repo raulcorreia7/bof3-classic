@@ -60,8 +60,12 @@ void DrawPresentPass(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* target_tex,
     color_target.clear_color = {0.0F, 0.0F, 0.0F, 1.0F};
     color_target.load_op = SDL_GPU_LOADOP_CLEAR;
     color_target.store_op = SDL_GPU_STOREOP_STORE;
-    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &color_target, 1, nullptr);
-    SDL_BindGPUGraphicsPipeline(pass, pipe);
+    const ScopedRenderPass pass(SDL_BeginGPURenderPass(cmd, &color_target, 1, nullptr));
+    if (!pass)
+    {
+        return;
+    }
+    SDL_BindGPUGraphicsPipeline(pass.Get(), pipe);
     const SDL_GPUViewport viewport{
         .x = static_cast<float>(dst_rect.x),
         .y = static_cast<float>(dst_rect.y),
@@ -70,9 +74,9 @@ void DrawPresentPass(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* target_tex,
         .min_depth = 0.0F,
         .max_depth = 1.0F,
     };
-    SDL_SetGPUViewport(pass, &viewport);
+    SDL_SetGPUViewport(pass.Get(), &viewport);
     const SDL_GPUTextureSamplerBinding binding{src_tex, ActiveGpu().sampler.Get()};
-    SDL_BindGPUFragmentSamplers(pass, 0, &binding, 1);
+    SDL_BindGPUFragmentSamplers(pass.Get(), 0, &binding, 1);
     const PresentUbo ubo{
         .src_x = static_cast<float>(src_rect.x),
         .src_y = static_cast<float>(src_rect.y),
@@ -82,8 +86,7 @@ void DrawPresentPass(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* target_tex,
         .tex_h = static_cast<float>(std::max(1U, src_tex_h)),
     };
     SDL_PushGPUFragmentUniformData(cmd, 0, &ubo, sizeof(ubo));
-    SDL_DrawGPUPrimitives(pass, kPresentTriangleVertices, 1, 0, 0);
-    SDL_EndGPURenderPass(pass);
+    SDL_DrawGPUPrimitives(pass.Get(), kPresentTriangleVertices, 1, 0, 0);
 }
 
 void BlitDisplayToSwapchain(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* swapchain,
@@ -116,7 +119,7 @@ void PresentToSwapchain(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* swapchain,
         blank.clear_color = {0.0F, 0.0F, 0.0F, 1.0F};
         blank.load_op = SDL_GPU_LOADOP_CLEAR;
         blank.store_op = SDL_GPU_STOREOP_STORE;
-        SDL_EndGPURenderPass(SDL_BeginGPURenderPass(cmd, &blank, 1, nullptr));
+        const ScopedRenderPass pass(SDL_BeginGPURenderPass(cmd, &blank, 1, nullptr));
         return;
     }
     BlitDisplayToSwapchain(cmd, swapchain, target_fmt, sc_w, sc_h, rgb24);
@@ -147,11 +150,15 @@ void PresentToVisibleSwapchain(SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* rgb24)
         }
         return;
     }
-    if (swapchain != nullptr)
+    ActiveGpu().swapchain_acquire_warned = false;
+    if (swapchain != nullptr && sc_w > 0U && sc_h > 0U)
     {
         const SDL_GPUTextureFormat sc_fmt =
             SDL_GetGPUSwapchainTextureFormat(ActiveGpu().device.get(), ActiveGpu().window);
-        PresentToSwapchain(cmd, swapchain, sc_fmt, sc_w, sc_h, rgb24);
+        if (sc_fmt != SDL_GPU_TEXTUREFORMAT_INVALID)
+        {
+            PresentToSwapchain(cmd, swapchain, sc_fmt, sc_w, sc_h, rgb24);
+        }
     }
 }
 
@@ -167,6 +174,7 @@ void PresentFrame(bool flush_pending)
     {
         return;
     }
+    ConsumePendingSurfaceResume();
     const bool visible = HasVisibleSwapchain();
     if (flush_pending)
     {

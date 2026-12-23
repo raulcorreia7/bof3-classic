@@ -2377,23 +2377,27 @@ extern "C"
     {
         if (raw_mode == nullptr)
         {
-            return "vulkan";
+            return "auto";
         }
         const std::string norm = core::LowerAscii(core::TrimAscii(raw_mode));
-        if (norm == "auto")
+        if (norm == "vulkan")
         {
-            return "auto";
+            return "vulkan";
+        }
+        if (norm == "opengles" || norm == "gles" || norm == "opengl")
+        {
+            return "opengles";
         }
         if (norm == "software")
         {
             return "software";
         }
-        return "vulkan";
+        return "auto";
     }
 
-    const char* bof3_android_disc_default_renderer(int has_vulkan)
+    const char* bof3_android_disc_default_renderer(int /*has_vulkan*/)
     {
-        return has_vulkan != 0 ? "vulkan" : "auto";
+        return "auto";
     }
 
     // NOLINTEND(readability-identifier-naming)
