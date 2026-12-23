@@ -194,6 +194,16 @@ class AndroidBuildTest(unittest.TestCase):
         self.assertIn("ACTION_OPEN_DOCUMENT", launcher)
         self.assertIn("ActivityNotFoundException", launcher)
 
+    def test_android_cmake_enables_sdl_opengles(self) -> None:
+        cmake = (ANDROID_DIR.parent / "CMakeLists.txt").read_text(encoding="utf-8")
+        marker = "if(BOF3_ANDROID_APP)"
+        start = cmake.rfind(marker)
+        self.assertNotEqual(start, -1, "Missing BOF3_ANDROID_APP SDL configuration block")
+        end = cmake.find("endif()", start)
+        self.assertNotEqual(end, -1, "Unterminated BOF3_ANDROID_APP SDL configuration block")
+        block = cmake[start:end]
+        self.assertIn('set(SDL_OPENGLES ON CACHE BOOL "" FORCE)', block)
+
     def test_cli_help_succeeds(self) -> None:
         proc = subprocess.run(
             [sys.executable, str(ANDROID_DIR / "build.py"), "--help"],

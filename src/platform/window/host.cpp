@@ -34,6 +34,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace host::gpu_detail
 {
@@ -280,11 +281,8 @@ bool TryInitSdlVideoBackend(const char* driver, std::string_view label, bool is_
         return true;
     }
     const std::string err = std::format("{} renderer failed ({}).", label, SDL_GetError());
-    if (is_explicit)
-    {
-        s_host.last_init_error = err;
-    }
-    else
+    s_host.last_init_error = err;
+    if (!is_explicit)
     {
         core::Log::Warn("video", "{}; trying next fallback", err);
     }
@@ -360,6 +358,7 @@ std::string_view ActiveRendererName() noexcept
 static bool InitRenderer()
 {
     s_host.active_renderer = "";
+    s_host.last_init_error.clear();
     bool valid = true;
     const RendererMode mode = ResolveRequestedRenderer(valid);
     if (!valid)
@@ -372,17 +371,36 @@ static bool InitRenderer()
     constexpr bool kMobileGlesEnabled = false;
 #endif
     const RendererFallbackPlan plan = ResolveRendererFallbackPlan(mode, kMobileGlesEnabled);
+#ifdef __ANDROID__
+    bool tried_gles = false;
+#endif
+    std::string combined_error;
+    const auto record_error = [&combined_error](std::string_view message)
+    {
+        if (message.empty())
+        {
+            return;
+        }
+        if (!combined_error.empty())
+        {
+            combined_error += ' ';
+        }
+        combined_error += message;
+    };
     for (std::size_t i = 0U; i < plan.count; ++i)
     {
         const bool is_explicit = plan.count == 1U;
+        s_host.last_init_error.clear();
         switch (plan.steps[i])
         {
         case RendererFallbackStep::Vulkan:
             if (gpu_detail::InitGpuDevice(s_host.window.get(), s_host.headless_mode))
             {
+                s_host.last_init_error.clear();
                 s_host.active_renderer = "vulkan";
                 return true;
             }
+            record_error(s_host.last_init_error);
             gpu_detail::ShutdownGpuDevice();
             if (!is_explicit)
             {
@@ -390,18 +408,40 @@ static bool InitRenderer()
             }
             break;
         case RendererFallbackStep::HardwareGles:
+#ifdef __ANDROID__
+            tried_gles = true;
+#endif
             if (TryInitSdlVideoBackend("opengles2", "OpenGL ES", is_explicit))
             {
                 return true;
             }
+            record_error(s_host.last_init_error);
             break;
         case RendererFallbackStep::Software:
             if (TryInitSdlVideoBackend("software", "software", is_explicit))
             {
                 return true;
             }
+            record_error(s_host.last_init_error);
+#ifdef __ANDROID__
+            if (!tried_gles)
+            {
+                core::Log::Warn("video",
+                                "Software renderer unavailable on Android, trying OpenGL ES");
+                s_host.last_init_error.clear();
+                if (TryInitSdlVideoBackend("opengles2", "OpenGL ES", false))
+                {
+                    return true;
+                }
+                record_error(s_host.last_init_error);
+            }
+#endif
             break;
         }
+    }
+    if (!combined_error.empty())
+    {
+        s_host.last_init_error = std::move(combined_error);
     }
     return false;
 }
