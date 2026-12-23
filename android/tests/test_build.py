@@ -67,7 +67,7 @@ class AndroidBuildTest(unittest.TestCase):
             'android:name="android.hardware.vulkan.version" android:version="0x00400000" android:required="false"',
             manifest,
         )
-        self.assertIn('android:glEsVersion="0x00030000" android:required="false"', manifest)
+        self.assertNotIn("glEsVersion", manifest)
         self.assertNotIn("EDITION", manifest)
 
     def test_splash_and_icon_resources_are_valid_xml(self) -> None:
@@ -126,21 +126,49 @@ class AndroidBuildTest(unittest.TestCase):
         self.assertIn('"bof3-classic"', game_java)
         self.assertIn('"--fullscreen"', game_java)
         self.assertIn('"--renderer="', game_java)
+        self.assertIn("Disc.primaryDisc", game_java)
+        self.assertNotIn("Disc.cue", game_java)
         self.assertNotIn("PackInstaller", game_java)
         self.assertNotIn("AssetManager", game_java)
         self.assertFalse((ANDROID_DIR / "PackInstaller.java").exists())
 
     def test_launcher_supports_saf_gpu_probe_and_renderer_pref(self) -> None:
         launcher = (ANDROID_DIR / "Launcher.java").read_text(encoding="utf-8")
+        game = (ANDROID_DIR / "Game.java").read_text(encoding="utf-8")
+        theme = (ANDROID_DIR / "LauncherTheme.java").read_text(encoding="utf-8")
         self.assertIn("SharedPreferences", launcher)
         self.assertIn("FEATURE_VULKAN_HARDWARE_VERSION", launcher)
-        self.assertIn("reqGlEsVersion", launcher)
+        self.assertIn("defaultRendererMode", launcher)
+        self.assertIn('{"vulkan", "auto", "software"}', launcher)
+        self.assertIn('{"Vulkan", "Auto", "Software"}', launcher)
+        self.assertIn("READY", launcher)
+        self.assertIn("NO VULKAN · SOFTWARE FALLBACK", launcher)
+        self.assertNotIn("reqGlEsVersion", launcher)
+        self.assertNotIn("opengles", launcher.lower())
+        self.assertNotIn("OpenGL ES", launcher)
+        self.assertNotIn("opengles", game.lower())
         self.assertIn("ACTION_OPEN_DOCUMENT_TREE", launcher)
         self.assertIn("ACTION_OPEN_DOCUMENT", launcher)
+        self.assertIn("FLAG_GRANT_READ_URI_PERMISSION", launcher)
+        self.assertIn("ActivityNotFoundException", launcher)
+        self.assertIn("splash_emblem", launcher)
+        self.assertIn(".cue+.bin · .iso · .bfs · .zip", launcher)
+        self.assertIn("Play Breath of Fire III", launcher)
         self.assertIn("Game.EXTRA_RENDERER", launcher)
+        self.assertIn("RippleDrawable", theme)
 
         saf = (ANDROID_DIR / "SafDiscSource.java").read_text(encoding="utf-8")
         self.assertIn("MIME_TYPE_DIR", saf)
+        self.assertIn("scanTree", saf)
+        self.assertIn("installUniversal", saf)
+
+        disc = (ANDROID_DIR / "Disc.java").read_text(encoding="utf-8")
+        self.assertIn("ZipInputStream", disc)
+        self.assertIn("primaryDisc", disc)
+        self.assertIn("defaultRendererMode", disc)
+        self.assertNotIn("opengles", disc.lower())
+        self.assertNotIn("formatGlEsVersion", disc)
+        self.assertNotIn("static File cue(", disc)
 
     def test_cli_help_succeeds(self) -> None:
         proc = subprocess.run(
