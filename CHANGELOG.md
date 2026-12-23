@@ -7,6 +7,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.10] - 2026-12-23
+
+### Fixed
+
+- **For Players**
+  - Fixed Android startup failing with "Window framebuffer support not available" when Vulkan is
+    unavailable or software rendering is selected by enabling SDL OpenGL ES support on Android and
+    falling back to OpenGL ES if software rendering fails (`raulcorreia7/bof3-enhanced#193`).
+- **For Developers**
+  - Enabled `SDL_OPENGLES ON` inside `if(BOF3_ANDROID_APP)` in `CMakeLists.txt`, preserved prior
+    Vulkan and backend initialization errors across renderer fallback steps in
+    `src/platform/window/host.cpp`, retried `opengles2` on Android if `software` fails, and added
+    a regression test in `android/tests/test_build.py`.
+
 ## [0.4.9] - 2026-12-23
 
 ### Fixed
@@ -401,4 +415,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [0.4.7]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.6...v0.4.7
 [0.4.8]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.7...v0.4.8
 [0.4.9]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.8...v0.4.9
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.9...HEAD
+[0.4.10]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.9...v0.4.10
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.10...HEAD
