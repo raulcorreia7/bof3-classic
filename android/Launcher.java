@@ -6,26 +6,19 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.content.res.Configuration;
 import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.util.TypedValue;
-import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.ScrollView;
 import android.widget.TextView;
+
+import org.bof3.port.classic.R;
 
 import java.io.IOException;
 import java.util.List;
@@ -35,706 +28,201 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/**
- * Responsive dark-fantasy launcher hub for disc import, verification,
- * GPU capability probing, and renderer selection.
- */
+/** Declarative launcher hub backed by {@link NativeDisc} and Material XML layouts. */
 public final class Launcher extends Activity {
-    private static final int PICK_FOLDER = 1;
-    private static final int PICK_FILES = 2;
-    private static final int VULKAN_1_0 = 0x00400000;
-    private static final int VULKAN_1_1 = 0x00401000;
-    private static final int VULKAN_1_2 = 0x00402000;
-    private static final int VULKAN_1_3 = 0x00403000;
+    private static final int PICK_FOLDER = 1, PICK_FILES = 2;
+    private static final String PREFS_NAME = "bof3_classic_prefs", PREF_RENDERER = "renderer";
+    private static final String[] RENDERERS = {"vulkan", "auto", "software"};
 
-    static final String PREFS_NAME = "bof3_classic_prefs";
-    static final String PREF_RENDERER = "renderer";
-
-    private static final String[] RENDERER_IDS = {"vulkan", "auto", "software"};
-    private static final String[] RENDERER_LABELS = {"Vulkan", "Auto", "Software"};
-
-    private LauncherTheme theme;
     private SharedPreferences prefs;
     private ExecutorService worker;
     private Future<?> activeTask;
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
-
-    private String selectedRenderer = "vulkan";
-    private String gpuVulkanLabel;
-
-    private boolean busy;
-    private String busyTitle = "";
-    private String busyDetail = "";
+    private String selectedRenderer = "vulkan", gpuVulkanLabel, bannerMessage;
+    private boolean busy, bannerIsError;
+    private String busyTitle = "", busyDetail = "";
     private int busyPercent;
-    private String bannerMessage;
-    private boolean bannerIsError;
-    private boolean layoutReadyState;
-    private boolean layoutInitialized;
 
-    private ScrollView rootScroll;
-    private LinearLayout contentContainer;
-    private LinearLayout primaryCol;
-    private LinearLayout secondaryCol;
-    private LinearLayout launchCard;
-    private LinearLayout rendererCard;
-    private LinearLayout discCard;
-    private LinearLayout maintRow;
-
-    private TextView statusBadge;
-    private TextView statusSummary;
-    private TextView formatValue;
-    private TextView tracksValue;
-    private TextView sizeValue;
-    private TextView gpuBadge;
-    private TextView rendererHint;
-    private TextView discDesc;
+    private TextView statusBadge, statusSummary, formatValue, tracksValue, sizeValue;
+    private TextView gpuBadge, rendererHint, discDesc, progressHeading, progressDetail;
+    private TextView bannerTitle, bannerBody;
+    private Button launchButton, pickFolderButton, pickFilesButton, verifyButton, replaceButton, cancelButton;
     private Button[] rendererButtons;
-    private Button launchButton;
-    private Button pickFolderButton;
-    private Button pickFilesButton;
-    private Button verifyButton;
-    private Button replaceButton;
-    private LinearLayout progressCard;
-    private TextView progressHeading;
-    private TextView progressDetail;
+    private View discCard, maintRow, progressCard, bannerCard;
     private ProgressBar progressBar;
-    private Button cancelButton;
-    private LinearLayout bannerCard;
-    private TextView bannerTitle;
-    private TextView bannerBody;
-
-    private int insetLeft;
-    private int insetTop;
-    private int insetRight;
-    private int insetBottom;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        theme = new LauncherTheme(this);
         prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        probeGpuCapabilities();
-        String storedRenderer = prefs.getString(PREF_RENDERER, null);
-        selectedRenderer = storedRenderer != null
-            ? Disc.sanitizeRendererMode(storedRenderer)
-            : Disc.defaultRendererMode(gpuVulkanLabel != null);
+        probeVulkan();
+        String stored = prefs.getString(PREF_RENDERER, null);
+        selectedRenderer = stored != null ? NativeDisc.sanitizeRenderer(stored)
+                                          : NativeDisc.defaultRenderer(gpuVulkanLabel != null);
         worker = Executors.newSingleThreadExecutor();
         configureEdgeToEdge();
-        Window window = getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(theme.pageBackground());
-        }
-        buildUi();
+        setContentView(R.layout.activity_launcher);
+        bindViews();
         refreshState();
     }
 
     @Override protected void onResume() {
         super.onResume();
-        if (!busy) {
-            refreshState();
-        }
-    }
-
-    @Override public void onConfigurationChanged(Configuration newConfig) {
-        super.onConfigurationChanged(newConfig);
-        layoutInitialized = false;
-        buildUi();
-        refreshState();
+        if (!busy) refreshState();
     }
 
     @Override protected void onDestroy() {
         cancelled.set(true);
-        if (activeTask != null) {
-            activeTask.cancel(true);
-            activeTask = null;
-        }
-        if (worker != null) {
-            worker.shutdownNow();
-            worker = null;
-        }
+        if (activeTask != null) activeTask.cancel(true);
+        if (worker != null) worker.shutdownNow();
         super.onDestroy();
     }
 
-    private void probeGpuCapabilities() {
-        PackageManager pm = getPackageManager();
-        boolean hasLevel = false;
-        boolean has10 = false;
-        boolean has11 = false;
-        boolean has12 = false;
-        boolean has13 = false;
-        if (pm != null && Build.VERSION.SDK_INT >= 24) {
-            hasLevel = pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL);
-            has10 = pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_0);
-            has11 = pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_1);
-            has12 = pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_2);
-            has13 = pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, VULKAN_1_3);
+    private void bindViews() {
+        statusBadge = findViewById(R.id.status_badge); statusSummary = findViewById(R.id.status_summary);
+        formatValue = findViewById(R.id.format_value); tracksValue = findViewById(R.id.tracks_value);
+        sizeValue = findViewById(R.id.size_value); gpuBadge = findViewById(R.id.gpu_badge);
+        rendererHint = findViewById(R.id.renderer_hint); discDesc = findViewById(R.id.disc_desc);
+        discCard = findViewById(R.id.disc_card); maintRow = findViewById(R.id.maint_row);
+        progressCard = findViewById(R.id.progress_card); progressHeading = findViewById(R.id.progress_heading);
+        progressDetail = findViewById(R.id.progress_detail); progressBar = findViewById(R.id.progress_bar);
+        bannerCard = findViewById(R.id.banner_card); bannerTitle = findViewById(R.id.banner_title);
+        bannerBody = findViewById(R.id.banner_body);
+        launchButton = findViewById(R.id.btn_launch); launchButton.setOnClickListener(v -> launchGame());
+        pickFolderButton = findViewById(R.id.btn_pick_folder); pickFolderButton.setOnClickListener(v -> startFolderPicker());
+        pickFilesButton = findViewById(R.id.btn_pick_files); pickFilesButton.setOnClickListener(v -> startFilesPicker(false));
+        verifyButton = findViewById(R.id.btn_verify); verifyButton.setOnClickListener(v -> startVerify());
+        replaceButton = findViewById(R.id.btn_replace); replaceButton.setOnClickListener(v -> startFolderPicker());
+        cancelButton = findViewById(R.id.btn_cancel); cancelButton.setOnClickListener(v -> cancelTask());
+        rendererButtons = new Button[] {
+            findViewById(R.id.btn_renderer_vulkan), findViewById(R.id.btn_renderer_auto), findViewById(R.id.btn_renderer_software)};
+        for (int i = 0; i < RENDERERS.length; i++) {
+            final String mode = RENDERERS[i];
+            rendererButtons[i].setOnClickListener(v -> selectRenderer(mode));
         }
-        gpuVulkanLabel = Disc.formatVulkanVersion(has13, has12, has11, has10, hasLevel);
+        View scroll = findViewById(R.id.root_scroll);
+        View container = findViewById(R.id.content_container);
+        int basePad = getResources().getDimensionPixelSize(R.dimen.page_pad);
+        scroll.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets sys = insets.getInsets(
+                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                container.setPadding(basePad + sys.left, basePad + sys.top, basePad + sys.right, basePad + sys.bottom);
+            } else {
+                container.setPadding(basePad + insets.getSystemWindowInsetLeft(),
+                    basePad + insets.getSystemWindowInsetTop(),
+                    basePad + insets.getSystemWindowInsetRight(),
+                    basePad + insets.getSystemWindowInsetBottom());
+            }
+            return insets;
+        });
+        scroll.requestApplyInsets();
     }
 
-    private String rendererDescription(String mode) {
-        if ("vulkan".equals(mode)) {
-            return gpuVulkanLabel != null
-                ? "Vulkan hardware rendering (recommended when supported)."
-                : "Vulkan not reported on this device; Auto or Software is recommended.";
+    private void configureEdgeToEdge() {
+        Window w = getWindow();
+        if (w == null) return;
+        w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        w.setStatusBarColor(Color.TRANSPARENT); w.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 30) {
+            w.setDecorFitsSystemWindows(false);
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            w.setAttributes(lp);
+        } else if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(lp);
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         }
-        if ("software".equals(mode)) {
-            return "CPU software rasterizer. Always available, slower on high resolutions.";
-        }
-        return "Auto: prefers Vulkan hardware rendering and falls back to software when "
-            + "unavailable.";
+    }
+
+    private void probeVulkan() {
+        PackageManager pm = getPackageManager();
+        if (pm == null || Build.VERSION.SDK_INT < 24) return;
+        if (pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x00403000)) gpuVulkanLabel = "Vulkan 1.3";
+        else if (pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x00402000)) gpuVulkanLabel = "Vulkan 1.2";
+        else if (pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x00401000)) gpuVulkanLabel = "Vulkan 1.1";
+        else if (pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x00400000)) gpuVulkanLabel = "Vulkan 1.0";
+        else if (pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL)) gpuVulkanLabel = "Vulkan";
     }
 
     private void selectRenderer(String mode) {
-        selectedRenderer = Disc.sanitizeRendererMode(mode);
+        selectedRenderer = NativeDisc.sanitizeRenderer(mode);
         prefs.edit().putString(PREF_RENDERER, selectedRenderer).apply();
         refreshRendererCard();
     }
 
-    private void configureEdgeToEdge() {
-        Window window = getWindow();
-        if (window == null) {
-            return;
+    private NativeDisc.Status safeInspect() {
+        try { return NativeDisc.inspect(getFilesDir()); }
+        catch (IOException | RuntimeException e) {
+            return new NativeDisc.Status(false, false, 0, 3, 0, 0, 0L, 0L, "None", "", "Unable to inspect disc.");
         }
-        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-        window.setStatusBarColor(Color.TRANSPARENT);
-        window.setNavigationBarColor(Color.TRANSPARENT);
-        if (Build.VERSION.SDK_INT >= 30) {
-            window.setDecorFitsSystemWindows(false);
-            WindowManager.LayoutParams params = window.getAttributes();
-            params.layoutInDisplayCutoutMode =
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-            window.setAttributes(params);
-        } else if (Build.VERSION.SDK_INT >= 28) {
-            WindowManager.LayoutParams params = window.getAttributes();
-            params.layoutInDisplayCutoutMode =
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-            window.setAttributes(params);
-            window.getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-        }
-    }
-
-    private void buildUi() {
-        Configuration cfg = getResources().getConfiguration();
-        boolean wide = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
-            || cfg.screenWidthDp >= 640;
-
-        rootScroll = new ScrollView(this);
-        rootScroll.setFillViewport(true);
-        rootScroll.setClipToPadding(false);
-        rootScroll.setBackground(theme.pageBackground());
-
-        contentContainer = new LinearLayout(this);
-        contentContainer.setOrientation(LinearLayout.VERTICAL);
-        contentContainer.setGravity(Gravity.CENTER_HORIZONTAL);
-        applyInsetsPadding();
-
-        LinearLayout inner = new LinearLayout(this);
-        inner.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        inner.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        int maxW = theme.dp(wide ? 1040 : 580);
-        contentContainer.addView(inner, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        inner.post(() -> {
-            if (contentContainer.getWidth() > maxW) {
-                ViewGroup.LayoutParams lp = inner.getLayoutParams();
-                lp.width = maxW;
-                inner.setLayoutParams(lp);
-            }
-        });
-
-        primaryCol = new LinearLayout(this);
-        primaryCol.setOrientation(LinearLayout.VERTICAL);
-        secondaryCol = new LinearLayout(this);
-        secondaryCol.setOrientation(LinearLayout.VERTICAL);
-
-        if (wide) {
-            LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.06f);
-            leftLp.rightMargin = theme.dp(10);
-            LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
-            rightLp.leftMargin = theme.dp(10);
-            inner.addView(primaryCol, leftLp);
-            inner.addView(secondaryCol, rightLp);
-        } else {
-            LinearLayout.LayoutParams fullLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            inner.addView(primaryCol, fullLp);
-            inner.addView(secondaryCol, fullLp);
-        }
-
-        primaryCol.addView(buildHeroCard());
-        launchCard = buildLaunchCard();
-        rendererCard = buildRendererCard();
-        progressCard = buildProgressCard();
-        bannerCard = buildBannerCard();
-        discCard = buildDiscCard();
-
-        applyColumnOrder(Disc.inspect(getFilesDir()).installed);
-
-        rootScroll.addView(contentContainer, new ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        rootScroll.setOnApplyWindowInsetsListener((view, insets) -> {
-            if (Build.VERSION.SDK_INT >= 30) {
-                android.graphics.Insets sys = insets.getInsets(
-                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                insetLeft = sys.left;
-                insetTop = sys.top;
-                insetRight = sys.right;
-                insetBottom = sys.bottom;
-            } else {
-                insetLeft = insets.getSystemWindowInsetLeft();
-                insetTop = insets.getSystemWindowInsetTop();
-                insetRight = insets.getSystemWindowInsetRight();
-                insetBottom = insets.getSystemWindowInsetBottom();
-            }
-            applyInsetsPadding();
-            return insets;
-        });
-        setContentView(rootScroll);
-        rootScroll.requestApplyInsets();
-    }
-
-    private void applyColumnOrder(boolean ready) {
-        if (layoutInitialized && layoutReadyState == ready) {
-            return;
-        }
-        layoutInitialized = true;
-        layoutReadyState = ready;
-
-        detach(launchCard);
-        detach(rendererCard);
-        detach(progressCard);
-        detach(bannerCard);
-        detach(discCard);
-
-        if (ready) {
-            primaryCol.addView(launchCard);
-            primaryCol.addView(rendererCard);
-
-            secondaryCol.addView(progressCard);
-            secondaryCol.addView(bannerCard);
-            secondaryCol.addView(discCard);
-        } else {
-            primaryCol.addView(discCard);
-            primaryCol.addView(launchCard);
-
-            secondaryCol.addView(progressCard);
-            secondaryCol.addView(bannerCard);
-            secondaryCol.addView(rendererCard);
-        }
-    }
-
-    private static void detach(View view) {
-        if (view != null && view.getParent() instanceof ViewGroup) {
-            ((ViewGroup) view.getParent()).removeView(view);
-        }
-    }
-
-    private void applyInsetsPadding() {
-        if (contentContainer == null) {
-            return;
-        }
-        int pad = theme.dp(18);
-        contentContainer.setPadding(
-            pad + insetLeft, pad + insetTop, pad + insetRight, pad + insetBottom);
-    }
-
-    private LinearLayout buildHeroCard() {
-        LinearLayout card = theme.makeCard(LauncherTheme.CARD_BG, LauncherTheme.CARD_BORDER, 18);
-
-        LinearLayout headerRow = new LinearLayout(this);
-        headerRow.setOrientation(LinearLayout.HORIZONTAL);
-        headerRow.setGravity(Gravity.CENTER_VERTICAL);
-
-        View emblem = buildEmblemView();
-        LinearLayout.LayoutParams emblemLp = new LinearLayout.LayoutParams(theme.dp(54), theme.dp(54));
-        emblemLp.rightMargin = theme.dp(14);
-        headerRow.addView(emblem, emblemLp);
-
-        LinearLayout titleCol = new LinearLayout(this);
-        titleCol.setOrientation(LinearLayout.VERTICAL);
-
-        TextView title = new TextView(this);
-        title.setText(getApplicationInfo().loadLabel(getPackageManager()));
-        title.setTextColor(LauncherTheme.TEXT_PRIMARY);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22.0f);
-        title.setTypeface(Typeface.SERIF, Typeface.BOLD);
-        titleCol.addView(title);
-
-        LinearLayout pillRow = new LinearLayout(this);
-        pillRow.setOrientation(LinearLayout.HORIZONTAL);
-        pillRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams pillRowLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        pillRowLp.topMargin = theme.dp(6);
-
-        TextView editionPill = theme.makePill(
-            "CLASSIC", LauncherTheme.ACCENT_GOLD_LIGHT,
-            LauncherTheme.GOLD_PILL_BG, LauncherTheme.ACCENT_GOLD_DARK);
-        LinearLayout.LayoutParams edLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        edLp.rightMargin = theme.dp(8);
-        pillRow.addView(editionPill, edLp);
-
-        statusBadge = theme.makePill(
-            "SETUP NEEDED", LauncherTheme.ACCENT_AZURE,
-            LauncherTheme.AZURE_BG, LauncherTheme.ACCENT_AZURE);
-        pillRow.addView(statusBadge);
-
-        titleCol.addView(pillRow, pillRowLp);
-        headerRow.addView(titleCol, new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
-        card.addView(headerRow);
-
-        statusSummary = new TextView(this);
-        statusSummary.setTextColor(LauncherTheme.TEXT_SECONDARY);
-        statusSummary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.0f);
-        statusSummary.setLineSpacing(theme.dp(2), 1.0f);
-        LinearLayout.LayoutParams sumLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sumLp.topMargin = theme.dp(12);
-        card.addView(statusSummary, sumLp);
-
-        LinearLayout stats = new LinearLayout(this);
-        stats.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams statsLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        statsLp.topMargin = theme.dp(14);
-        formatValue = addStatTile(stats, "FORMAT", true);
-        tracksValue = addStatTile(stats, "TRACKS", true);
-        sizeValue = addStatTile(stats, "STORAGE", false);
-        card.addView(stats, statsLp);
-
-        return card;
-    }
-
-    private View buildEmblemView() {
-        int resId = getResources().getIdentifier("splash_emblem", "drawable", getPackageName());
-        if (resId != 0) {
-            Drawable drawable = getDrawable(resId);
-            if (drawable != null) {
-                ImageView iv = new ImageView(this);
-                iv.setImageDrawable(drawable);
-                iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                iv.setPadding(theme.dp(5), theme.dp(5), theme.dp(5), theme.dp(5));
-                iv.setBackground(LauncherTheme.roundedRect(
-                    LauncherTheme.BG_TOP, LauncherTheme.ACCENT_GOLD_DARK,
-                    theme.dp(1), theme.dp(14)));
-                iv.setContentDescription("Breath of Fire III emblem");
-                return iv;
-            }
-        }
-        TextView crest = new TextView(this);
-        crest.setText("III");
-        crest.setTextColor(LauncherTheme.TEXT_ON_GOLD);
-        crest.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20.0f);
-        crest.setTypeface(Typeface.SERIF, Typeface.BOLD);
-        crest.setGravity(Gravity.CENTER);
-        crest.setBackground(LauncherTheme.gradientRect(
-            LauncherTheme.ACCENT_GOLD_LIGHT, LauncherTheme.ACCENT_GOLD_DARK,
-            LauncherTheme.ACCENT_GOLD_DARK, theme.dp(1), theme.dp(14)));
-        return crest;
-    }
-
-    private TextView addStatTile(LinearLayout parent, String label, boolean hasGap) {
-        LinearLayout tile = new LinearLayout(this);
-        tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setBackground(LauncherTheme.roundedRect(
-            LauncherTheme.CARD_ELEVATED, LauncherTheme.CARD_BORDER, theme.dp(1), theme.dp(10)));
-        tile.setPadding(theme.dp(10), theme.dp(8), theme.dp(10), theme.dp(8));
-
-        TextView caption = new TextView(this);
-        caption.setText(label);
-        caption.setTextColor(LauncherTheme.TEXT_SECONDARY);
-        caption.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.0f);
-        caption.setTypeface(Typeface.DEFAULT_BOLD);
-        tile.addView(caption);
-
-        TextView val = new TextView(this);
-        val.setText("-");
-        val.setTextColor(LauncherTheme.TEXT_PRIMARY);
-        val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.0f);
-        val.setTypeface(Typeface.DEFAULT_BOLD);
-        tile.addView(val);
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f);
-        if (hasGap) {
-            lp.rightMargin = theme.dp(6);
-        }
-        parent.addView(tile, lp);
-        return val;
-    }
-
-    private LinearLayout buildLaunchCard() {
-        LinearLayout card = theme.makeCard(LauncherTheme.CARD_BG, LauncherTheme.CARD_BORDER, 16);
-        launchButton = theme.makePrimaryButton("Play Breath of Fire III", v -> launchGame());
-        card.addView(launchButton, theme.matchButtonLp(56, 0));
-
-        TextView hint = new TextView(this);
-        hint.setText("Faithful 1:1 PlayStation 1 port with hardware and software renderers.");
-        hint.setTextColor(LauncherTheme.TEXT_SECONDARY);
-        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.0f);
-        hint.setLineSpacing(theme.dp(2), 1.0f);
-        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hintLp.topMargin = theme.dp(10);
-        card.addView(hint, hintLp);
-        return card;
-    }
-
-    private LinearLayout buildRendererCard() {
-        LinearLayout card = theme.makeCard(LauncherTheme.CARD_BG, LauncherTheme.CARD_BORDER, 16);
-        card.addView(theme.makeSectionTitle("GRAPHICS & RENDERER"));
-
-        gpuBadge = theme.makePill(
-            "NO VULKAN · SOFTWARE FALLBACK", LauncherTheme.WARN_AMBER,
-            LauncherTheme.WARN_BG, LauncherTheme.WARN_AMBER);
-        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        badgeLp.topMargin = theme.dp(10);
-        card.addView(gpuBadge, badgeLp);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rowLp.topMargin = theme.dp(12);
-
-        rendererButtons = new Button[RENDERER_IDS.length];
-        for (int i = 0; i < RENDERER_IDS.length; i++) {
-            final String mode = RENDERER_IDS[i];
-            Button btn = theme.makeSegmentButton(RENDERER_LABELS[i], v -> selectRenderer(mode));
-            int marginRight = (i + 1 < RENDERER_IDS.length) ? 6 : 0;
-            row.addView(btn, theme.weightedButtonLp(44, marginRight));
-            rendererButtons[i] = btn;
-        }
-        card.addView(row, rowLp);
-
-        rendererHint = new TextView(this);
-        rendererHint.setTextColor(LauncherTheme.TEXT_SECONDARY);
-        rendererHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.0f);
-        rendererHint.setLineSpacing(theme.dp(2), 1.0f);
-        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hintLp.topMargin = theme.dp(10);
-        card.addView(rendererHint, hintLp);
-        return card;
-    }
-
-    private LinearLayout buildProgressCard() {
-        LinearLayout card = theme.makeCard(
-            LauncherTheme.CARD_ELEVATED, LauncherTheme.ACCENT_GOLD, 16);
-
-        progressHeading = new TextView(this);
-        progressHeading.setTextColor(LauncherTheme.TEXT_PRIMARY);
-        progressHeading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.0f);
-        progressHeading.setTypeface(Typeface.DEFAULT_BOLD);
-        card.addView(progressHeading);
-
-        progressDetail = new TextView(this);
-        progressDetail.setTextColor(LauncherTheme.TEXT_SECONDARY);
-        progressDetail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        LinearLayout.LayoutParams detailLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        detailLp.topMargin = theme.dp(4);
-        card.addView(progressDetail, detailLp);
-
-        progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progressBar.setMax(1000);
-        progressBar.setProgressDrawable(theme.makeProgressDrawable());
-        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, theme.dp(10));
-        barLp.topMargin = theme.dp(12);
-        card.addView(progressBar, barLp);
-
-        cancelButton = theme.makeSecondaryButton("Cancel", v -> cancelActiveTask());
-        card.addView(cancelButton, theme.matchButtonLp(48, 12));
-        return card;
-    }
-
-    private LinearLayout buildBannerCard() {
-        LinearLayout card = theme.makeCard(LauncherTheme.AZURE_BG, LauncherTheme.ACCENT_AZURE, 14);
-        bannerTitle = new TextView(this);
-        bannerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.0f);
-        bannerTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        card.addView(bannerTitle);
-
-        bannerBody = new TextView(this);
-        bannerBody.setTextColor(LauncherTheme.TEXT_PRIMARY);
-        bannerBody.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        bannerBody.setLineSpacing(theme.dp(2), 1.0f);
-        LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bodyLp.topMargin = theme.dp(4);
-        card.addView(bannerBody, bodyLp);
-        return card;
-    }
-
-    private LinearLayout buildDiscCard() {
-        LinearLayout card = theme.makeCard(LauncherTheme.CARD_BG, LauncherTheme.CARD_BORDER, 16);
-        card.addView(theme.makeSectionTitle("DISC IMAGE"));
-
-        discDesc = new TextView(this);
-        discDesc.setTextColor(LauncherTheme.TEXT_SECONDARY);
-        discDesc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        discDesc.setLineSpacing(theme.dp(2), 1.0f);
-        LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        descLp.topMargin = theme.dp(6);
-        card.addView(discDesc, descLp);
-
-        LinearLayout pickRow = new LinearLayout(this);
-        pickRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams pickLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        pickLp.topMargin = theme.dp(12);
-        pickFolderButton = theme.makeSecondaryButton("Select Folder", v -> startFolderPicker());
-        pickFilesButton = theme.makeSecondaryButton("Select Files", v -> startFilesPicker());
-        pickRow.addView(pickFolderButton, theme.weightedButtonLp(50, 8));
-        pickRow.addView(pickFilesButton, theme.weightedButtonLp(50, 0));
-        card.addView(pickRow, pickLp);
-
-        TextView formatHint = new TextView(this);
-        formatHint.setText(".cue+.bin · .iso · .bfs · .zip  (also .img; scans folders 3 levels deep)");
-        formatHint.setTextColor(LauncherTheme.TEXT_SECONDARY);
-        formatHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.0f);
-        LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hintLp.topMargin = theme.dp(8);
-        card.addView(formatHint, hintLp);
-
-        maintRow = new LinearLayout(this);
-        maintRow.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams maintLp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        maintLp.topMargin = theme.dp(10);
-        verifyButton = theme.makeSecondaryButton("Verify", v -> startVerifyInstalled());
-        replaceButton = theme.makeSecondaryButton("Replace Disc", v -> startFolderPicker());
-        maintRow.addView(verifyButton, theme.weightedButtonLp(48, 8));
-        maintRow.addView(replaceButton, theme.weightedButtonLp(48, 0));
-        card.addView(maintRow, maintLp);
-        return card;
     }
 
     private void refreshState() {
-        Disc.Status disc = Disc.inspect(getFilesDir());
-        applyColumnOrder(disc.installed);
-
-        formatValue.setText(disc.installed ? disc.formatLabel : "None");
+        NativeDisc.Status disc = safeInspect();
+        formatValue.setText(disc.installed ? disc.formatLabel : getString(R.string.stat_none));
         tracksValue.setText(disc.presentTracks + "/" + disc.totalTracks);
-        sizeValue.setText(disc.installed
-            ? Disc.formatMb(disc.installedBytes)
-            : Disc.formatMb(disc.expectedBytes));
+        sizeValue.setText(NativeDisc.formatMb(disc.installed ? disc.installedBytes : disc.expectedBytes));
         statusSummary.setText(disc.summary);
-
-        applyStatusBadge(disc);
-
-        if (disc.installed) {
-            discDesc.setText("Installed (" + disc.formatLabel + "): " + disc.primaryName
-                + ". Redump US discs receive exact SHA-1 verification.");
-            discCard.setBackground(LauncherTheme.roundedRect(
-                LauncherTheme.CARD_BG, LauncherTheme.CARD_BORDER, theme.dp(1), theme.dp(16)));
-        } else {
-            discDesc.setText("Choose the folder containing your Breath of Fire III disc, "
-                + "or select individual files. Exact Redump US dumps are SHA-1 verified automatically.");
-            discCard.setBackground(LauncherTheme.roundedRect(
-                LauncherTheme.CARD_ELEVATED, LauncherTheme.ACCENT_GOLD, theme.dp(2), theme.dp(16)));
-        }
-
-        boolean canLaunch = disc.installed && !busy;
-        launchButton.setText(disc.installed ? "Play Breath of Fire III" : "Select a Disc to Play");
-        theme.setButtonEnabled(launchButton, canLaunch, 4);
-        theme.setButtonEnabled(pickFolderButton, !busy, 2);
-        theme.setButtonEnabled(pickFilesButton, !busy, 2);
-        theme.setButtonEnabled(verifyButton, disc.presentTracks > 0 && !busy, 2);
-        theme.setButtonEnabled(replaceButton, disc.presentTracks > 0 && !busy, 2);
+        int badgeText = disc.redumpExact ? R.string.badge_redump_verified
+            : disc.installed ? R.string.badge_disc_ready
+            : disc.presentTracks > 0 ? R.string.badge_check_needed : R.string.badge_setup_needed;
+        statusBadge.setText(badgeText);
+        statusBadge.setTextColor(getColor(disc.installed ? R.color.ok_emerald
+            : disc.presentTracks > 0 ? R.color.warn_amber : R.color.accent_azure));
+        statusBadge.setBackgroundResource(disc.installed ? R.drawable.bg_badge_ok
+            : disc.presentTracks > 0 ? R.drawable.bg_badge_warn : R.drawable.bg_badge_info);
+        discDesc.setText(disc.installed
+            ? getString(R.string.disc_desc_installed, disc.formatLabel, disc.primaryName)
+            : getString(R.string.disc_desc_empty));
+        discCard.setBackgroundResource(disc.installed ? R.drawable.bg_card : R.drawable.bg_card_elevated);
+        launchButton.setText(disc.installed ? R.string.play_cta : R.string.play_cta_disabled);
+        setEnabled(launchButton, disc.installed && !busy);
+        setEnabled(pickFolderButton, !busy); setEnabled(pickFilesButton, !busy);
+        setEnabled(verifyButton, disc.presentTracks > 0 && !busy);
+        setEnabled(replaceButton, disc.presentTracks > 0 && !busy);
         maintRow.setVisibility(disc.presentTracks > 0 ? View.VISIBLE : View.GONE);
-
         refreshRendererCard();
-
         progressCard.setVisibility(busy ? View.VISIBLE : View.GONE);
         if (busy) {
-            progressHeading.setText(busyTitle);
-            progressDetail.setText(busyDetail);
-            progressBar.setProgress(busyPercent);
-            theme.setButtonEnabled(cancelButton, !cancelled.get(), 2);
+            progressHeading.setText(busyTitle); progressDetail.setText(busyDetail);
+            progressBar.setProgress(busyPercent); setEnabled(cancelButton, !cancelled.get());
         }
-
-        applyBanner();
-    }
-
-    private void applyStatusBadge(Disc.Status disc) {
-        if (disc.redumpExact) {
-            statusBadge.setText("REDUMP VERIFIED");
-            statusBadge.setTextColor(LauncherTheme.OK_EMERALD);
-            statusBadge.setBackground(LauncherTheme.roundedRect(
-                LauncherTheme.OK_BG, LauncherTheme.OK_EMERALD, theme.dp(1), theme.dp(20)));
-        } else if (disc.installed) {
-            statusBadge.setText("DISC READY");
-            statusBadge.setTextColor(LauncherTheme.OK_EMERALD);
-            statusBadge.setBackground(LauncherTheme.roundedRect(
-                LauncherTheme.OK_BG, LauncherTheme.OK_EMERALD, theme.dp(1), theme.dp(20)));
-        } else if (disc.presentTracks > 0) {
-            statusBadge.setText("CHECK NEEDED");
-            statusBadge.setTextColor(LauncherTheme.WARN_AMBER);
-            statusBadge.setBackground(LauncherTheme.roundedRect(
-                LauncherTheme.WARN_BG, LauncherTheme.WARN_AMBER, theme.dp(1), theme.dp(20)));
-        } else {
-            statusBadge.setText("SETUP NEEDED");
-            statusBadge.setTextColor(LauncherTheme.ACCENT_AZURE);
-            statusBadge.setBackground(LauncherTheme.roundedRect(
-                LauncherTheme.AZURE_BG, LauncherTheme.ACCENT_AZURE, theme.dp(1), theme.dp(20)));
+        bannerCard.setVisibility(bannerMessage == null || bannerMessage.isEmpty() ? View.GONE : View.VISIBLE);
+        if (bannerMessage != null && !bannerMessage.isEmpty()) {
+            bannerCard.setBackgroundResource(bannerIsError ? R.drawable.bg_banner_err : R.drawable.bg_banner_ok);
+            bannerTitle.setText(bannerIsError ? R.string.banner_error_title : R.string.banner_ok_title);
+            bannerTitle.setTextColor(getColor(bannerIsError ? R.color.err_crimson : R.color.ok_emerald));
+            bannerBody.setText(bannerMessage);
         }
-    }
-
-    private void applyBanner() {
-        if (bannerMessage == null || bannerMessage.isEmpty()) {
-            bannerCard.setVisibility(View.GONE);
-            return;
-        }
-        bannerCard.setVisibility(View.VISIBLE);
-        int accent = bannerIsError ? LauncherTheme.ERR_CRIMSON : LauncherTheme.OK_EMERALD;
-        int fill = bannerIsError ? LauncherTheme.ERR_BG : LauncherTheme.OK_BANNER_BG;
-        bannerCard.setBackground(LauncherTheme.roundedRect(fill, accent, theme.dp(1), theme.dp(16)));
-        bannerTitle.setText(bannerIsError ? "Action needed" : "Complete");
-        bannerTitle.setTextColor(accent);
-        bannerBody.setText(bannerMessage);
     }
 
     private void refreshRendererCard() {
-        if (gpuBadge == null || rendererButtons == null || rendererHint == null) {
-            return;
+        boolean hasVk = gpuVulkanLabel != null;
+        gpuBadge.setText(hasVk ? getString(R.string.gpu_vulkan_ready, gpuVulkanLabel.toUpperCase(Locale.ROOT))
+                               : getString(R.string.gpu_no_vulkan));
+        gpuBadge.setTextColor(getColor(hasVk ? R.color.ok_emerald : R.color.warn_amber));
+        gpuBadge.setBackgroundResource(hasVk ? R.drawable.bg_badge_ok : R.drawable.bg_badge_warn);
+        for (int i = 0; i < RENDERERS.length; i++) {
+            boolean sel = RENDERERS[i].equals(selectedRenderer);
+            rendererButtons[i].setBackgroundResource(sel ? R.drawable.btn_pill_selected : R.drawable.btn_pill);
+            rendererButtons[i].setTextColor(getColor(sel ? R.color.text_on_gold : R.color.text_primary));
+            setEnabled(rendererButtons[i], !busy);
         }
-        if (gpuVulkanLabel != null) {
-            gpuBadge.setText(gpuVulkanLabel.toUpperCase(Locale.ROOT) + " READY");
-            gpuBadge.setTextColor(LauncherTheme.OK_EMERALD);
-            gpuBadge.setBackground(LauncherTheme.roundedRect(
-                LauncherTheme.OK_BG, LauncherTheme.OK_EMERALD, theme.dp(1), theme.dp(20)));
-        } else {
-            gpuBadge.setText("NO VULKAN · SOFTWARE FALLBACK");
-            gpuBadge.setTextColor(LauncherTheme.WARN_AMBER);
-            gpuBadge.setBackground(LauncherTheme.roundedRect(
-                LauncherTheme.WARN_BG, LauncherTheme.WARN_AMBER, theme.dp(1), theme.dp(20)));
-        }
+        int hint = "vulkan".equals(selectedRenderer)
+            ? (hasVk ? R.string.hint_vulkan_ok : R.string.hint_vulkan_missing)
+            : "software".equals(selectedRenderer) ? R.string.hint_software : R.string.hint_auto;
+        rendererHint.setText(hint);
+    }
 
-        for (int i = 0; i < RENDERER_IDS.length; i++) {
-            Button btn = rendererButtons[i];
-            boolean selected = RENDERER_IDS[i].equals(selectedRenderer);
-            theme.styleSegment(btn, selected);
-            theme.setButtonEnabled(btn, !busy, selected ? 2 : 0);
-        }
-        rendererHint.setText(rendererDescription(selectedRenderer));
+    private static void setEnabled(Button btn, boolean enabled) {
+        btn.setEnabled(enabled); btn.setAlpha(enabled ? 1.0f : 0.58f);
     }
 
     private void launchGame() {
-        if (busy || !Disc.inspect(getFilesDir()).installed) {
-            return;
-        }
+        if (busy || !safeInspect().installed) return;
         Intent intent = new Intent(this, Game.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         intent.putExtra(Game.EXTRA_RENDERER, selectedRenderer);
@@ -742,186 +230,94 @@ public final class Launcher extends Activity {
     }
 
     private void startFolderPicker() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        intent.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+        try { startActivityForResult(i, PICK_FOLDER); }
+        catch (ActivityNotFoundException e) { startFilesPicker(true); }
+    }
+
+    private void startFilesPicker(boolean fromFallback) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true).putExtra(Intent.EXTRA_LOCAL_ONLY, true);
         try {
-            startActivityForResult(intent, PICK_FOLDER);
+            startActivityForResult(i, PICK_FILES);
+            if (fromFallback) { bannerMessage = getString(R.string.err_folder_fallback); bannerIsError = false; refreshState(); }
         } catch (ActivityNotFoundException e) {
-            startFilesPicker(true);
+            bannerMessage = getString(R.string.err_no_picker); bannerIsError = true; refreshState();
         }
     }
 
-    private void startFilesPicker() {
-        startFilesPicker(false);
-    }
-
-    private void startFilesPicker(boolean fromFolderFallback) {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        intent.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
-        try {
-            startActivityForResult(intent, PICK_FILES);
-            if (fromFolderFallback) {
-                bannerMessage = "Folder picker is unavailable on this device. "
-                    + "Please select your disc files directly.";
-                bannerIsError = false;
-                applyBanner();
-            }
-        } catch (ActivityNotFoundException e) {
-            bannerMessage = "No file picker app is available on this device.";
-            bannerIsError = true;
-            applyBanner();
-        }
-    }
-
-    private void cancelActiveTask() {
+    private void cancelTask() {
         cancelled.set(true);
-        if (activeTask != null) {
-            activeTask.cancel(true);
-        }
-        busyDetail = "Cancelling and cleaning up staging files...";
+        if (activeTask != null) activeTask.cancel(true);
+        busyDetail = getString(R.string.progress_cancelling);
         refreshState();
     }
 
-    private void startVerifyInstalled() {
-        if (busy) {
-            return;
-        }
-        beginTask("Verifying installed disc...");
-        activeTask = worker.submit(() -> {
-            try {
-                Disc.Status status = Disc.verifyInstalled(
-                    getFilesDir(), progressReporter("Verifying"));
-                if (status.redumpExact) {
-                    finishTask("All " + DiscIndex.TRACKS.length
-                        + " Redump US tracks passed exact size and SHA-1 checks.", false);
-                } else {
-                    finishTask("Disc integrity check passed for " + status.primaryName
-                        + " (" + Disc.formatMb(status.installedBytes) + ").", false);
-                }
-            } catch (IOException | RuntimeException e) {
-                finishTask(friendlyError("Disc verification failed", e), true);
-            }
-        });
-    }
-
-    @Override protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (result != RESULT_OK || data == null || busy) {
-            return;
-        }
-        if (request == PICK_FOLDER && data.getData() != null) {
-            Uri tree = data.getData();
-            beginTask("Importing disc folder...");
-            activeTask = worker.submit(() -> {
-                try {
-                    Disc.Status status = SafDiscSource.installFromTree(
-                        getFilesDir(), getContentResolver(), tree, progressReporter("Importing"));
-                    finishTask(importSuccessMessage(status), false);
-                } catch (IOException | RuntimeException e) {
-                    finishTask(friendlyError("Could not import the disc folder", e), true);
-                }
-            });
-        } else if (request == PICK_FILES) {
-            List<Uri> uris = SafDiscSource.extractSelectedUris(data);
-            if (uris.isEmpty()) {
-                return;
-            }
-            beginTask("Importing selected disc files...");
-            activeTask = worker.submit(() -> {
-                try {
-                    Disc.Status status = SafDiscSource.installFromFiles(
-                        getFilesDir(), getContentResolver(), uris, progressReporter("Importing"));
-                    finishTask(importSuccessMessage(status), false);
-                } catch (IOException | RuntimeException e) {
-                    finishTask(friendlyError("Could not import the selected files", e), true);
-                }
-            });
-        }
-    }
-
-    private static String importSuccessMessage(Disc.Status status) {
-        if (status.redumpExact) {
-            return "Redump US disc imported and SHA-1 verified ("
-                + Disc.formatMb(status.installedBytes) + "). Ready to play.";
-        }
-        return status.formatLabel + " disc imported (" + status.primaryName + ", "
-            + Disc.formatMb(status.installedBytes) + "). Ready to play.";
-    }
-
-    private void beginTask(String title) {
-        busy = true;
-        busyTitle = title;
-        busyDetail = "Preparing files...";
-        busyPercent = 0;
-        bannerMessage = null;
-        bannerIsError = false;
-        cancelled.set(false);
+    private void runTask(int titleRes, int verbRes, TaskBody body) {
+        busy = true; busyTitle = getString(titleRes); busyDetail = getString(R.string.progress_preparing);
+        busyPercent = 0; bannerMessage = null; bannerIsError = false; cancelled.set(false);
         refreshState();
-    }
-
-    private void finishTask(String message, boolean isError) {
-        runOnUiThread(() -> {
-            if (isDestroyed() || isFinishing()) {
-                return;
-            }
-            busy = false;
-            activeTask = null;
-            bannerMessage = message;
-            bannerIsError = isError;
-            refreshState();
-        });
-    }
-
-    private Disc.Progress progressReporter(String verb) {
-        return new Disc.Progress() {
-            @Override
-            public void onProgress(int trackIndex, int trackCount, String trackName,
-                                   long bytesDone, long totalBytes) {
-                String detail;
-                int permille;
-                if (totalBytes > 0L) {
-                    permille = (int) Math.min(1000L, Math.max(0L, (bytesDone * 1000L) / totalBytes));
-                    int pct = permille / 10;
-                    detail = verb + " " + trackIndex + "/" + trackCount + " · "
-                        + trackName + "\n" + Disc.formatMb(bytesDone) + " / "
-                        + Disc.formatMb(totalBytes) + " (" + pct + "%)";
-                } else {
-                    permille = 0;
-                    detail = verb + " " + trackIndex + "/" + trackCount + " · "
-                        + trackName + "\n" + Disc.formatMb(bytesDone);
-                }
+        String verb = getString(verbRes);
+        NativeDisc.Progress progress = new NativeDisc.Progress() {
+            @Override public void onProgress(int idx, int cnt, String name, long done, long total) {
+                int pct = total > 0L ? (int) Math.min(1000L, Math.max(0L, (done * 1000L) / total)) : 0;
+                String d = verb + " " + idx + "/" + cnt + " · " + name + "\n" + NativeDisc.formatMb(done)
+                    + (total > 0L ? " / " + NativeDisc.formatMb(total) + " (" + (pct / 10) + "%)" : "");
                 runOnUiThread(() -> {
-                    if (isDestroyed() || isFinishing() || !busy) {
-                        return;
-                    }
-                    busyPercent = permille;
-                    busyDetail = detail;
-                    progressBar.setIndeterminate(totalBytes <= 0L);
-                    progressBar.setProgress(permille);
-                    progressDetail.setText(detail);
+                    if (isDestroyed() || isFinishing() || !busy) return;
+                    busyPercent = pct; busyDetail = d;
+                    progressBar.setIndeterminate(total <= 0L); progressBar.setProgress(pct);
+                    progressDetail.setText(d);
                 });
             }
-
-            @Override
-            public boolean isCancelled() {
-                return cancelled.get();
-            }
+            @Override public boolean isCancelled() { return cancelled.get(); }
         };
+        activeTask = worker.submit(() -> {
+            try { finishTask(body.run(progress), false); }
+            catch (IOException | RuntimeException e) {
+                String msg = e.getMessage();
+                finishTask(msg != null && msg.contains("cancelled") ? getString(R.string.err_cancelled)
+                    : (msg == null || msg.trim().isEmpty() ? "Operation failed." : msg), true);
+            }
+        });
     }
 
-    private static String friendlyError(String prefix, Throwable e) {
-        String msg = e.getMessage();
-        if (msg == null || msg.trim().isEmpty()) {
-            return prefix + ". Please try again.";
-        }
-        if (msg.contains("cancelled")) {
-            return "Operation cancelled. Any previously installed disc remains intact.";
-        }
-        return prefix + ": " + msg;
+    private void startVerify() {
+        if (busy) return;
+        runTask(R.string.task_verifying, R.string.verb_verifying, p -> {
+            NativeDisc.Status s = NativeDisc.verify(getFilesDir(), p);
+            return s.redumpExact ? "All " + s.totalTracks + " Redump US tracks passed SHA-1 checks."
+                : "Verified " + s.primaryName + " (" + NativeDisc.formatMb(s.installedBytes) + ").";
+        });
     }
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (res != RESULT_OK || data == null || busy) return;
+        if (req == PICK_FOLDER && data.getData() != null) {
+            Uri tree = data.getData();
+            runTask(R.string.task_importing_folder, R.string.verb_importing,
+                p -> importMsg(SafPicker.importTree(getFilesDir(), getContentResolver(), tree, p)));
+        } else if (req == PICK_FILES) {
+            List<Uri> uris = SafPicker.extractUris(data);
+            if (!uris.isEmpty()) runTask(R.string.task_importing_files, R.string.verb_importing,
+                p -> importMsg(SafPicker.importFiles(getFilesDir(), getContentResolver(), uris, p)));
+        }
+    }
+
+    private static String importMsg(NativeDisc.Status s) {
+        return s.redumpExact ? "Redump US disc imported and SHA-1 verified (" + NativeDisc.formatMb(s.installedBytes) + ")."
+            : s.formatLabel + " disc imported (" + s.primaryName + ", " + NativeDisc.formatMb(s.installedBytes) + ").";
+    }
+
+    private void finishTask(String msg, boolean err) {
+        runOnUiThread(() -> {
+            if (isDestroyed() || isFinishing()) return;
+            busy = false; activeTask = null; bannerMessage = msg; bannerIsError = err; refreshState();
+        });
+    }
+
+    private interface TaskBody { String run(NativeDisc.Progress p) throws IOException; }
 }

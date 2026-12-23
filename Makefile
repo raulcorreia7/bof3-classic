@@ -97,9 +97,7 @@ android: ## Build test-signed Classic APK: ANDROID_ABI=arm64-v8a|x86_64.
 	ANDROID_HOME="$(ANDROID_HOME)" ANDROID_NDK_HOME="$(ANDROID_NDK_HOME)" \
 		"$(PYTHON)" android/build.py "$(ANDROID_BUILD_DIR)" --test-sign
 
-android-test: ## Test Android disc import and SDK discovery on host.
-	javac --release 11 -d $(ANDROID_TEST_DIR) android/Disc.java android/tests/DiscTest.java
-	java -cp $(ANDROID_TEST_DIR) org.bof3.port.DiscTest
+android-test: ## Test Android resources, packaging, and SDK discovery on host.
 	"$(PYTHON)" -m unittest discover -s android/tests
 
 ##@ Check
