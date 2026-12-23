@@ -112,27 +112,26 @@ void TestPlainConfigAndStrictCli()
     CHECK(BuildInfoText().find(build.target) != std::string::npos);
     CHECK(HelpText("bof3-classic").find("--build-info") != std::string::npos);
     CHECK(HelpText("bof3-classic").find("--renderer") != std::string::npos);
-    CHECK(HelpText("bof3-classic").find("opengles") != std::string::npos);
+    CHECK(HelpText("bof3-classic").find("vulkan") != std::string::npos);
+    CHECK(HelpText("bof3-classic").find("software") != std::string::npos);
+    CHECK(HelpText("bof3-classic").find("opengles") == std::string::npos);
 
     host::RendererMode parsed_mode = host::RendererMode::Auto;
     CHECK(host::ParseRendererMode("auto", parsed_mode) && parsed_mode == host::RendererMode::Auto);
     CHECK(host::ParseRendererMode("Vulkan", parsed_mode) &&
           parsed_mode == host::RendererMode::Vulkan);
-    CHECK(host::ParseRendererMode("opengles", parsed_mode) &&
-          parsed_mode == host::RendererMode::OpenGLES);
-    CHECK(host::ParseRendererMode("gles", parsed_mode) &&
-          parsed_mode == host::RendererMode::OpenGLES);
-    CHECK(host::ParseRendererMode("OpenGL", parsed_mode) &&
-          parsed_mode == host::RendererMode::OpenGLES);
+    CHECK(!host::ParseRendererMode("opengles", parsed_mode));
+    CHECK(!host::ParseRendererMode("gles", parsed_mode));
+    CHECK(!host::ParseRendererMode("OpenGL", parsed_mode));
     CHECK(host::ParseRendererMode("software", parsed_mode) &&
           parsed_mode == host::RendererMode::Software);
     CHECK(!host::ParseRendererMode("bogus", parsed_mode));
     CHECK(!host::ParseRendererMode("", parsed_mode));
 
-    char arg_ren_eq[] = "--renderer=opengles";
+    char arg_ren_eq[] = "--renderer=vulkan";
     char* argv_ren_eq[] = {arg0, arg_ren_eq};
     const Options ren_eq = ParseOptions(2, argv_ren_eq);
-    CHECK(!ren_eq.invalid && ren_eq.renderer == host::RendererMode::OpenGLES);
+    CHECK(!ren_eq.invalid && ren_eq.renderer == host::RendererMode::Vulkan);
 
     char arg_ren[] = "--renderer";
     char arg_ren_val[] = "software";

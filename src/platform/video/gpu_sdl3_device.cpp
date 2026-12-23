@@ -70,6 +70,7 @@ GpuPipelineHandle CreateGraphicsPipeline(SDL_GPUShader* vs, SDL_GPUShader* fs,
     SDL_GPUColorTargetDescription target{};
     target.format = format;
     SDL_GPUGraphicsPipelineCreateInfo info{};
+    info.rasterizer_state.enable_depth_clip = true;
     info.vertex_shader = vs;
     info.fragment_shader = fs;
     if (!attribs.empty())
@@ -176,11 +177,31 @@ void ReleaseGpuResources()
     ReleaseRgb24Shadow();
 }
 
+SDL_GPUDevice* CreateVulkanGpuDevice(bool debug_mode)
+{
+    const SDL_PropertiesID props = SDL_CreateProperties();
+    if (props == 0)
+    {
+        return nullptr;
+    }
+    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
+    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, debug_mode);
+    SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, "vulkan");
+    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN, false);
+    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_DEPTH_CLAMPING_BOOLEAN, false);
+    SDL_SetBooleanProperty(
+        props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN, false);
+    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN, false);
+    SDL_GPUDevice* dev = SDL_CreateGPUDeviceWithProperties(props);
+    SDL_DestroyProperties(props);
+    return dev;
+}
+
 bool CreateDeviceAndSwapchain(SDL_Window* window, bool headless)
 {
     const char* debug_env = core::GetEnv("BOF3_GPU_DEBUG");
     const bool debug_mode = debug_env != nullptr && debug_env[0] == '1';
-    ActiveGpu().device.reset(SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, debug_mode, "vulkan"));
+    ActiveGpu().device.reset(CreateVulkanGpuDevice(debug_mode));
     if (!ActiveGpu().device)
     {
         SetHostInitError(std::format(

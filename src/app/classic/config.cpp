@@ -152,13 +152,12 @@ std::string HelpText(std::string_view exe_name)
         "Arguments:\n"
         "  DISC             .cue, raw .bin data track or extracted disc folder\n"
         "  --fullscreen     Start in fullscreen (toggle: F11 / Alt+Enter)\n"
-        "  --renderer=MODE  Video backend: auto, vulkan, opengles, gles, opengl or software\n"
+        "  --renderer=MODE  Video backend: auto, vulkan or software\n"
         "  --version        Print version, commit and build type\n"
         "  --build-info     Print version, full commit, build type, compiler and target\n"
         "  -h, --help       Show this help\n\n"
         "Environment:\n"
-        "  BOF3_RENDERER    auto (Vulkan -> OpenGL ES/OpenGL -> software), vulkan,\n"
-        "                   opengles, gles, opengl or software\n",
+        "  BOF3_RENDERER    auto (Vulkan -> software), vulkan or software\n",
         exe_name);
 }
 
