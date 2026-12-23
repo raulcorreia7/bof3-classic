@@ -38,7 +38,7 @@ public final class Launcher extends Activity {
     private ExecutorService worker;
     private Future<?> activeTask;
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
-    private String selectedRenderer = "vulkan", gpuVulkanLabel, bannerMessage;
+    private String selectedRenderer = "auto", gpuVulkanLabel, bannerMessage;
     private boolean busy, bannerIsError;
     private String busyTitle = "", busyDetail = "";
     private int busyPercent;

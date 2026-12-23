@@ -7,6 +7,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.9] - 2026-12-23
+
+### Fixed
+
+- **For Players**
+  - Improved Android GPU compatibility with automatic Vulkan, OpenGL ES, and software renderer
+    fallback (`auto` default), VSync enforcement, background/foreground surface-loss recovery, and
+    safer software texture recreation.
+- **For Developers**
+  - Added a Vulkan profile fallback ladder, atomic `SurfaceLifecycleState` transitions for render
+    thread surface resume, `ScopedRenderPass` null-pass guards, and renderer fallback plan unit
+    tests (`src/platform/video/gpu_sdl3_*.cpp`, `src/platform/window/host.{h,cpp}`,
+    `src/platform/video/software_video.cpp`, `src/platform/android/disc_import.cpp`).
+
 ## [0.4.8] - 2026-12-23
 
 ### Changed
@@ -386,4 +400,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [0.4.6]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.5...v0.4.6
 [0.4.7]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.6...v0.4.7
 [0.4.8]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.7...v0.4.8
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.8...HEAD
+[0.4.9]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.8...v0.4.9
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.9...HEAD

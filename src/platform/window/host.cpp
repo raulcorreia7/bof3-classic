@@ -43,6 +43,7 @@ void ResetGpuState();
 void GpuNotifyWindowResized(int width, int height);
 void GpuNotifyDisplayChanged();
 void GpuPrepareForSurfaceChange();
+void GpuNotifyLifecycleEvent(bool entering_background) noexcept;
 }
 
 namespace host
@@ -121,10 +122,12 @@ bool SDLCALL OnAppEvent([[maybe_unused]] void* userdata, SDL_Event* event)
              event->type == SDL_EVENT_DID_ENTER_BACKGROUND)
     {
         SDL_SetAtomicInt(&s_host.in_background, 1);
+        gpu_detail::GpuNotifyLifecycleEvent(true);
     }
     else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND)
     {
         SDL_SetAtomicInt(&s_host.in_background, 0);
+        gpu_detail::GpuNotifyLifecycleEvent(false);
         SDL_SetAtomicInt(&s_host.timing_reset, static_cast<int>(TimingResetConsumer::Pacer) |
                                                    static_cast<int>(TimingResetConsumer::Gpu));
     }
@@ -255,7 +258,11 @@ RendererMode ResolveRequestedRenderer(bool& valid)
     RendererMode mode = RendererMode::Auto;
     if (!ParseRendererMode(setting, mode))
     {
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+        s_host.last_init_error = "BOF3_RENDERER must be auto, vulkan, opengles or software.";
+#else
         s_host.last_init_error = "BOF3_RENDERER must be auto, vulkan or software.";
+#endif
         valid = false;
         return RendererMode::Auto;
     }
@@ -320,6 +327,13 @@ bool ParseRendererMode(std::string_view value, RendererMode& out) noexcept
         out = RendererMode::Vulkan;
         return true;
     }
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+    if (eq_ci(trimmed, "opengles") || eq_ci(trimmed, "gles") || eq_ci(trimmed, "opengl"))
+    {
+        out = RendererMode::OpenGLES;
+        return true;
+    }
+#endif
     if (eq_ci(trimmed, "software"))
     {
         out = RendererMode::Software;
@@ -352,21 +366,44 @@ static bool InitRenderer()
     {
         return false;
     }
-    if (mode == RendererMode::Auto || mode == RendererMode::Vulkan)
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
+    constexpr bool kMobileGlesEnabled = true;
+#else
+    constexpr bool kMobileGlesEnabled = false;
+#endif
+    const RendererFallbackPlan plan = ResolveRendererFallbackPlan(mode, kMobileGlesEnabled);
+    for (std::size_t i = 0U; i < plan.count; ++i)
     {
-        if (gpu_detail::InitGpuDevice(s_host.window.get(), s_host.headless_mode))
+        const bool is_explicit = plan.count == 1U;
+        switch (plan.steps[i])
         {
-            s_host.active_renderer = "vulkan";
-            return true;
+        case RendererFallbackStep::Vulkan:
+            if (gpu_detail::InitGpuDevice(s_host.window.get(), s_host.headless_mode))
+            {
+                s_host.active_renderer = "vulkan";
+                return true;
+            }
+            gpu_detail::ShutdownGpuDevice();
+            if (!is_explicit)
+            {
+                core::Log::Warn("video", "Vulkan unavailable, trying next fallback");
+            }
+            break;
+        case RendererFallbackStep::HardwareGles:
+            if (TryInitSdlVideoBackend("opengles2", "OpenGL ES", is_explicit))
+            {
+                return true;
+            }
+            break;
+        case RendererFallbackStep::Software:
+            if (TryInitSdlVideoBackend("software", "software", is_explicit))
+            {
+                return true;
+            }
+            break;
         }
-        gpu_detail::ShutdownGpuDevice();
-        if (mode == RendererMode::Vulkan)
-        {
-            return false;
-        }
-        core::Log::Warn("video", "Vulkan unavailable, trying software rendering");
     }
-    return TryInitSdlVideoBackend("software", "software", mode == RendererMode::Software);
+    return false;
 }
 
 bool InitHostPlatform()
