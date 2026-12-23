@@ -1,6 +1,6 @@
 add_library(bof3_game STATIC game.cpp emi.cpp)
 target_link_libraries(bof3_game PUBLIC bof3_machine PRIVATE bof3_warnings)
-bof3_enable_pch(bof3_game)
+bof3_enable_stl_pch(bof3_game)
 bof3_enable_release_lto(bof3_game)
 
 set(_prelude "${CMAKE_CURRENT_SOURCE_DIR}/port.h")
@@ -121,7 +121,7 @@ target_link_libraries(
         native_slots
         bof3_warnings
 )
-bof3_reuse_pch(bof3_native_runtime bof3_game)
+bof3_reuse_pch(bof3_game bof3_native_runtime)
 
 add_library(
     bof3_code
@@ -171,7 +171,7 @@ if(NOT BOF3_ANDROID_APP)
             bof3_code
             bof3_warnings
     )
-    bof3_reuse_pch(bof3_game_module bof3_game)
+    bof3_reuse_pch(bof3_game bof3_game_module)
     add_dependencies(bof3_game_module bof3_game)
 
     if(APPLE)

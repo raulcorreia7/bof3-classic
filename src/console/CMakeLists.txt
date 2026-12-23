@@ -72,7 +72,7 @@ target_link_libraries(
         bof3_minicoro
 )
 target_link_libraries(bof3_psx PRIVATE formats::memcard)
-bof3_enable_pch(bof3_psx)
+bof3_enable_stl_pch(bof3_psx)
 bof3_enable_release_lto(bof3_psx)
 if(WIN32 AND NOT MSVC)
     target_compile_options(bof3_psx PRIVATE -Wno-array-bounds)

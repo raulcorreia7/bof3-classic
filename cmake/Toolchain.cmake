@@ -99,38 +99,80 @@ if(NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
     endif()
 endif()
 
-# Shared C++ PCH anchor helpers; targets reusing an anchor must match -D, -fPIC, and Release -O flags.
+# Shared C++ PCH helpers; targets reusing an anchor must match -D, -fPIC, and Release -O flags.
 function(bof3_enable_pch target)
-    if(CMAKE_DISABLE_PRECOMPILE_HEADERS OR CMAKE_CXX_CLANG_TIDY OR NOT TARGET "${target}")
+    if(NOT TARGET "${target}" OR CMAKE_DISABLE_PRECOMPILE_HEADERS OR CMAKE_CXX_CLANG_TIDY)
         return()
     endif()
-    target_precompile_headers(
+    set(_bof3_pch_headers "")
+    foreach(_hdr IN LISTS ARGN)
+        list(APPEND _bof3_pch_headers "$<$<COMPILE_LANGUAGE:CXX>:${_hdr}>")
+    endforeach()
+    target_precompile_headers("${target}" PRIVATE ${_bof3_pch_headers})
+endfunction()
+
+function(bof3_enable_stl_pch target)
+    bof3_enable_pch(
         "${target}"
-        PRIVATE
-            "$<$<COMPILE_LANGUAGE:CXX>:<algorithm>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<array>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<cstddef>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<cstdint>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<filesystem>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<format>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<optional>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<span>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<string>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<string_view>>"
-            "$<$<COMPILE_LANGUAGE:CXX>:<vector>>"
+        <algorithm>
+        <array>
+        <cstddef>
+        <cstdint>
+        <filesystem>
+        <format>
+        <optional>
+        <span>
+        <string>
+        <string_view>
+        <vector>
+        ${ARGN}
     )
 endfunction()
 
-function(bof3_reuse_pch target anchor)
-    if(
-        CMAKE_DISABLE_PRECOMPILE_HEADERS
-        OR CMAKE_CXX_CLANG_TIDY
-        OR NOT TARGET "${target}"
-        OR NOT TARGET "${anchor}"
-    )
+function(bof3_reuse_pch anchor)
+    if(NOT TARGET "${anchor}" OR CMAKE_DISABLE_PRECOMPILE_HEADERS OR CMAKE_CXX_CLANG_TIDY)
         return()
     endif()
-    target_precompile_headers("${target}" REUSE_FROM "${anchor}")
+    foreach(_t IN LISTS ARGN)
+        if(TARGET "${_t}")
+            target_precompile_headers("${_t}" REUSE_FROM "${anchor}")
+        endif()
+    endforeach()
+endfunction()
+
+function(bof3_add_pch_anchor anchor)
+    if(CMAKE_DISABLE_PRECOMPILE_HEADERS OR CMAKE_CXX_CLANG_TIDY)
+        return()
+    endif()
+    cmake_parse_arguments(
+        ARG
+        "NO_WARNINGS"
+        ""
+        "LIBS;COMPILE_OPTIONS;EXTRA_HEADERS"
+        ${ARGN}
+    )
+    set(_stub "${CMAKE_CURRENT_BINARY_DIR}/${anchor}_stub.cpp")
+    file(CONFIGURE OUTPUT "${_stub}" CONTENT "// Empty stub for shared PCH anchor.\n")
+    add_library("${anchor}" OBJECT EXCLUDE_FROM_ALL "${_stub}")
+    set_target_properties(
+        "${anchor}"
+        PROPERTIES
+            CXX_STANDARD 23
+            CXX_STANDARD_REQUIRED ON
+            CXX_EXTENSIONS OFF
+            UNITY_BUILD OFF
+    )
+    set(_libs ${ARG_LIBS})
+    if(NOT ARG_NO_WARNINGS AND TARGET bof3_warnings)
+        list(APPEND _libs bof3_warnings)
+    endif()
+    if(_libs)
+        target_link_libraries("${anchor}" PRIVATE ${_libs})
+    endif()
+    if(ARG_COMPILE_OPTIONS)
+        target_compile_options("${anchor}" PRIVATE ${ARG_COMPILE_OPTIONS})
+    endif()
+    bof3_enable_stl_pch("${anchor}" ${ARG_EXTRA_HEADERS})
 endfunction()
 
 set(_bof3_fast_ld_flag "")
@@ -139,9 +181,15 @@ set(_bof3_is_release_lto FALSE)
 if(BOF3_LTO AND CMAKE_BUILD_TYPE STREQUAL "Release")
     set(_bof3_is_release_lto TRUE)
 endif()
-if(
+if(DEFINED CMAKE_LINKER_TYPE AND NOT "${CMAKE_LINKER_TYPE}" STREQUAL "")
+    string(TOLOWER "${CMAKE_LINKER_TYPE}" _bof3_fast_ld_name)
+    if(DEFINED CMAKE_CXX_USING_LINKER_${CMAKE_LINKER_TYPE})
+        set(_bof3_fast_ld_flag "${CMAKE_CXX_USING_LINKER_${CMAKE_LINKER_TYPE}}")
+    endif()
+elseif(
     BOF3_FAST_LINKER
     AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
+    AND NOT CMAKE_CROSSCOMPILING
     AND (CMAKE_C_COMPILER_ID STREQUAL "GNU" OR CMAKE_C_COMPILER_ID MATCHES "Clang")
     AND NOT CMAKE_EXE_LINKER_FLAGS MATCHES "-fuse-ld=|--ld-path="
     AND NOT CMAKE_SHARED_LINKER_FLAGS MATCHES "-fuse-ld=|--ld-path="
@@ -151,20 +199,34 @@ if(
     if(_bof3_is_release_lto)
         if(CMAKE_C_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
             # Prefer lld for Clang ThinLTO + incremental ThinLTO cache.
-            set(_bof3_ld_candidates "lld:ld.lld" "mold:mold")
+            set(_bof3_ld_candidates "LLD:lld:ld.lld" "MOLD:mold:mold")
         else()
             # ld.lld/wild cannot read GCC -fno-fat-lto-objects archives; use mold under GCC Release LTO.
-            set(_bof3_ld_candidates "mold:mold")
+            set(_bof3_ld_candidates "MOLD:mold:mold")
         endif()
     else()
-        set(_bof3_ld_candidates "wild:wild" "mold:mold" "lld:ld.lld")
+        set(_bof3_ld_candidates "WILD:wild:wild" "MOLD:mold:mold" "LLD:lld:ld.lld")
     endif()
     foreach(_bof3_ld_candidate IN LISTS _bof3_ld_candidates)
         string(REPLACE ":" ";" _bof3_ld_pair "${_bof3_ld_candidate}")
-        list(GET _bof3_ld_pair 0 _bof3_ld_name)
-        list(GET _bof3_ld_pair 1 _bof3_ld_bin)
+        list(GET _bof3_ld_pair 0 _bof3_ld_type)
+        list(GET _bof3_ld_pair 1 _bof3_ld_name)
+        list(GET _bof3_ld_pair 2 _bof3_ld_bin)
         find_program(_bof3_ld_${_bof3_ld_name} "${_bof3_ld_bin}")
-        if(_bof3_ld_${_bof3_ld_name})
+        if(NOT _bof3_ld_${_bof3_ld_name})
+            continue()
+        endif()
+        if(DEFINED CMAKE_CXX_USING_LINKER_${_bof3_ld_type})
+            set(_bof3_cand_flag "${CMAKE_CXX_USING_LINKER_${_bof3_ld_type}}")
+            check_linker_flag(CXX "${_bof3_cand_flag}" _bof3_ld_${_bof3_ld_name}_ok)
+            if(_bof3_ld_${_bof3_ld_name}_ok)
+                set(CMAKE_LINKER_TYPE "${_bof3_ld_type}")
+                set(_bof3_fast_ld_flag "${_bof3_cand_flag}")
+                set(_bof3_fast_ld_name "${_bof3_ld_name}")
+                message(STATUS "bof3 fast linker: ${_bof3_ld_name} (CMAKE_LINKER_TYPE=${_bof3_ld_type})")
+                break()
+            endif()
+        else()
             check_linker_flag(CXX "-fuse-ld=${_bof3_ld_name}" _bof3_ld_${_bof3_ld_name}_ok)
             if(_bof3_ld_${_bof3_ld_name}_ok)
                 set(_bof3_fast_ld_flag "-fuse-ld=${_bof3_ld_name}")
@@ -184,6 +246,10 @@ if(
             endif()
         endif()
     endforeach()
+endif()
+set(_bof3_probe_ld_prefix "")
+if(NOT DEFINED CMAKE_LINKER_TYPE AND NOT _bof3_fast_ld_flag STREQUAL "")
+    set(_bof3_probe_ld_prefix "${_bof3_fast_ld_flag};")
 endif()
 
 if(
@@ -212,9 +278,9 @@ if(
             AND NOT _bof3_fast_ld_name STREQUAL "wild"
         )
             include(CheckLinkerFlag)
-            check_linker_flag(CXX "${_bof3_fast_ld_flag};-Wl,--gdb-index" _bof3_has_gdb_index)
+            check_linker_flag(CXX "${_bof3_probe_ld_prefix}LINKER:--gdb-index" _bof3_has_gdb_index)
             if(_bof3_has_gdb_index)
-                add_link_options($<$<CONFIG:Debug,RelWithDebInfo>:-Wl,--gdb-index>)
+                add_link_options($<$<CONFIG:Debug,RelWithDebInfo>:LINKER:--gdb-index>)
             endif()
         endif()
     endif()
@@ -274,12 +340,12 @@ if(BOF3_LTO AND NOT MINGW AND CMAKE_BUILD_TYPE STREQUAL "Release")
             set(_bof3_thinlto_cache_dir "${CMAKE_BINARY_DIR}/.thinlto-cache")
             check_linker_flag(
                 CXX
-                "${_bof3_fast_ld_flag};-flto=thin;-Wl,--thinlto-cache-dir=${_bof3_thinlto_cache_dir}"
+                "${_bof3_probe_ld_prefix}-flto=thin;LINKER:--thinlto-cache-dir=${_bof3_thinlto_cache_dir}"
                 _bof3_has_thinlto_cache
             )
             if(_bof3_has_thinlto_cache)
                 set(_bof3_thinlto_cache_flags
-                    "-Wl,--thinlto-cache-dir=${_bof3_thinlto_cache_dir}"
+                    "LINKER:--thinlto-cache-dir=${_bof3_thinlto_cache_dir}"
                 )
             endif()
         endif()
@@ -396,13 +462,13 @@ else()
     )
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         include(CheckLinkerFlag)
-        check_linker_flag(CXX "${_bof3_fast_ld_flag};-Wl,--gc-sections" _bof3_ld_gc_ok)
+        check_linker_flag(CXX "${_bof3_probe_ld_prefix}LINKER:--gc-sections" _bof3_ld_gc_ok)
         if(_bof3_ld_gc_ok)
-            add_link_options($<$<CONFIG:Release>:-Wl,--gc-sections>)
+            add_link_options($<$<CONFIG:Release>:LINKER:--gc-sections>)
         endif()
-        check_linker_flag(CXX "${_bof3_fast_ld_flag};-Wl,--icf=safe" _bof3_ld_icf_ok)
+        check_linker_flag(CXX "${_bof3_probe_ld_prefix}LINKER:--icf=safe" _bof3_ld_icf_ok)
         if(_bof3_ld_icf_ok)
-            add_link_options($<$<CONFIG:Release>:-Wl,--icf=safe>)
+            add_link_options($<$<CONFIG:Release>:LINKER:--icf=safe>)
         endif()
     endif()
 endif()
