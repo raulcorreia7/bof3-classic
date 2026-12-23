@@ -12,8 +12,9 @@
 [Wiki](https://github.com/raulcorreia7/bof3-wiki) ·
 [Status](https://github.com/raulcorreia7/bof3-status)
 
-A native desktop port of the US PlayStation release (`SLUS-00422`) that keeps the console look and
-rules. It is for players who want the original game on a PC and for developers who work on the port.
+A native port of the US PlayStation release (`SLUS-00422`) that keeps the original look, sound, and
+rules. Built for players who want the classic game without a mod loader, and for developers
+maintaining the port.
 
 Fan project, not affiliated with or endorsed by Capcom. *Breath of Fire* is a Capcom trademark. No
 game data is included: the source and installation contain no disc image, music, movies or extracted
@@ -47,16 +48,16 @@ file and its BIN tracks together. Pass the CUE path to the executable.
 ```
 
 On Windows use `bof3-classic.exe`. Classic also accepts the raw MODE2/2352 data track
-(`Track 1.bin`) or a complete extracted disc directory containing `SYSTEM.CNF` and `SLUS_004.22`. A
-partial directory containing only `BIN` is insufficient.
+(`Track 1.bin`) or a complete extracted disc folder containing `SYSTEM.CNF` and `SLUS_004.22`. A
+folder that only has `BIN` files won't work.
 
 Use a gamepad or the keyboard. Arrow keys move. Z, X, A and S correspond to Cross, Circle, Square
 and Triangle. Q and W are L1 and R1. The 1 and 2 keys are L2 and R2. Enter starts, Backspace
 selects, F11 or Alt+Enter toggles fullscreen, and Escape quits.
 
-Classic uses the console display aspect, nearest sampling and the standard digital pad. This preview
-can differ from a console in timing, video and sound. Keep backups of existing memory cards. A full
-playthrough has yet to be verified.
+Classic uses the console display aspect, nearest sampling, and the standard digital pad. Timing,
+video, and sound can still differ from a PlayStation console. Back up any existing memory cards
+before using them. A full playthrough hasn't been verified yet.
 
 ### Choose a renderer
 
@@ -89,9 +90,9 @@ With no disc argument, Classic checks `BOF3_DISC`, the configured disc, the exec
 the current directory in order. A directory can contain a single CUE. An explicit path takes
 precedence and must be valid.
 
-Put an optional `classic.cfg` beside the executable for portable storage. Otherwise Classic looks in
-the SDL user preferences directory for `bof3-port`. It also accepts the older `chocolate.cfg` if
-`classic.cfg` is absent in that directory.
+Put an optional `classic.cfg` beside the executable for a portable setup. Otherwise Classic reads
+from the SDL user preferences folder (`bof3-port`), and falls back to an older `chocolate.cfg` there
+if `classic.cfg` isn't present.
 
 ```ini
 disc = "/path/to/Breath of Fire III (USA).cue"
@@ -110,7 +111,7 @@ compiler and build target.
 ## Requirements
 
 To play, you need your US disc and a release for Linux x64, Windows (x64 or x86), macOS arm64, or
-Android. Linux ARM64 and macOS x64 are not released. Vulkan is optional: Classic falls back to
+Android. We don't publish Linux ARM64 or macOS x64 builds. Vulkan is optional: Classic falls back to
 software rendering. The Linux x64 archive runs on Steam Deck (SteamOS 3.8+, desktop or Game Mode
 via Add a Non-Steam Game).
 
@@ -164,7 +165,7 @@ Classic is based on the native port by the bof3-decomp-port contributors (revisi
 edition has its own build, launcher, configuration reader and disc selection. It builds the standard
 game code and the desktop runtime.
 
-Classic’s original code uses the [MITNC-1.0 license](LICENSE). Breath of Fire III belongs to Capcom.
+Classic's original code uses the [MITNC-1.0 license](LICENSE). Breath of Fire III belongs to Capcom.
 See [NOTICE](NOTICE) for engine credits and dependency licenses and [NOTICE-game](NOTICE-game) for
 the separately loaded game module.
 

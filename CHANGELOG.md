@@ -11,307 +11,350 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- Used portable UTF-8 `.string().c_str()` paths and binary-mode `_O_BINARY` file opens in
-  `tests/platform/android_disc_import_test.cpp` so Windows MinGW x64 and x86 Release builds pass.
+- **For Developers**
+  - Fixed Windows MinGW x64 and x86 Release test builds by using portable UTF-8 `.string().c_str()`
+    paths and `_O_BINARY` file opens in `tests/platform/android_disc_import_test.cpp`.
 
 ## [0.4.6] - 2026-12-23
 
 ### Fixed
 
-- Checked `deflateInit2` and `deflate` return codes without `assert` in
-  `tests/platform/android_disc_import_test.cpp` so Release (`-DNDEBUG`) builds avoid
-  `-Werror=unused-variable`.
-- Included `<fcntl.h>` on Windows in `src/platform/android/disc_import.cpp` so MinGW x64 and x86
-  builds declare `_O_RDONLY` and `_O_BINARY`.
+- **For Developers**
+  - Checked `deflateInit2` and `deflate` return codes directly instead of using `assert` in
+    `tests/platform/android_disc_import_test.cpp`, avoiding `-Werror=unused-variable` in Release
+    (`-DNDEBUG`) builds.
+  - Included `<fcntl.h>` on Windows in `src/platform/android/disc_import.cpp` so MinGW x64 and x86
+    builds find `_O_RDONLY` and `_O_BINARY`.
 
 ## [0.4.5] - 2026-12-23
 
 ### Fixed
 
-- Registered the Ninja `link` job pool via the `JOB_POOLS` global property in
-  `cmake/Toolchain.cmake` so Release builds no longer fail with `unknown pool name 'link'` (`#62`).
+- **For Developers**
+  - Registered the Ninja `link` job pool through the `JOB_POOLS` global property in
+    `cmake/Toolchain.cmake`, fixing Release builds that failed with `unknown pool name 'link'`
+    (`#62`).
 
 ## [0.4.4] - 2026-12-23
 
 ### Added
 
-- Added native standalone `.iso`, `.img`, and `.bfs` disc image support alongside `.cue`, `.bin`,
-  and extracted folders (`#59`).
-- Added Windows x86 and Android release targets with stripped symbols, cross-OS `Makefile` defaults,
-  `doctor.cmake`, PR template, and aligned `ANDROID_BUILD_DIR` with the `android-arm64` CMake
-  preset.
-- Added the `linux-dev` CMake preset (`-Og -g1 -fno-omit-frame-pointer`), optional
-  `BOF3_SPLIT_DWARF` (`-gsplit-dwarf`, `-gz=zstd`, `-Wl,--gdb-index`), `sccache` fallback when
-  `ccache` is unavailable, `CCACHE_SLOPPINESS` propagation with PCH, and default Ninja `link` job
-  pooling (`#56`).
-- Added the HD Steam artwork parity suite under `steam/`, including `library-logo-1280x720.png`,
-  `icon-{16..1024}.png`, `app-icon-184x184.jpg`, multi-size `bof3.ico`, 11-chunk PNG `bof3.icns`,
-  text-free `library-hero-3840x1240.png` and `capsule-keyart-*` PNGs, and logo-composited capsules
-  and library capsule (`#53`).
-- Added the HD Android artwork parity suite under `android/res/`, including raster mipmaps
-  (`ic_launcher` and `ic_launcher_round` across `mdpi` to `xxxhdpi`), safe-zone-padded adaptive
-  `ic_launcher_fg_art.png` with radial fade, Android 13+ monochrome vector layer,
-  `drawable-xhdpi/tv_banner.png` (320x180), and `drawable-xxxhdpi/splash_emblem.png` (512x512),
-  wired into `AndroidManifest.xml`, `splash_screen.xml`, and the adaptive icon (`#53`).
-- Added an Android 12+ splash screen (`android/res/values-v31/styles.xml`), pre-API-31 launch
-  drawable (`android/res/drawable/splash_screen.xml`), and adaptive launcher icon (`#51`).
+- **For Players**
+  - Classic now reads standalone `.iso`, `.img`, and `.bfs` disc images directly alongside `.cue`,
+    `.bin`, and extracted disc folders (`#59`).
+  - Release builds now include stripped Windows x86 and Android targets.
+  - Updated desktop and Steam artwork under `steam/`: `library-logo-1280x720.png`,
+    `icon-{16..1024}.png`, `app-icon-184x184.jpg`, multi-size `bof3.ico`, 11-chunk PNG `bof3.icns`,
+    text-free `library-hero-3840x1240.png`, `capsule-keyart-*` PNGs, and logo-composited capsules
+    (`#53`).
+  - Updated Android launcher artwork under `android/res/`: raster mipmaps (`ic_launcher` and
+    `ic_launcher_round` across `mdpi` to `xxxhdpi`), safe-zone-padded adaptive
+    `ic_launcher_fg_art.png` with a radial fade, Android 13+ monochrome vector layer,
+    `drawable-xhdpi/tv_banner.png` (320x180), and `drawable-xxxhdpi/splash_emblem.png` (512x512)
+    (`#53`).
+  - Added an Android 12+ splash screen (`android/res/values-v31/styles.xml`), a pre-API-31 launch
+    drawable (`android/res/drawable/splash_screen.xml`), and an adaptive launcher icon (`#51`).
+- **For Developers**
+  - Added cross-OS `Makefile` defaults, `doctor.cmake`, a PR template, and aligned
+    `ANDROID_BUILD_DIR` with the `android-arm64` CMake preset.
+  - Added the `linux-dev` CMake preset (`-Og -g1 -fno-omit-frame-pointer`), optional
+    `BOF3_SPLIT_DWARF` (`-gsplit-dwarf`, `-gz=zstd`, `-Wl,--gdb-index`), `sccache` fallback when
+    `ccache` is absent, `CCACHE_SLOPPINESS` propagation with PCH, and default Ninja `link` job
+    pooling (`#56`).
 
 ### Changed
 
-- Replaced the Android Java disc manager and programmatic theme builders with a library-backed C++23
-  disc core (`ZLIB::ZLIB` streaming ZIP extraction with zip-slip, symlink, entry, and size guards),
-  C11 ABI, thin JNI bridge, and declarative Material XML layouts compiled via `aapt2 link --java`
-  (`#59`).
-- Upgraded the Android launcher to be Vulkan-first with the HD splash emblem header, edition and
-  status pills, native ripple and gold focus-ring buttons, accessible touch targets and typography,
-  GPU capability badge, persistent renderer picker, and universal SAF disc import (`#51`, `#57`).
-- Migrated PSYQ function-like and integer constant macros to portable `PSYQ_INLINE` functions and
-  grouped `enum` constants, and ported `src/console/spu/libsnd.c` to C++23
-  `src/console/spu/libsnd.cpp` with unchanged `extern "C"` ABI exports (`#55`).
-- Updated `third_party/bof3-decomp` through `17fcfbf3` (`#4055`, `#4057`), fixing POSIX separator
-  normalization on Windows MSVC builds.
-- Retired the moving `nightly` tag and scheduled nightly release; release builds run from version
-  tags, keep `SHA256SUMS.txt` as the canonical checksum manifest, validate the tag base version
-  against `CMakeLists.txt` and `CHANGELOG.md`, and stage draft releases from Keep a Changelog notes.
-- Migrated the first-party license to `MITNC-1.0` and switched CI and release workflows to
-  GARM-native `runs-on` fallbacks.
+- **For Players**
+  - Rebuilt the Android launcher around Vulkan by default, adding the HD splash emblem header,
+    edition and status pills, native ripple and gold focus-ring buttons, larger touch targets, a GPU
+    capability badge, a saved renderer picker, and universal SAF disc import (`#51`, `#57`).
+  - Android disc import now runs in native C++23 with streaming ZIP extraction and zip-slip, symlink,
+    entry-count, and size guards instead of Java (`#59`).
+  - Retired the moving `nightly` tag and scheduled nightly release. Releases now publish from
+    version tags with `SHA256SUMS.txt` checksums and notes drawn from this changelog.
+- **For Developers**
+  - Replaced the Android Java disc manager and programmatic theme builders with a C++23 disc core
+    (`ZLIB::ZLIB`), a C11 ABI, a thin JNI bridge, and declarative Material XML layouts compiled with
+    `aapt2 link --java` (`#59`).
+  - Replaced PSYQ function-like and integer-constant macros with portable `PSYQ_INLINE` functions
+    and grouped `enum` constants, and ported `src/console/spu/libsnd.c` to C++23
+    `src/console/spu/libsnd.cpp` while keeping `extern "C"` ABI exports unchanged (`#55`).
+  - Updated `third_party/bof3-decomp` through `17fcfbf3` (`#4055`, `#4057`), fixing POSIX separator
+    normalization on Windows MSVC builds.
+  - Release jobs now validate the tag base version against `CMakeLists.txt` and `CHANGELOG.md` and
+    stage draft releases from Keep a Changelog notes.
+  - Switched the first-party license to `MITNC-1.0` and updated CI and release workflows to use
+    GARM-native `runs-on` fallbacks.
 
 ### Fixed
 
-- Matched unversioned Android APK filenames in the release publish workflow job (`#50`).
-- Suppressed Windows modal error dialogs via `SetThreadErrorMode` around `SDL_LoadObject` in
-  `src/platform/window/shared_library.cpp`, added `--timeout 120` to CI `ctest` invocations, and
-  built all test targets before running `ctest` in Windows MSVC workflow jobs.
-- Removed four unused `constexpr` constants in `src/console/memcard.cpp` for macOS arm64 Clang and
-  rewrote `if !consteval` branches in `src/base/endian.h` for MSVC `C4702` under `/W4 /WX`.
-- Fixed Windows `windows-msvc-wine` builds by updating `bof3_formats` to `6c4710ae`, enforcing
-  MSVC-compatible options on `formats_memcard`, installing `PyYAML` in a virtual environment, and
-  passing `Python3_EXECUTABLE` to CMake.
-- Fixed Windows `windows-x86` CI by installing 64-bit host `glslang`, `python`, and `python-yaml`
-  MSYS2 packages while keeping the `mingw-w64-i686` compiler toolchain.
-- Removed the unused `libcard` compatibility header.
+- **For Players**
+  - The release publish job now picks up unversioned Android APK filenames (`#50`).
+- **For Developers**
+  - Suppressed Windows modal error dialogs via `SetThreadErrorMode` around `SDL_LoadObject` in
+    `src/platform/window/shared_library.cpp`, added `--timeout 120` to CI `ctest` calls, and built
+    all test targets before running `ctest` in Windows MSVC jobs.
+  - Removed four unused `constexpr` constants in `src/console/memcard.cpp` for macOS arm64 Clang
+    and rewrote `if !consteval` branches in `src/base/endian.h` for MSVC `C4702` under `/W4 /WX`.
+  - Fixed `windows-msvc-wine` builds by updating `bof3_formats` to `6c4710ae`, enforcing
+    MSVC-compatible options on `formats_memcard`, installing `PyYAML` in a virtual environment, and
+    passing `Python3_EXECUTABLE` to CMake.
+  - Fixed `windows-x86` CI by installing 64-bit host `glslang`, `python`, and `python-yaml` MSYS2
+    packages while keeping the `mingw-w64-i686` compiler toolchain.
+  - Removed the unused `libcard` compatibility header.
 
 ### Removed
 
-- Opted out of optional Vulkan 1.0 features (clip distance, depth clamping, indirect draw first
-  instance, and anisotropy) for mobile GPU compatibility, enabled depth clipping on graphics
-  pipelines, and removed the OpenGL ES fallback path and `glEsVersion` manifest requirement (`#57`,
-  `#58`).
+- **For Players**
+  - Removed the OpenGL ES fallback and `glEsVersion` Android manifest requirement (`#57`, `#58`).
+- **For Developers**
+  - Opted out of optional Vulkan 1.0 features (clip distance, depth clamping, indirect draw first
+    instance, and anisotropy) for mobile GPU compatibility and enabled depth clipping on graphics
+    pipelines (`#57`, `#58`).
 
 ## [0.4.3] - 2026-12-20
 
 ### Fixed
 
-- Keep GCC array-bounds diagnostics as warnings for decompiled native overlay code in Release
-  builds, where the original game copies past a five-byte name row.
+- **For Developers**
+  - Kept GCC array-bounds diagnostics as warnings for decompiled native overlay code in Release
+    builds, where the original game copies past a five-byte name row.
 
 ## [0.4.2] - 2026-12-20
 
 ### Fixed
 
-- Run the macOS host check with Bash on Windows, before MSYS2 is initialized, so hosted Windows
-  runners package Classic successfully.
+- **For Developers**
+  - Ran the macOS host check under Bash on Windows before MSYS2 initializes so hosted Windows
+    runners package Classic cleanly.
 
 ## [0.4.1] - 2026-12-20
 
 ### Changed
 
-- Release builds fall back to GitHub-hosted Linux x64/arm64, macOS x64/arm64 and Windows x64 runners
-  when the self-hosted runner variables are unset, so version releases package every desktop target.
+- **For Developers**
+  - Release builds fall back to GitHub-hosted Linux x64/arm64, macOS x64/arm64, and Windows x64
+    runners when self-hosted runner variables are unset, so version releases package every desktop
+    target.
 
 ## [0.4.0] - 2026-12-20
 
 ### Added
 
-- Added an Android build and launcher: on first launch, choose the folder containing the US Redump
-  CUE and both BIN tracks; the app verifies and copies the disc into its private storage, then
-  starts *Breath of Fire III* fullscreen. The launcher passes the imported disc as the game's
-  positional argument, so later launches go straight into the game.
-- Added Android build support behind `BOF3_ANDROID_APP`, the `android-arm64` CMake preset,
-  `make android` / `make android-test`, and `android/build.py` to package a Classic SDL3 Activity
-  APK. Host tests cover SDK/NDK discovery, manifest/activity wiring, and disc import. For Android,
-  Classic is built as a shared library against shared SDL3, stores its files in app internal
-  storage, and carries Bionic/PsyQ compatibility shims; imported disc tracks are verified against
-  the pinned disc manifest.
-- Added a Breath of Fire III Classic video to the README.
+- **For Players**
+  - Added an Android build and launcher. On first launch, pick the folder with the US Redump CUE and
+    both BIN tracks; the app verifies and copies the disc into private storage, then starts
+    *Breath of Fire III* fullscreen. Later launches skip setup and boot straight into the game.
+  - Added a *Breath of Fire III* Classic video link to the README.
+- **For Developers**
+  - Added Android build support behind `BOF3_ANDROID_APP`, the `android-arm64` CMake preset,
+    `make android` / `make android-test`, and `android/build.py` to package a Classic SDL3 Activity
+    APK. Android builds Classic as a shared library against shared SDL3 with app-internal storage,
+    Bionic/PsyQ shims, and disc manifest verification; host tests cover SDK/NDK discovery,
+    manifest/activity wiring, and disc import.
 
 ### Changed
 
-- Updated `third_party/bof3-decomp` to `9eb1758e64` (including the area 099 callback-table fix,
-  battle panel task-stride fix, and header/alias/bounds refactors).
-- Moved the desktop workflow to self-hosted runners selected through `SELF_HOSTED_*_RUNNER`
-  repository variables, with a target plan job, a `windows-x64-msvc-wine` verification job, visible
-  notices for unconfigured runners, and `publish` gated on every variable and job; documented the
-  runner policy and macOS cross-compile limit in `docs/ci.md`. macOS targets still require a Darwin
-  host and skip native build/verification when scheduled on the Linux osxcross runner.
-- Parallelized `make format` across available cores with `xargs -P` and removed the two-worker cap
-  on `make lint`.
-- Trimmed redundant tests: removed duplicate `--version`/`--build-info`/`--help` subprocess tests
-  and bit-exact static assertions already covered elsewhere.
+- **For Developers**
+  - Updated `third_party/bof3-decomp` to `9eb1758e64` (area 099 callback-table fix, battle panel
+    task-stride fix, and header/alias/bounds refactors).
+  - Moved the desktop workflow to self-hosted runners selected via `SELF_HOSTED_*_RUNNER` variables,
+    with a target plan job, a `windows-x64-msvc-wine` verification job, notices for unconfigured
+    runners, and `publish` gated on every variable and job. Documented the runner policy and macOS
+    cross-compile limit in `docs/ci.md`.
+  - Parallelized `make format` with `xargs -P` and removed the two-worker cap on `make lint`.
+  - Trimmed duplicate `--version`/`--build-info`/`--help` subprocess tests and redundant static
+    assertions covered elsewhere.
 
 ### Fixed
 
-- Fixed a crash at the Mt. Boumore elevator in area 099 by restoring the area 099 refresh-camera
-  callback to its function table, and advanced battle panel views by the panel task stride.
+- **For Players**
+  - Fixed a crash at the Mt. Boumore elevator (area 099) by restoring the refresh-camera callback
+    to its function table, and fixed battle panel view advancement to use the panel task stride.
 
 ## [0.3.2] - 2026-12-18
 
 ### Fixed
 
-- Fixed Linux x64 packaging verification when `readelf --notes` returns non-zero for FDO metadata
-  while the GNU ISA property is still readable.
+- **For Developers**
+  - Fixed Linux x64 packaging verification when `readelf --notes` returns non-zero for FDO metadata
+    while the GNU ISA property is still readable.
 
 ## [0.3.1] - 2026-12-18
 
 ### Added
 
-- `--version` now prints the short Git commit and build type, and `--build-info` prints the full
-  commit hash, compiler and build target. Pass `-DBOF3_BUILD_COMMIT=<sha>` when building without Git
-  metadata.
+- **For Players**
+  - `--version` now shows the short Git commit and build type, and `--build-info` adds the full
+    commit hash, compiler, and build target.
+- **For Developers**
+  - Pass `-DBOF3_BUILD_COMMIT=<sha>` when building without Git metadata.
 
 ### Fixed
 
-- Fixed Clang builds of the audio resampler and kept the shared-module test working with stripped
-  Release binaries.
+- **For Developers**
+  - Fixed Clang builds of the audio resampler and kept the shared-module test working with stripped
+    Release binaries.
 
 ## [0.3.0] - 2026-12-18
 
 ### Added
 
-- Added `fast_forward_audio` (`time_stretch`, `pitch_shift`, or `mute`) to choose how accelerated
-  title-loading audio is handled.
-- Added CMake presets, the unified `build/<preset>/bin` layout, release packaging settings, Steam
-  store assets and opt-in `BOF3_TRACE` timing/audio tracing.
+- **For Players**
+  - Added `fast_forward_audio` (`time_stretch`, `pitch_shift`, or `mute`) to control how audio
+    sounds when speeding through title loading.
+  - Added Steam store artwork under `steam/`.
+- **For Developers**
+  - Added CMake presets, the unified `build/<preset>/bin` layout, release packaging settings, and
+    opt-in `BOF3_TRACE` timing and audio tracing.
 
 ### Fixed
 
-- Fixed audio distortion and timing instability during normal play and speed changes with
-  band-limited resampling, slow drift correction, anti-aliased acceleration audio, click-free mode
-  changes and steadier frame pacing.
+- **For Players**
+  - Fixed audio distortion and uneven timing during normal play and speed changes with band-limited
+    resampling, slow drift correction, anti-aliased acceleration audio, click-free mode changes, and
+    steadier frame pacing.
 
 ## [0.2.2] - 2026-12-17
 
 ### Changed
 
-- Pinned `third_party/bof3-decomp` to `main` `a5fda750da` (v0.2.2); reverted the multi-renderer
-  (bgfx/Vulkan) selection and the VEMI EMI sync from `bof3-decomp` (#24).
-- Hardened MinGW builds: static whole-archive winpthread via `target_link_options`, exported runtime
-  archives excluded from the export surface, libstdc++ linked before winpthread inside `-Bstatic`,
-  lld skipped under GCC LTO, pre-installed MSYS2 reused on self-hosted Windows, IPO/LTO disabled on
-  MinGW, `_SsFCALL` exported on macOS, and Mach-O leading underscores accepted in the nm symbol
-  check.
-- Audio DRC/underrun hardening, callback-level DRC step freeze and period reservation, tile-exact
-  GPU dirty tracking and endian fast-paths.
-- Linked the vendored SDL3 into `classic_test`, whose gamepad teardown test calls the SDL3 API.
+- **For Developers**
+  - Pinned `third_party/bof3-decomp` to `main` `a5fda750da` (v0.2.2) and reverted multi-renderer
+    (bgfx/Vulkan) selection and VEMI EMI sync from `bof3-decomp` (`#24`).
+  - Hardened MinGW builds: static whole-archive `winpthread` via `target_link_options`, runtime
+    archives excluded from exports, `libstdc++` linked before `winpthread` inside `-Bstatic`, `lld`
+    skipped under GCC LTO, pre-installed MSYS2 reused on self-hosted Windows, IPO/LTO disabled on
+    MinGW, `_SsFCALL` exported on macOS, and Mach-O leading underscores accepted in the `nm` symbol
+    check.
+  - Hardened audio DRC/underrun handling, callback-level DRC step freeze and period reservation,
+    tile-exact GPU dirty tracking, and endian fast paths.
+  - Linked the vendored SDL3 into `classic_test` for its gamepad teardown test.
 
 ### Fixed
 
-- Fixed gamepad teardown: the pad pool initialized by the gamepad subsystem is now quit on shutdown
-  instead of leaking (#26).
-- Balanced audio initialization, detached the disc on teardown and avoided MinGW type-limit
-  regressions (#25).
+- **For Players**
+  - Fixed a gamepad teardown leak when quitting the pad pool on shutdown (`#26`).
+  - Balanced audio initialization and detached the disc cleanly on shutdown (`#25`).
+- **For Developers**
+  - Avoided MinGW type-limit regressions (`#25`).
 
 ## [0.2.1] - 2026-12-15
 
 ### Changed
 
-- Dogfoods Breath of Fire III Decomp PR #3811 (`2265ed9946`): 60-file native playability, overlay,
-  and 64-bit LP64 correctness pass across battle effects (Fire Breath, Bone Dance, Identify,
-  Cyclone, Quake, party effects), Fairy Village and Fairy Casino, 15+ area overlays (including Tidal
-  Caves, Steel Beach, and Main Hall lifts), `sys_scratchpad`, and new-game character initialization.
-- Ships portable hardened Linux x64 (glibc \<= 2.31 baseline, `--exclude-libs,ALL`,
-  `-z,noexecstack`), Windows x64, and Windows x86 MSVC static runtime builds.
-- Pinned `third_party/bof3-decomp` to `bof3-decomp` `main` `2265ed9946` (v0.2.1).
+- **For Players**
+  - Synced `third_party/bof3-decomp` (`main` `2265ed9946`, PR `#3811`) with 60-file native
+    playability and 64-bit correctness fixes across battle effects (Fire Breath, Bone Dance,
+    Identify, Cyclone, Quake, party effects), Fairy Village and Fairy Casino, 15+ area overlays
+    (including Tidal Caves, Steel Beach, and Main Hall lifts), `sys_scratchpad`, and new-game
+    character setup.
+  - Shipped portable hardened Linux x64 (glibc <= 2.31 baseline, `--exclude-libs,ALL`,
+    `-z,noexecstack`), Windows x64, and Windows x86 MSVC static runtime builds.
 
 ## [0.2.0] - 2026-12-15
 
 ### Added
 
-- Added startup-dispatched SIMD software rendering (AVX-512BW/AVX2/SSE4.1/SSE2/NEON/Scalar) and
-  Vulkan renderer optimizations for up to 3.4x faster low-end performance, plus VSync pacing and
-  Gamescope/SteamOS fixes.
-- Added 32-bit Windows x86 MSVC support alongside Linux x64 and Windows x64.
-- Added Windows MSVC and `msvc-wine` CMake presets (`CMakePresets.json`), CMake 3.28 minimum
-  support, MIT `LICENSE`, refreshed `NOTICE` / `NOTICE-game`, and offline builds from pinned
-  submodules plus vendored minicoro.
+- **For Players**
+  - Added startup-dispatched SIMD software rendering (AVX-512BW/AVX2/SSE4.1/SSE2/NEON/Scalar) and
+    Vulkan renderer optimizations for up to 3.4x faster low-end performance, plus VSync pacing and
+    Gamescope/SteamOS fixes.
+  - Added 32-bit Windows x86 MSVC builds alongside Linux x64 and Windows x64.
+- **For Developers**
+  - Added Windows MSVC and `msvc-wine` CMake presets (`CMakePresets.json`), CMake 3.28 minimum
+    support, MIT `LICENSE`, refreshed `NOTICE` / `NOTICE-game`, and offline builds from pinned
+    submodules plus vendored minicoro.
 
 ### Changed
 
-- Classic stays 1:1 faithful to the original PlayStation release with no mod loader; use Enhanced
-  0.2.0 for Luau/native mods and optional QoL features.
-- Classic now loads the retail game code as a separate shared module (`game.so`, `game.dylib` or
-  `game.dll`) beside the host binary, built from pinned `bof3-decomp` `main` (`e6d16bc5f3`).
-- Reorganized the source tree by console device, platform backend, and runtime (`src/base`,
-  `src/console`, `src/platform`, `src/runtime`, `src/api`, `src/game`, `src/app/classic`) with
-  134/134 path parity with Enhanced and removed `psyq_module_exports.c`.
-- Ships verified Linux x64 (glibc 2.31 baseline) and Windows x64 (MSVC static runtime) builds; keep
-  `game.so` / `game.dll` beside `bof3-classic`.
+- **For Players**
+  - Classic stays 1:1 faithful to the original PlayStation release with no mod loader; use Enhanced
+    0.2.0 for Luau/native mods and optional QoL features.
+  - Classic loads the retail game code as a separate shared module (`game.so`, `game.dylib`, or
+    `game.dll`) beside the executable; keep it in the same folder as `bof3-classic`.
+- **For Developers**
+  - Built the game module from pinned `bof3-decomp` `main` (`e6d16bc5f3`).
+  - Reorganized the source tree by console device, platform backend, and runtime (`src/base`,
+    `src/console`, `src/platform`, `src/runtime`, `src/api`, `src/game`, `src/app/classic`) with
+    134/134 path parity with Enhanced and removed `psyq_module_exports.c`.
+  - Verified Linux x64 (glibc 2.31 baseline) and Windows x64 (MSVC static runtime) builds.
 
 ### Fixed
 
-- Fixed 11 native battle magic/effect crashes and hangs (`battle/15`, `battle/03`, Remedy,
-  Combustion, War Shout, Bone Dart, Kaiser Breath, Shadow Breath, Aura Breath, Angel Tower) and the
-  64-bit Cyclone/Flying Kick homing softlock (`BattleRange::range_x`).
-- Fixed SPU memory read/write multi-wrap handling for long transfers.
-- Fixed crashes when casting Death and Sudden Death by declaring their full retail orbit buffers.
-- Fixed a 13-byte global buffer overflow during Dragon Gene transformations (`battle/15`).
-- Fixed six 64-bit native crash and state-corruption bugs in Super Combo, Pilfer, Zublo, arena boss
-  battles, Beyd's training, and exiting the fishing shop.
-- Fixed garbled Abilities menu help text (Sort, Note, Gene) and out-of-bounds table reads in fishing
-  (`area030`), fairy village (`commu01`), and scenario (`scena03`, `scena04`) overlays.
-- Fixed area setup in areas whose setup data continues past its first array (areas 003, 015, 026,
-  037, 045, 050 and 094).
-- Fixed music looping (sequence controllers 64, 98 and 99) and SPU sound bank DMA tail uploads.
-- Fixed memory card writes so an incomplete or failed write fails cleanly and leaves the existing
-  card intact.
-- Controllers connected during play now open one per frame without stalling even if an open fails.
+- **For Players**
+  - Fixed 11 native battle magic/effect crashes and hangs (`battle/15`, `battle/03`, Remedy,
+    Combustion, War Shout, Bone Dart, Kaiser Breath, Shadow Breath, Aura Breath, Angel Tower) and
+    the 64-bit Cyclone/Flying Kick homing softlock (`BattleRange::range_x`).
+  - Fixed SPU memory read/write multi-wrap handling for long transfers.
+  - Fixed crashes when casting Death and Sudden Death by declaring their full retail orbit buffers.
+  - Fixed a 13-byte global buffer overflow during Dragon Gene transformations (`battle/15`).
+  - Fixed six 64-bit native crash and state-corruption bugs in Super Combo, Pilfer, Zublo, arena
+    boss battles, Beyd's training, and exiting the fishing shop.
+  - Fixed garbled Abilities menu help text (Sort, Note, Gene) and out-of-bounds table reads in
+    fishing (`area030`), Fairy Village (`commu01`), and scenario (`scena03`, `scena04`) overlays.
+  - Fixed area setup in areas whose setup data continues past its first array (areas 003, 015, 026,
+    037, 045, 050, and 094).
+  - Fixed music looping (sequence controllers 64, 98, and 99) and SPU sound bank DMA tail uploads.
+  - Fixed memory card writes so an incomplete or failed write fails cleanly without damaging the
+    existing card.
+  - Controllers connected during play now open one per frame without stalling, even if an open
+    fails.
 
 ## [0.1.1] - 2026-12-13
 
 ### Changed
 
-- Re-release with the Breath of Fire III decompilation pinned to `2d653ef`, superseding the 0.1.0
-  tag's `2e01a27` pin (writable native encounter rates). No other changes.
+- **For Players**
+  - Re-released with the *Breath of Fire III* decompilation pinned to `2d653ef` (writable native
+    encounter rates), superseding the `0.1.0` tag's `2e01a27` pin. No other changes.
 
 ## [0.1.0] - 2026-12-13
 
 ### Changed
 
-- First stable release. Bumped pinned dependencies: Breath of Fire III decompilation to `2d653ef`
-  (14 commits past the RC2 pin, including the `platform/` SDK header layout and writable native
-  encounter rates), SDL3 to 3.4.22 and minicoro to `02dad0f`. PsyZ stays at `00fb42e`, its newest
-  revision. The binary now reports version `0.1.0` instead of `0.1.0-rc.2`.
-- Inherits the RC2 changes below.
+- **For Players**
+  - First stable release. The binary now reports version `0.1.0` instead of `0.1.0-rc.2`, and
+    inherits the RC2 changes below.
+- **For Developers**
+  - Bumped pinned dependencies: *Breath of Fire III* decompilation to `2d653ef` (14 commits past the
+    RC2 pin, including the `platform/` SDK header layout and writable native encounter rates), SDL3
+    to 3.4.22, and minicoro to `02dad0f`. PsyZ stays at `00fb42e`.
 
 ## [0.1.0-rc.2] - 2026-12-13
 
 ### Changed
 
-- The loading pause after the logo is shorter. Set `BOF3_RETAIL_TITLE_TIMING=1` to keep the original
-  loading pace. The movie and title animation play at normal speed.
-- Classic now tries Vulkan first and falls back to CPU rendering through SDL if Vulkan cannot start.
-  Set `BOF3_RENDERER=software` to skip the Vulkan check.
+- **For Players**
+  - The loading pause after the logo is shorter. Set `BOF3_RETAIL_TITLE_TIMING=1` to keep the
+    original loading pace. The movie and title animation play at normal speed.
+  - Classic tries Vulkan first and falls back to CPU rendering through SDL if Vulkan cannot start.
+    Set `BOF3_RENDERER=software` to skip the Vulkan check.
 
 ### Fixed
 
-- Fixed a crash when the save diary fills all 64 bytes of the card title. The Linux check covered
-  creating a second slot, restarting, loading and overwriting it on software and Vulkan renderers.
-- Fixed a crash when the Windows logger shut down after the renderer.
-- The experimental software renderer draws the game and plays the opening video. Shading and timing
-  can differ from a console. Older CPUs may struggle to keep up.
-- Both renderers reached the new-game name screen on Linux x64. The Windows x64 build reached the
-  title screen with software rendering under Wine. A full playthrough and tests on older physical
-  hardware remain outstanding.
+- **For Players**
+  - Fixed a crash when the save diary fills all 64 bytes of the card title. Checked on Linux by
+    creating a second slot, restarting, loading, and overwriting it on both software and Vulkan
+    renderers.
+  - Fixed a crash when the Windows logger shut down after the renderer.
+  - The experimental software renderer draws the game and plays the opening video. Shading and
+    timing can differ from a console, and older CPUs may struggle to keep up.
+  - Both renderers reached the new-game name screen on Linux x64, and the Windows x64 build reached
+    the title screen with software rendering under Wine. A full playthrough and tests on older
+    physical hardware remain outstanding.
 
 ## [0.1.0-rc.1] - 2026-12-13
 
 ### Added
 
-- Classic builds from a standalone C++23 source tree with pinned public dependencies.
-- The desktop launcher accepts a US CUE, a raw Mode 2 data track or an extracted disc folder.
-- The Linux and Windows x64 builds use standard controls, a 4:3 view and native memory cards.
-- The current video backend needs Vulkan. Timing, sound and video can differ from a console. The
-  opening has been tested. Full campaign coverage is still in progress.
+- **For Players**
+  - The desktop launcher accepts a US CUE, a raw Mode 2 data track, or an extracted disc folder.
+  - Linux and Windows x64 builds use standard controls, a 4:3 view, and native memory cards.
+  - The current video backend needs Vulkan. Timing, sound, and video can differ from a console. The
+    opening has been tested; full campaign coverage is still in progress.
+- **For Developers**
+  - Classic builds from a standalone C++23 source tree with pinned public dependencies.
 
 [0.1.0]: https://github.com/raulcorreia7/bof3-classic/releases/tag/v0.1.0
 [0.1.0-rc.1]: https://github.com/raulcorreia7/bof3-classic/releases/tag/v0.1.0-rc.1
@@ -322,7 +365,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [0.2.2]: https://github.com/raulcorreia7/bof3-classic/releases/tag/v0.2.2
 [0.3.0]: https://github.com/raulcorreia7/bof3-classic/releases/tag/v0.3.0
 [0.3.1]: https://github.com/raulcorreia7/bof3-classic/releases/tag/v0.3.1
-[0.3.2]: https://github.com/raulcorreia7/bof3-classic/compare/v0.2.1...v0.3.2
+[0.3.2]: https://github.com/raulcorreia7/bof3-classic/releases/tag/v0.3.2
 [0.4.0]: https://github.com/raulcorreia7/bof3-classic/compare/v0.3.2...v0.4.0
 [0.4.1]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.0...v0.4.1
 [0.4.2]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.1...v0.4.2
