@@ -18,7 +18,6 @@ enum class RendererMode : std::uint8_t
 {
     Auto,
     Vulkan,
-    OpenGLES,
     Software,
 };
 

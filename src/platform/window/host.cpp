@@ -240,12 +240,6 @@ IHostVideo& HostVideo() noexcept
 
 namespace
 {
-#ifdef __ANDROID__
-constexpr const char* kHardwareGlDriver = "opengles2";
-#else
-constexpr const char* kHardwareGlDriver = "opengl";
-#endif
-
 RendererMode ResolveRequestedRenderer(bool& valid)
 {
     valid = true;
@@ -261,8 +255,7 @@ RendererMode ResolveRequestedRenderer(bool& valid)
     RendererMode mode = RendererMode::Auto;
     if (!ParseRendererMode(setting, mode))
     {
-        s_host.last_init_error =
-            "BOF3_RENDERER must be auto, vulkan, opengles, gles, opengl or software.";
+        s_host.last_init_error = "BOF3_RENDERER must be auto, vulkan or software.";
         valid = false;
         return RendererMode::Auto;
     }
@@ -327,11 +320,6 @@ bool ParseRendererMode(std::string_view value, RendererMode& out) noexcept
         out = RendererMode::Vulkan;
         return true;
     }
-    if (eq_ci(trimmed, "opengles") || eq_ci(trimmed, "gles") || eq_ci(trimmed, "opengl"))
-    {
-        out = RendererMode::OpenGLES;
-        return true;
-    }
     if (eq_ci(trimmed, "software"))
     {
         out = RendererMode::Software;
@@ -376,19 +364,7 @@ static bool InitRenderer()
         {
             return false;
         }
-        core::Log::Warn("video", "Vulkan unavailable, trying hardware OpenGL ES/OpenGL rendering");
-    }
-    if (mode == RendererMode::Auto || mode == RendererMode::OpenGLES)
-    {
-        if (TryInitSdlVideoBackend(kHardwareGlDriver, "hardware OpenGL",
-                                   mode == RendererMode::OpenGLES))
-        {
-            return true;
-        }
-        if (mode == RendererMode::OpenGLES)
-        {
-            return false;
-        }
+        core::Log::Warn("video", "Vulkan unavailable, trying software rendering");
     }
     return TryInitSdlVideoBackend("software", "software", mode == RendererMode::Software);
 }

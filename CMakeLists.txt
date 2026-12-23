@@ -98,6 +98,8 @@ foreach(
         SDL_POWER
         SDL_HAPTIC
         SDL_KMSDRM
+        SDL_OPENGL
+        SDL_OPENGLES
         SDL_RENDER_GPU
         SDL_RENDER_VULKAN
         SDL_DISKAUDIO
