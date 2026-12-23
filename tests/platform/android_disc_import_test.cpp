@@ -14,13 +14,45 @@
 #include <string>
 #include <string_view>
 #include <system_error>
-#include <unistd.h>
+#if defined(_WIN32)
+  #include <io.h>
+  #include <process.h>
+#else
+  #include <unistd.h>
+#endif
 #include <vector>
 #include <zlib.h>
 
 namespace
 {
 namespace fs = std::filesystem;
+
+int CurrentPid() noexcept
+{
+#if defined(_WIN32)
+    return ::_getpid();
+#else
+    return ::getpid();
+#endif
+}
+
+int OpenReadOnly(const fs::path& path) noexcept
+{
+#if defined(_WIN32)
+    return ::_open(path.string().c_str(), _O_RDONLY | _O_BINARY);
+#else
+    return ::open(path.c_str(), O_RDONLY);
+#endif
+}
+
+void CloseFd(int fd) noexcept
+{
+#if defined(_WIN32)
+    (void)::_close(fd);
+#else
+    (void)::close(fd);
+#endif
+}
 
 constexpr std::string_view kRedumpCue = "Breath of Fire III (USA).cue";
 constexpr std::string_view kRedumpTrack1 = "Breath of Fire III (USA) (Track 1).bin";
@@ -34,7 +66,7 @@ struct TempDir
     {
         const fs::path base =
             fs::temp_directory_path() /
-            ("bof3_android_disc_test_" + std::string(tag) + "_" + std::to_string(::getpid()));
+            ("bof3_android_disc_test_" + std::string(tag) + "_" + std::to_string(CurrentPid()));
         std::error_code ec;
         fs::remove_all(base, ec);
         fs::create_directories(base, ec);
@@ -64,7 +96,7 @@ struct UniqueFd
     {
         if (fd >= 0)
         {
-            (void)::close(fd);
+            CloseFd(fd);
         }
     }
 };
@@ -239,7 +271,8 @@ void TestEmptyAndCounts()
     WriteText(root.path / "mods" / ".DS_Store", "ignored");
 
     bof3_android_disc_status status{};
-    Expect(bof3_android_disc_inspect(root.path.c_str(), &status) == 0, "inspect empty succeeds");
+    Expect(bof3_android_disc_inspect(root.path.string().c_str(), &status) == 0,
+           "inspect empty succeeds");
     Expect(status.installed == 0, "empty not installed");
     Expect(status.redump_exact == 0, "empty not redump_exact");
     Expect(status.save_count == 2, "save count == 2");
@@ -259,15 +292,16 @@ void TestRedumpDamagedCueGuard()
     WriteText(disc / kRedumpTrack2, "bad track 2");
 
     bof3_android_disc_status status{};
-    Expect(bof3_android_disc_inspect(root.path.c_str(), &status) == 0, "inspect damaged succeeds");
+    Expect(bof3_android_disc_inspect(root.path.string().c_str(), &status) == 0,
+           "inspect damaged succeeds");
     Expect(status.installed == 0, "damaged Redump must not be treated as custom CUE");
     Expect(status.redump_exact == 0, "damaged Redump not exact");
     Expect(status.present_tracks == 3, "damaged Redump present_tracks == 3");
     Expect(std::string_view(status.format_label) == "Redump US", "damaged format Redump US");
 
     std::array<char, 256> err{};
-    Expect(bof3_android_disc_verify(root.path.c_str(), nullptr, nullptr, err.data(), err.size()) !=
-               0,
+    Expect(bof3_android_disc_verify(root.path.string().c_str(), nullptr, nullptr, err.data(),
+                                    err.size()) != 0,
            "verify damaged Redump fails");
     Expect(err[0] != '\0', "verify damaged Redump reports error");
 }
@@ -285,8 +319,8 @@ void TestCustomCueCaseMismatchImportAndVerify()
                         "  TRACK 01 MODE2/2352\r\n");
     WriteText(bin_path, "dummy binary sector data");
 
-    const UniqueFd cue_fd(::open(cue_path.c_str(), O_RDONLY));
-    const UniqueFd bin_fd(::open(bin_path.c_str(), O_RDONLY));
+    const UniqueFd cue_fd(OpenReadOnly(cue_path));
+    const UniqueFd bin_fd(OpenReadOnly(bin_path));
     Expect(cue_fd.fd >= 0 && bin_fd.fd >= 0, "open custom cue+bin fds");
 
     const std::array<bof3_android_fd_entry, 2> entries = {{
@@ -296,8 +330,9 @@ void TestCustomCueCaseMismatchImportAndVerify()
 
     bof3_android_disc_status status{};
     std::array<char, 256> err{};
-    const int rc = bof3_android_disc_import_fds(app_files.c_str(), entries.data(), entries.size(),
-                                                nullptr, &status, err.data(), err.size());
+    const int rc =
+        bof3_android_disc_import_fds(app_files.string().c_str(), entries.data(), entries.size(),
+                                     nullptr, &status, err.data(), err.size());
     Expect(rc == 0, err.data());
     Expect(status.installed == 1, "custom cue installed");
     Expect(status.redump_exact == 0, "custom cue not redump");
@@ -306,12 +341,13 @@ void TestCustomCueCaseMismatchImportAndVerify()
            "track written with CUE-referenced casing");
 
     std::array<char, 512> primary{};
-    Expect(bof3_android_disc_primary_path(app_files.c_str(), primary.data(), primary.size()) == 0,
+    Expect(bof3_android_disc_primary_path(app_files.string().c_str(), primary.data(),
+                                          primary.size()) == 0,
            "primary_path succeeds");
     Expect(fs::path(primary.data()).filename() == "MyBof3.CUE", "primary_path returns MyBof3.CUE");
 
-    Expect(bof3_android_disc_verify(app_files.c_str(), nullptr, &status, err.data(), err.size()) ==
-               0,
+    Expect(bof3_android_disc_verify(app_files.string().c_str(), nullptr, &status, err.data(),
+                                    err.size()) == 0,
            err.data());
     Expect(status.installed == 1, "verified custom cue still installed");
 }
@@ -326,27 +362,28 @@ void TestSingleImagesIsoAndBfs()
         const fs::path app_files = root.path / "files";
         WriteText(src, "non-empty single disc image payload");
 
-        const UniqueFd fd(::open(src.c_str(), O_RDONLY));
+        const UniqueFd fd(OpenReadOnly(src));
         Expect(fd.fd >= 0, "open single image fd");
         const bof3_android_fd_entry entry{
             .name = filename, .parent_id = "", .depth = 0, .fd = fd.fd};
 
         bof3_android_disc_status status{};
         std::array<char, 256> err{};
-        Expect(bof3_android_disc_import_fds(app_files.c_str(), &entry, 1U, nullptr, &status,
-                                            err.data(), err.size()) == 0,
+        Expect(bof3_android_disc_import_fds(app_files.string().c_str(), &entry, 1U, nullptr,
+                                            &status, err.data(), err.size()) == 0,
                err.data());
         Expect(status.installed == 1, "single image installed");
         Expect(std::string_view(status.format_label) == expected_fmt, "single image format");
 
         std::array<char, 512> primary{};
-        Expect(bof3_android_disc_primary_path(app_files.c_str(), primary.data(), primary.size()) ==
-                   0,
+        Expect(bof3_android_disc_primary_path(app_files.string().c_str(), primary.data(),
+                                              primary.size()) == 0,
                "single image primary path");
         Expect(fs::path(primary.data()).filename() == filename, "single image primary filename");
-        Expect(bof3_android_disc_clear(app_files.c_str(), err.data(), err.size()) == 0,
+        Expect(bof3_android_disc_clear(app_files.string().c_str(), err.data(), err.size()) == 0,
                "clear installed disc");
-        Expect(bof3_android_disc_inspect(app_files.c_str(), &status) == 0 && status.installed == 0,
+        Expect(bof3_android_disc_inspect(app_files.string().c_str(), &status) == 0 &&
+                   status.installed == 0,
                "cleared disc not installed");
     }
 }
@@ -366,15 +403,15 @@ void TestZipImportCustomAndZipSlipRejection()
     });
     const fs::path zip_path = root.path / "disc.zip";
     WriteBytes(zip_path, valid_zip);
-    const UniqueFd zip_fd(::open(zip_path.c_str(), O_RDONLY));
+    const UniqueFd zip_fd(OpenReadOnly(zip_path));
     Expect(zip_fd.fd >= 0, "open valid zip fd");
 
     bof3_android_disc_status status{};
     std::array<char, 256> err{};
     const bof3_android_fd_entry valid_entry{
         .name = "disc.zip", .parent_id = "", .depth = 0, .fd = zip_fd.fd};
-    Expect(bof3_android_disc_import_fds(app_files.c_str(), &valid_entry, 1U, nullptr, &status,
-                                        err.data(), err.size()) == 0,
+    Expect(bof3_android_disc_import_fds(app_files.string().c_str(), &valid_entry, 1U, nullptr,
+                                        &status, err.data(), err.size()) == 0,
            err.data());
     Expect(status.installed == 1, "zip custom cue installed");
     Expect(std::string_view(status.format_label) == "CUE + BIN", "zip format CUE + BIN");
@@ -389,12 +426,12 @@ void TestZipImportCustomAndZipSlipRejection()
     });
     const fs::path redump_zip_path = root.path / "redump_bad.zip";
     WriteBytes(redump_zip_path, bad_redump_zip);
-    const UniqueFd redump_zip_fd(::open(redump_zip_path.c_str(), O_RDONLY));
+    const UniqueFd redump_zip_fd(OpenReadOnly(redump_zip_path));
     const bof3_android_fd_entry redump_entry{
         .name = "redump_bad.zip", .parent_id = "", .depth = 0, .fd = redump_zip_fd.fd};
     err.fill('\0');
-    Expect(bof3_android_disc_import_fds(app_files.c_str(), &redump_entry, 1U, nullptr, &status,
-                                        err.data(), err.size()) != 0,
+    Expect(bof3_android_disc_import_fds(app_files.string().c_str(), &redump_entry, 1U, nullptr,
+                                        &status, err.data(), err.size()) != 0,
            "bad redump zip rejected");
     Expect(std::string_view(err.data()).find("Wrong size") != std::string_view::npos,
            "bad redump zip error mentions Wrong size");
@@ -408,12 +445,12 @@ void TestZipImportCustomAndZipSlipRejection()
     });
     const fs::path sha_zip_path = root.path / "redump_bad_sha.zip";
     WriteBytes(sha_zip_path, sha_zip);
-    const UniqueFd sha_zip_fd(::open(sha_zip_path.c_str(), O_RDONLY));
+    const UniqueFd sha_zip_fd(OpenReadOnly(sha_zip_path));
     const bof3_android_fd_entry sha_entry{
         .name = "redump_bad_sha.zip", .parent_id = "", .depth = 0, .fd = sha_zip_fd.fd};
     err.fill('\0');
-    Expect(bof3_android_disc_import_fds(app_files.c_str(), &sha_entry, 1U, nullptr, &status,
-                                        err.data(), err.size()) != 0,
+    Expect(bof3_android_disc_import_fds(app_files.string().c_str(), &sha_entry, 1U, nullptr,
+                                        &status, err.data(), err.size()) != 0,
            "bad redump sha1 rejected");
     Expect(std::string_view(err.data()).find("Checksum mismatch") != std::string_view::npos,
            "bad redump sha1 error mentions Checksum mismatch");
@@ -424,12 +461,12 @@ void TestZipImportCustomAndZipSlipRejection()
     });
     const fs::path slip_zip_path = root.path / "slip.zip";
     WriteBytes(slip_zip_path, slip_zip);
-    const UniqueFd slip_fd(::open(slip_zip_path.c_str(), O_RDONLY));
+    const UniqueFd slip_fd(OpenReadOnly(slip_zip_path));
     const bof3_android_fd_entry slip_entry{
         .name = "slip.zip", .parent_id = "", .depth = 0, .fd = slip_fd.fd};
     err.fill('\0');
-    Expect(bof3_android_disc_import_fds(app_files.c_str(), &slip_entry, 1U, nullptr, &status,
-                                        err.data(), err.size()) != 0,
+    Expect(bof3_android_disc_import_fds(app_files.string().c_str(), &slip_entry, 1U, nullptr,
+                                        &status, err.data(), err.size()) != 0,
            "zip-slip rejected");
     Expect(std::string_view(err.data()).find("unsafe path") != std::string_view::npos,
            "zip-slip error mentions unsafe path");
@@ -441,7 +478,7 @@ void TestCancelCallback()
     const TempDir root("cancel");
     const fs::path src = root.path / "game.iso";
     WriteText(src, "payload");
-    const UniqueFd fd(::open(src.c_str(), O_RDONLY));
+    const UniqueFd fd(OpenReadOnly(src));
     const bof3_android_fd_entry entry{.name = "game.iso", .parent_id = "", .depth = 0, .fd = fd.fd};
 
     const bof3_android_disc_callbacks cb{
@@ -450,8 +487,8 @@ void TestCancelCallback()
         .is_cancelled = [](void*) noexcept { return 1; },
     };
     std::array<char, 256> err{};
-    Expect(bof3_android_disc_import_fds((root.path / "files").c_str(), &entry, 1U, &cb, nullptr,
-                                        err.data(), err.size()) != 0,
+    Expect(bof3_android_disc_import_fds((root.path / "files").string().c_str(), &entry, 1U, &cb,
+                                        nullptr, err.data(), err.size()) != 0,
            "cancelled import fails");
     Expect(std::string_view(err.data()).find("cancelled") != std::string_view::npos,
            "cancelled error text");
