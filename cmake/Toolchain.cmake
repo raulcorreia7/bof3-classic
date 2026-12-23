@@ -129,7 +129,7 @@ if(CMAKE_GENERATOR MATCHES "Ninja" AND NOT CMAKE_JOB_POOLS)
     elseif(_bof3_link_jobs GREATER 8)
         set(_bof3_link_jobs 8)
     endif()
-    set(CMAKE_JOB_POOLS "link=${_bof3_link_jobs}")
+    set_property(GLOBAL APPEND PROPERTY JOB_POOLS "link=${_bof3_link_jobs}")
     set(CMAKE_JOB_POOL_LINK link)
 endif()
 
