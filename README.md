@@ -110,7 +110,7 @@ compiler and build target.
 
 ## Requirements
 
-To play, you need your US disc and a release for Linux x64, Windows (x64 or x86), macOS arm64, or
+To play, you need your US disc and a release for Linux x64, Windows x64, macOS arm64, or
 Android. We don't publish Linux ARM64 or macOS x64 builds. Vulkan is optional: Classic falls back to
 OpenGL ES on Android and web builds, or to software rendering. The Linux x64 archive runs on Steam Deck (SteamOS 3.8+, desktop or Game Mode
 via Add a Non-Steam Game).

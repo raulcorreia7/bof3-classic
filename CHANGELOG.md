@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **For Developers**
+  - Trimmed the release workflow to the four shipped platforms (`linux-x64`, `windows-x64`,
+    `macos-arm64` and Android `arm64-v8a`): removed the `windows-x86` desktop target, the Android
+    `x86_64` APK and the `windows-msvc-wine` job, and updated publish verification to match.
+
 ## [0.4.11] - 2026-12-23
 
 ### Fixed

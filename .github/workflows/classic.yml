@@ -65,11 +65,6 @@ jobs:
                   "runner": runner("WINDOWS", "windows-2025", "Windows x64"),
                   "shell": "msys2 {0}",
               },
-              {
-                  "target": "windows-x86",
-                  "runner": "windows-2025",
-                  "shell": "msys2 {0}",
-              },
           ]
           macos_runner = runner("MACOS", "macos-latest", "macOS arm64")
           entries.extend([{"target": "macos-arm64", "runner": macos_runner, "shell": "bash"}])
@@ -167,18 +162,6 @@ jobs:
             mingw-w64-x86_64-glslang mingw-w64-x86_64-python
             mingw-w64-x86_64-python-yaml
 
-      - name: Install MinGW-w64 build tools (Windows x86)
-        if: runner.os == 'Windows' && matrix.target == 'windows-x86'
-        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
-        with:
-          msystem: MINGW32
-          cache: true
-          install: >-
-            git mingw-w64-i686-gcc mingw-w64-i686-binutils
-            mingw-w64-i686-cmake mingw-w64-i686-ninja
-            mingw-w64-x86_64-glslang mingw-w64-x86_64-python
-            mingw-w64-x86_64-python-yaml
-
       - name: Configure Release
         if: steps.host.outputs.native == 'true'
         run: |
@@ -192,13 +175,6 @@ jobs:
               )
               ;;
             macos-arm64) args+=(-DCMAKE_OSX_ARCHITECTURES=arm64) ;;
-            windows-x86)
-              args+=(
-                '-DCMAKE_C_FLAGS=-march=i686 -mtune=generic'
-                '-DCMAKE_CXX_FLAGS=-march=i686 -mtune=generic'
-                '-DCMAKE_ASM_FLAGS=-march=i686 -mtune=generic'
-              )
-              ;;
           esac
           case "$RUNNER_OS" in
             Linux) python=/usr/bin/python3 ;;
@@ -208,9 +184,6 @@ jobs:
               ;;
             Windows)
               python="$(cygpath -am /mingw64/bin/python.exe)"
-              if [ "$TARGET" = windows-x86 ]; then
-                export PATH="$PATH:/mingw64/bin"
-              fi
               ;;
           esac
           cmake -S . -B build -G Ninja "${args[@]}" "-DPython3_EXECUTABLE=$python"
@@ -220,9 +193,6 @@ jobs:
         run: |
           set -e
           jobs="${CMAKE_BUILD_PARALLEL_LEVEL:-3}"
-          if [ "$TARGET" = windows-x86 ]; then
-            export PATH="$PATH:/mingw64/bin"
-          fi
           cmake --build build --parallel "$jobs"
           ctest --test-dir build --output-on-failure --no-tests=error --timeout 120
 
@@ -322,9 +292,8 @@ jobs:
                   lipo "$macho" -verify_arch arm64
                 done
                 ;;
-              windows-x64|windows-x86)
+              windows-x64)
                 pe_arch="i386:x86-64"
-                if [ "$TARGET" = windows-x86 ]; then pe_arch="i386"; fi
                 for pe in "$binary" "$game_mod"; do
                   header="$(objdump -f "$pe")"
                   grep -Fq "architecture: $pe_arch" <<<"$header"
@@ -415,91 +384,24 @@ jobs:
         run: make android-test
       - name: Build Classic Android arm64 APK
         run: make android JOBS=2 ANDROID_ABI=arm64-v8a ANDROID_BUILD_DIR=build/android-arm64-v8a
-      - name: Build Classic Android x86_64 APK
-        run: make android JOBS=2 ANDROID_ABI=x86_64 ANDROID_BUILD_DIR=build/android-x86_64
       - name: Collect APKs
         run: |
-          mkdir -p build/android-dist build/android-dist-x86_64
+          mkdir -p build/android-dist
           cp build/android-arm64-v8a/bof3-classic-arm64-v8a-*.apk build/android-dist/
-          cp build/android-x86_64/bof3-classic-x86_64-*.apk build/android-dist-x86_64/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bof3-classic-android-arm64
           path: build/android-dist/*.apk
           if-no-files-found: error
           retention-days: 30
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: bof3-classic-android-x86_64
-          path: build/android-dist-x86_64/*.apk
-          if-no-files-found: error
-          retention-days: 30
-
-  windows-msvc-wine:
-    runs-on: >-
-      ${{
-        (github.event_name != 'pull_request_target'
-          && github.actor == github.repository_owner
-          && (github.event_name != 'pull_request'
-            || github.event.pull_request.head.repo.full_name == github.repository)
-          && vars.USE_GITHUB_HOSTED_RUNNERS != 'true'
-          && vars.SELF_HOSTED_MSVC_RUNNER != '')
-        && vars.SELF_HOSTED_MSVC_RUNNER
-        || 'windows-2025'
-      }}
-    timeout-minutes: 45
-    env:
-      SDL_VIDEO_DRIVER: offscreen
-      SDL_AUDIO_DRIVER: dummy
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: true
-          persist-credentials: false
-      - name: Check licensed MSVC toolchain is mounted
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          test -d /opt/msvc/bin/x64 || {
-            echo "::error title=Licensed MSVC tree missing::Mount the licensed MSVC toolchain at /opt/msvc." >&2
-            exit 1
-          }
-      - name: Configure, build and test (windows-x64-msvc-wine)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          export PATH="/opt/msvc/bin/x64:$PATH"
-          cmake --preset windows-x64-msvc-wine
-          cmake --build --preset windows-x64-msvc-wine --target all
-          cmake --build --preset windows-x64-msvc-wine --target all_verify_interface_header_sets
-          ctest --preset windows-x64-msvc-wine --output-on-failure --no-tests=error --timeout 120
-      - name: Configure, build and test (native Windows MSVC fallback)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $install = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (-not $install) { throw "Visual Studio C++ build tools not found." }
-          $vcvars = Join-Path $install "VC\Auxiliary\Build\vcvars64.bat"
-          cmd /c "`"$vcvars`" && set" | ForEach-Object {
-            if ($_ -match "^([^=]+)=(.*)$") {
-              [Environment]::SetEnvironmentVariable($matches[1], $matches[2], "Process")
-            }
-          }
-          python -m venv build/py
-          build/py/Scripts/python.exe -m pip install --no-warn-script-location pyyaml
-          cmake --preset windows-x64-msvc -DPython3_EXECUTABLE="$PWD/build/py/Scripts/python.exe"
-          cmake --build --preset windows-x64-msvc --target all all_verify_interface_header_sets
-          ctest --preset windows-x64-msvc --output-on-failure --no-tests=error --timeout 120
 
   publish:
-    needs: [build, android, windows-msvc-wine]
+    needs: [build, android]
     if: >-
       ${{
         !cancelled()
         && startsWith(github.ref, 'refs/tags/v')
         && needs.build.result == 'success'
-        && (needs.windows-msvc-wine.result == 'success' || needs.windows-msvc-wine.result == 'skipped')
         && (needs.android.result == 'success' || needs.android.result == 'skipped')
       }}
     runs-on: >-
@@ -540,7 +442,6 @@ jobs:
           fi
           if [ "${{ needs.android.result }}" = success ]; then
             compgen -G 'bof3-classic-*arm64-v8a-*.apk' >/dev/null || { echo "Missing Android arm64 APK" >&2; exit 1; }
-            compgen -G 'bof3-classic-*x86_64-*.apk' >/dev/null || { echo "Missing Android x86_64 APK" >&2; exit 1; }
           fi
           sha256sum "${files[@]}" | tee SHA256SUMS.txt
           sha256sum --check --ignore-missing SHA256SUMS.txt
@@ -564,7 +465,7 @@ jobs:
           for entry in \
             linux-x64:"Linux x64" \
             macos-arm64:"macOS arm64" \
-            windows-x86:"Windows x86" windows-x64:"Windows x64"
+            windows-x64:"Windows x64"
           do
             target="${entry%%:*}"
             name="${entry#*:}"
@@ -580,7 +481,7 @@ jobs:
               fi
             fi
           done
-          if compgen -G 'bof3-classic-*arm64-v8a-*.apk' >/dev/null || compgen -G 'bof3-classic-*x86_64-*.apk' >/dev/null; then
+          if compgen -G 'bof3-classic-*arm64-v8a-*.apk' >/dev/null; then
             platforms="${platforms:+$platforms, }Android"
           fi
           {
