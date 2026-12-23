@@ -49,13 +49,9 @@ public final class Game extends SDLActivity {
 
     private static String safeRenderer(Intent intent) {
         if (intent == null) {
-            return "auto";
+            return "vulkan";
         }
-        String raw = intent.getStringExtra(EXTRA_RENDERER);
-        if ("vulkan".equals(raw) || "opengles".equals(raw) || "software".equals(raw)) {
-            return raw;
-        }
-        return "auto";
+        return Disc.sanitizeRendererMode(intent.getStringExtra(EXTRA_RENDERER));
     }
 
     private void applyImmersiveCutout() {
