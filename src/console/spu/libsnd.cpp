@@ -4,14 +4,13 @@
 #undef _Static_assert
 #include <psyz.h>
 
-#include <libsnd.h>
-#include <libspu.h>
-
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <libsnd.h>
+#include <libspu.h>
 #include <span>
 
 // NOLINTBEGIN(readability-identifier-naming, bugprone-reserved-identifier)
@@ -192,9 +191,9 @@ constexpr std::array<ControlSlotMapping, 8> kControlSlots = {{
         octave -= 1;
     }
     const int clamped_step = std::clamp(step, 0, kPitchStepsPerSemitone - 1);
-    const size_t table_index = static_cast<size_t>(semitone) *
-                                   static_cast<size_t>(kPitchStepsPerSemitone) +
-                               static_cast<size_t>(clamped_step);
+    const size_t table_index =
+        static_cast<size_t>(semitone) * static_cast<size_t>(kPitchStepsPerSemitone) +
+        static_cast<size_t>(clamped_step);
     unsigned int pitch = kPitchTable[table_index];
     const int shift = octave - kReferenceOctave;
     if (shift > 0)
@@ -275,7 +274,8 @@ void ApplyLevels(int voice, int volume, int pan)
     unsigned int right = scale;
     if (v->seq_sep_no != kSelfSep)
     {
-        const auto access = static_cast<int16_t>(static_cast<unsigned int>(v->seq_sep_no) & kByteMask);
+        const auto access =
+            static_cast<int16_t>(static_cast<unsigned int>(v->seq_sep_no) & kByteMask);
         const auto seq = static_cast<int16_t>(v->seq_sep_no >> kByteShift);
         const SeqStruct* score = Score(access, seq);
         left = scale * score->voll / kMaxMidiValue;
@@ -426,8 +426,8 @@ void RunEvent(int16_t access, int16_t seq)
             access, seq, static_cast<uint8_t>(ReadByte(score)));
         break;
     case kMidiProgram:
-        reinterpret_cast<ByteEventFn>(SsFCALL.programchange)(
-            access, seq, static_cast<uint8_t>(ReadByte(score)));
+        reinterpret_cast<ByteEventFn>(SsFCALL.programchange)(access, seq,
+                                                             static_cast<uint8_t>(ReadByte(score)));
         break;
     case kMidiPressure:
         (void)ReadByte(score);
@@ -472,540 +472,568 @@ void StartRamp(short start, short end, short time, short& current, short& target
 // NOLINTBEGIN(readability-identifier-naming, bugprone-reserved-identifier)
 extern "C"
 {
-
-unsigned short note2pitch(void)
-{
-    const int semitones =
-        static_cast<short>(_svm_cur.note + (kMidiMiddleC - _svm_cur.tone_center));
-    const int step = _svm_cur.tone_shift / kPitchShiftDivisor;
-    return PitchFromSemitones(semitones, step);
-}
-
-unsigned short note2pitch2(unsigned short note, unsigned short fine)
-{
-    const int tone = _svm_cur.tone + (_svm_cur.fake_program * kMaxTonesPerProgram);
-    int step = (fine + _svm_tn[tone].shift) / kPitchShiftDivisor;
-    int octave_base = 0;
-    if (step >= kPitchStepsPerSemitone)
+    unsigned short note2pitch(void)
     {
-        octave_base = 1;
-        step -= kPitchStepsPerSemitone;
+        const int semitones =
+            static_cast<short>(_svm_cur.note + (kMidiMiddleC - _svm_cur.tone_center));
+        const int step = _svm_cur.tone_shift / kPitchShiftDivisor;
+        return PitchFromSemitones(semitones, step);
     }
-    const int semitones = static_cast<short>(octave_base + (note + kMidiMiddleC - _svm_tn[tone].center));
-    return PitchFromSemitones(semitones, step);
-}
 
-void _SsInit(void)
-{
-    _svm_sreg = reinterpret_cast<SPU_RXX*>(_spu_RXX);
-    Psyz_SpuBindExternalRegs(reinterpret_cast<unsigned short*>(_spu_RXX));
-    Psx_SpuSetMusicVoiceMask(0);
-    for (int i = 0; i < NUM_VOICES; ++i)
+    unsigned short note2pitch2(unsigned short note, unsigned short fine)
     {
-        WriteSpuWords(static_cast<unsigned int>(i) * kSpuVoiceStrideBytes, kDefaultVoiceRegs);
-    }
-    WriteSpuWords(kSpuCommonBaseOffset, kDefaultStateRegs);
-    std::memset(_ss_spu_vm_rec, 0, sizeof(_ss_spu_vm_rec));
-    _SsVmInit(NUM_VOICES);
-    CoreMemorySet(_SsMarkCallback, 0, sizeof(_SsMarkCallback));
-    s_nrpn.fill({});
-    s_damper_mask.fill({});
-    s_voice_damper_deferred.fill(0);
-    _svm_envx_ptr = 0;
-    _autovol = nullptr;
-    _autopan = nullptr;
-    _spu_isCalled = 0;
-    _svm_auto_kof_mode = 0;
-    VBLANK_MINUS = kDefaultVblankRate;
-    _snd_openflag = 0;
-    _snd_ev_flag = 0;
-}
-
-void _SsNoteOn(short access, short seq, unsigned char note, unsigned char vel)
-{
-    SeqStruct* score = Score(access, seq);
-    const short sep = MakeSeqSep(access, seq);
-    const int channel = score->channel_idx;
-    const int prog = score->programs[channel];
-
-    if (vel == 0)
-    {
-        const bool damper_on =
-            ValidScoreIndex(access, seq) &&
-            ((s_damper_mask[static_cast<size_t>(access)][static_cast<size_t>(seq)] &
-              static_cast<uint16_t>(1U << channel)) != 0U);
-        for (int i = 0; i < _SsVmMaxVoice; ++i)
+        const int tone = _svm_cur.tone + (_svm_cur.fake_program * kMaxTonesPerProgram);
+        int step = (fine + _svm_tn[tone].shift) / kPitchShiftDivisor;
+        int octave_base = 0;
+        if (step >= kPitchStepsPerSemitone)
         {
-            const SpuVoice* v = &_svm_voice[i];
-            if (v->note != note || v->prog != prog || v->seq_sep_no != sep ||
-                v->vabId != score->vab_id || v->pad4[0] != channel)
+            octave_base = 1;
+            step -= kPitchStepsPerSemitone;
+        }
+        const int semitones =
+            static_cast<short>(octave_base + (note + kMidiMiddleC - _svm_tn[tone].center));
+        return PitchFromSemitones(semitones, step);
+    }
+
+    void _SsInit(void)
+    {
+        _svm_sreg = reinterpret_cast<SPU_RXX*>(_spu_RXX);
+        Psyz_SpuBindExternalRegs(reinterpret_cast<unsigned short*>(_spu_RXX));
+        Psx_SpuSetMusicVoiceMask(0);
+        for (int i = 0; i < NUM_VOICES; ++i)
+        {
+            WriteSpuWords(static_cast<unsigned int>(i) * kSpuVoiceStrideBytes, kDefaultVoiceRegs);
+        }
+        WriteSpuWords(kSpuCommonBaseOffset, kDefaultStateRegs);
+        std::memset(_ss_spu_vm_rec, 0, sizeof(_ss_spu_vm_rec));
+        _SsVmInit(NUM_VOICES);
+        CoreMemorySet(_SsMarkCallback, 0, sizeof(_SsMarkCallback));
+        s_nrpn.fill({});
+        s_damper_mask.fill({});
+        s_voice_damper_deferred.fill(0);
+        _svm_envx_ptr = 0;
+        _autovol = nullptr;
+        _autopan = nullptr;
+        _spu_isCalled = 0;
+        _svm_auto_kof_mode = 0;
+        VBLANK_MINUS = kDefaultVblankRate;
+        _snd_openflag = 0;
+        _snd_ev_flag = 0;
+    }
+
+    void _SsNoteOn(short access, short seq, unsigned char note, unsigned char vel)
+    {
+        SeqStruct* score = Score(access, seq);
+        const short sep = MakeSeqSep(access, seq);
+        const int channel = score->channel_idx;
+        const int prog = score->programs[channel];
+
+        if (vel == 0)
+        {
+            const bool damper_on =
+                ValidScoreIndex(access, seq) &&
+                ((s_damper_mask[static_cast<size_t>(access)][static_cast<size_t>(seq)] &
+                  static_cast<uint16_t>(1U << channel)) != 0U);
+            for (int i = 0; i < _SsVmMaxVoice; ++i)
+            {
+                const SpuVoice* v = &_svm_voice[i];
+                if (v->note != note || v->prog != prog || v->seq_sep_no != sep ||
+                    v->vabId != score->vab_id || v->pad4[0] != channel)
+                {
+                    continue;
+                }
+                if (damper_on)
+                {
+                    s_voice_damper_deferred[static_cast<size_t>(i)] = 1;
+                }
+                else
+                {
+                    VoiceKeyOff(i);
+                }
+            }
+            return;
+        }
+        if (_SsVmVSetUp(score->vab_id, static_cast<short>(prog)) != 0)
+        {
+            return;
+        }
+        for (int tone = 0; tone < _svm_pg[prog].tones; ++tone)
+        {
+            const int tn = _svm_cur.fake_program * kMaxTonesPerProgram + tone;
+            if (note < _svm_tn[tn].min || note > _svm_tn[tn].max || _svm_tn[tn].vag == 0)
             {
                 continue;
             }
-            if (damper_on)
+            _svm_cur.seq_sep_no = sep;
+            _svm_cur.note = static_cast<char>(note);
+            _svm_cur.fine = 0;
+            _svm_cur.tone = static_cast<char>(tone);
+            _svm_cur.pan = static_cast<char>(score->panpot[channel]);
+            _svm_cur.volume = static_cast<char>(vel * score->vol[channel] / kMaxMidiValue);
+            _svm_cur.mvol = static_cast<char>(_svm_pg[prog].mvol);
+            _svm_cur.mpan = static_cast<char>(_svm_pg[prog].mpan);
+            _svm_cur.prog_tones = static_cast<char>(_svm_pg[prog].tones);
+            _svm_cur.tone_prior = static_cast<char>(_svm_tn[tn].prior);
+            _svm_cur.tone_vag_idx = _svm_tn[tn].vag;
+            _svm_cur.tone_vol = static_cast<char>(_svm_tn[tn].vol);
+            _svm_cur.tone_pan = static_cast<char>(_svm_tn[tn].pan);
+            _svm_cur.tone_center = static_cast<char>(_svm_tn[tn].center);
+            _svm_cur.tone_shift = _svm_tn[tn].shift;
+            _svm_cur.tone_mode = _svm_tn[tn].mode;
+            _svm_cur.tone_min = static_cast<char>(_svm_tn[tn].min);
+            _svm_cur.tone_max = static_cast<char>(_svm_tn[tn].max);
+            const int voice = static_cast<int>(static_cast<unsigned char>(_SsVmAlloc(0)));
+            if (voice >= _SsVmMaxVoice || !ValidVoiceIndex(voice))
             {
-                s_voice_damper_deferred[static_cast<size_t>(i)] = 1;
+                continue;
+            }
+            _svm_cur.voice = static_cast<short>(voice);
+            _svm_voice[voice].seq_sep_no = sep;
+            _svm_voice[voice].vabId = score->vab_id;
+            _svm_voice[voice].fake_program =
+                static_cast<s16>(static_cast<unsigned char>(_svm_cur.fake_program));
+            _svm_voice[voice].prog = static_cast<s16>(prog);
+            _svm_voice[voice].vag_idx = _svm_cur.tone_vag_idx;
+            _svm_voice[voice].tone = static_cast<s16>(tone);
+            _svm_voice[voice].note = note;
+            _svm_voice[voice].voll1 = vel;
+            _svm_voice[voice].pan = static_cast<char>(score->panpot[channel]);
+            _svm_voice[voice].pad4[0] = static_cast<u8>(channel);
+            _svm_voice[voice].unk1b = kDefaultVoiceFlags;
+            s_voice_damper_deferred[static_cast<size_t>(voice)] = 0;
+            _SsVmDoAllocate();
+            Psx_SpuMarkNextKeyOnMusic(voice);
+            if (_svm_cur.tone_vag_idx == kNoiseVagIndex)
+            {
+                vmNoiseOn(static_cast<char>(voice));
             }
             else
+            {
+                _SsVmKeyOnNow(1, note2pitch2(note, 0));
+            }
+        }
+    }
+
+    void _SsSetProgramChange(short access, short seq, unsigned char prog)
+    {
+        SeqStruct* score = Score(access, seq);
+        score->programs[score->channel_idx] = prog;
+    }
+
+    void _SsSetPitchBend(short access, short seq)
+    {
+        SeqStruct* score = Score(access, seq);
+        const int lsb = ReadByte(score);
+        const int bend = ((ReadByte(score) << 7) | lsb) - kBendCenter;
+        const int channel = score->channel_idx;
+        const short sep = MakeSeqSep(access, seq);
+
+        for (int i = 0; i < _SsVmMaxVoice; ++i)
+        {
+            if (!IsChannelVoice(i, sep, channel) ||
+                _SsVmVSetUp(_svm_voice[i].vabId, _svm_voice[i].prog) != 0)
+            {
+                continue;
+            }
+            _svm_cur.tone = static_cast<char>(_svm_voice[i].tone);
+            const int tn = _svm_cur.fake_program * kMaxTonesPerProgram + _svm_cur.tone;
+            const int range = bend >= 0 ? _svm_tn[tn].pbmax : _svm_tn[tn].pbmin;
+            int total = _svm_voice[i].note * kBendFinePerSemitone +
+                        bend * range * kBendFinePerSemitone / kBendCenter;
+            if (total < 0)
+            {
+                total = 0;
+            }
+            _svm_sreg_buf[i].pitch =
+                note2pitch2(static_cast<unsigned short>(total / kBendFinePerSemitone),
+                            static_cast<unsigned short>(total % kBendFinePerSemitone));
+            _svm_sreg_dirty[i] =
+                static_cast<char>(static_cast<uint8_t>(_svm_sreg_dirty[i]) | kSregDirtyPitchMask);
+        }
+    }
+
+    void _SsSetControlChange(short access, short seq, unsigned char cc)
+    {
+        const int slot = ControlSlot(cc);
+        const auto value = static_cast<uint8_t>(ReadByte(Score(access, seq)));
+        if (slot >= 0 && SsFCALL.control[slot] != nullptr)
+        {
+            reinterpret_cast<ByteEventFn>(SsFCALL.control[slot])(access, seq, value);
+        }
+    }
+
+    void _SsContMainVol(short access, short seq, unsigned char value)
+    {
+        SeqStruct* score = Score(access, seq);
+        score->vol[score->channel_idx] = value;
+        RefreshChannel(access, seq);
+    }
+
+    void _SsContPanpot(short access, short seq, unsigned char value)
+    {
+        SeqStruct* score = Score(access, seq);
+        const int channel = score->channel_idx;
+        const short sep = MakeSeqSep(access, seq);
+
+        score->panpot[channel] = value;
+        for (int i = 0; i < _SsVmMaxVoice; ++i)
+        {
+            if (IsChannelVoice(i, sep, channel))
+            {
+                _svm_voice[i].pan = static_cast<char>(value);
+            }
+        }
+        RefreshChannel(access, seq);
+    }
+
+    void _SsContNrpn1(short access, short seq, unsigned char value)
+    {
+        if (ValidScoreIndex(access, seq))
+        {
+            SeqNrpnState& st = s_nrpn[static_cast<size_t>(access)][static_cast<size_t>(seq)];
+            st.lsb = value;
+            st.has_lsb = true;
+            st.has_msb = false;
+        }
+    }
+
+    void _SsContNrpn2(short access, short seq, unsigned char value)
+    {
+        SeqStruct* score = Score(access, seq);
+        SeqNrpnState* st = ValidScoreIndex(access, seq)
+                               ? &s_nrpn[static_cast<size_t>(access)][static_cast<size_t>(seq)]
+                               : nullptr;
+
+        if (st != nullptr)
+        {
+            st->msb = value;
+            st->has_msb = true;
+            st->has_lsb = false;
+        }
+        if (value == kNrpnLoopStart)
+        {
+            score->loop_pos = score->seq_ptr;
+            score->unk21 = 0;
+            if (st != nullptr)
+            {
+                st->has_loop_count = false;
+            }
+        }
+        else if (value == kNrpnLoopEnd)
+        {
+            if (st != nullptr && st->has_loop_count)
+            {
+                const uint8_t count = st->loop_count;
+                if (count == 0U)
+                {
+                    return;
+                }
+                if (count < kInfiniteLoopMarker && --st->loop_count == 0U)
+                {
+                    return;
+                }
+                score->seq_ptr = score->loop_pos;
+            }
+            else
+            {
+                (void)Rewind(score);
+            }
+        }
+    }
+
+    void _SsContDamper(short access, short seq, unsigned char value)
+    {
+        const SeqStruct* score = Score(access, seq);
+        const int channel = score->channel_idx;
+        const short sep = MakeSeqSep(access, seq);
+
+        if (!ValidScoreIndex(access, seq))
+        {
+            return;
+        }
+        uint16_t& mask = s_damper_mask[static_cast<size_t>(access)][static_cast<size_t>(seq)];
+        if (value >= kMidiDamperThreshold)
+        {
+            mask |= static_cast<uint16_t>(1U << channel);
+            _svm_damper = kDamperActiveValue;
+            return;
+        }
+        mask &= static_cast<uint16_t>(~(1U << channel));
+        _svm_damper = 0;
+        for (int i = 0; i < _SsVmMaxVoice; ++i)
+        {
+            if (ValidVoiceIndex(i) && s_voice_damper_deferred[static_cast<size_t>(i)] != 0U &&
+                IsChannelVoice(i, sep, channel))
             {
                 VoiceKeyOff(i);
             }
         }
-        return;
     }
-    if (_SsVmVSetUp(score->vab_id, static_cast<short>(prog)) != 0)
+
+    void _SsContDataEntry(short access, short seq, unsigned char value)
     {
-        return;
-    }
-    for (int tone = 0; tone < _svm_pg[prog].tones; ++tone)
-    {
-        const int tn = _svm_cur.fake_program * kMaxTonesPerProgram + tone;
-        if (note < _svm_tn[tn].min || note > _svm_tn[tn].max || _svm_tn[tn].vag == 0)
+        SeqStruct* score = Score(access, seq);
+        if (!ValidScoreIndex(access, seq))
         {
-            continue;
+            return;
         }
-        _svm_cur.seq_sep_no = sep;
-        _svm_cur.note = static_cast<char>(note);
-        _svm_cur.fine = 0;
-        _svm_cur.tone = static_cast<char>(tone);
-        _svm_cur.pan = static_cast<char>(score->panpot[channel]);
-        _svm_cur.volume = static_cast<char>(vel * score->vol[channel] / kMaxMidiValue);
-        _svm_cur.mvol = static_cast<char>(_svm_pg[prog].mvol);
-        _svm_cur.mpan = static_cast<char>(_svm_pg[prog].mpan);
-        _svm_cur.prog_tones = static_cast<char>(_svm_pg[prog].tones);
-        _svm_cur.tone_prior = static_cast<char>(_svm_tn[tn].prior);
-        _svm_cur.tone_vag_idx = _svm_tn[tn].vag;
-        _svm_cur.tone_vol = static_cast<char>(_svm_tn[tn].vol);
-        _svm_cur.tone_pan = static_cast<char>(_svm_tn[tn].pan);
-        _svm_cur.tone_center = static_cast<char>(_svm_tn[tn].center);
-        _svm_cur.tone_shift = _svm_tn[tn].shift;
-        _svm_cur.tone_mode = _svm_tn[tn].mode;
-        _svm_cur.tone_min = static_cast<char>(_svm_tn[tn].min);
-        _svm_cur.tone_max = static_cast<char>(_svm_tn[tn].max);
-        const int voice = static_cast<int>(static_cast<unsigned char>(_SsVmAlloc(0)));
-        if (voice >= _SsVmMaxVoice || !ValidVoiceIndex(voice))
-        {
-            continue;
-        }
-        _svm_cur.voice = static_cast<short>(voice);
-        _svm_voice[voice].seq_sep_no = sep;
-        _svm_voice[voice].vabId = score->vab_id;
-        _svm_voice[voice].fake_program =
-            static_cast<s16>(static_cast<unsigned char>(_svm_cur.fake_program));
-        _svm_voice[voice].prog = static_cast<s16>(prog);
-        _svm_voice[voice].vag_idx = _svm_cur.tone_vag_idx;
-        _svm_voice[voice].tone = static_cast<s16>(tone);
-        _svm_voice[voice].note = note;
-        _svm_voice[voice].voll1 = vel;
-        _svm_voice[voice].pan = static_cast<char>(score->panpot[channel]);
-        _svm_voice[voice].pad4[0] = static_cast<u8>(channel);
-        _svm_voice[voice].unk1b = kDefaultVoiceFlags;
-        s_voice_damper_deferred[static_cast<size_t>(voice)] = 0;
-        _SsVmDoAllocate();
-        Psx_SpuMarkNextKeyOnMusic(voice);
-        if (_svm_cur.tone_vag_idx == kNoiseVagIndex)
-        {
-            vmNoiseOn(static_cast<char>(voice));
-        }
-        else
-        {
-            _SsVmKeyOnNow(1, note2pitch2(note, 0));
-        }
-    }
-}
-
-void _SsSetProgramChange(short access, short seq, unsigned char prog)
-{
-    SeqStruct* score = Score(access, seq);
-    score->programs[score->channel_idx] = prog;
-}
-
-void _SsSetPitchBend(short access, short seq)
-{
-    SeqStruct* score = Score(access, seq);
-    const int lsb = ReadByte(score);
-    const int bend = ((ReadByte(score) << 7) | lsb) - kBendCenter;
-    const int channel = score->channel_idx;
-    const short sep = MakeSeqSep(access, seq);
-
-    for (int i = 0; i < _SsVmMaxVoice; ++i)
-    {
-        if (!IsChannelVoice(i, sep, channel) ||
-            _SsVmVSetUp(_svm_voice[i].vabId, _svm_voice[i].prog) != 0)
-        {
-            continue;
-        }
-        _svm_cur.tone = static_cast<char>(_svm_voice[i].tone);
-        const int tn = _svm_cur.fake_program * kMaxTonesPerProgram + _svm_cur.tone;
-        const int range = bend >= 0 ? _svm_tn[tn].pbmax : _svm_tn[tn].pbmin;
-        int total = _svm_voice[i].note * kBendFinePerSemitone +
-                    bend * range * kBendFinePerSemitone / kBendCenter;
-        if (total < 0)
-        {
-            total = 0;
-        }
-        _svm_sreg_buf[i].pitch = note2pitch2(static_cast<unsigned short>(total / kBendFinePerSemitone),
-                                             static_cast<unsigned short>(total % kBendFinePerSemitone));
-        _svm_sreg_dirty[i] =
-            static_cast<char>(static_cast<uint8_t>(_svm_sreg_dirty[i]) | kSregDirtyPitchMask);
-    }
-}
-
-void _SsSetControlChange(short access, short seq, unsigned char cc)
-{
-    const int slot = ControlSlot(cc);
-    const auto value = static_cast<uint8_t>(ReadByte(Score(access, seq)));
-    if (slot >= 0 && SsFCALL.control[slot] != nullptr)
-    {
-        reinterpret_cast<ByteEventFn>(SsFCALL.control[slot])(access, seq, value);
-    }
-}
-
-void _SsContMainVol(short access, short seq, unsigned char value)
-{
-    SeqStruct* score = Score(access, seq);
-    score->vol[score->channel_idx] = value;
-    RefreshChannel(access, seq);
-}
-
-void _SsContPanpot(short access, short seq, unsigned char value)
-{
-    SeqStruct* score = Score(access, seq);
-    const int channel = score->channel_idx;
-    const short sep = MakeSeqSep(access, seq);
-
-    score->panpot[channel] = value;
-    for (int i = 0; i < _SsVmMaxVoice; ++i)
-    {
-        if (IsChannelVoice(i, sep, channel))
-        {
-            _svm_voice[i].pan = static_cast<char>(value);
-        }
-    }
-    RefreshChannel(access, seq);
-}
-
-void _SsContNrpn1(short access, short seq, unsigned char value)
-{
-    if (ValidScoreIndex(access, seq))
-    {
         SeqNrpnState& st = s_nrpn[static_cast<size_t>(access)][static_cast<size_t>(seq)];
-        st.lsb = value;
-        st.has_lsb = true;
-        st.has_msb = false;
-    }
-}
-
-void _SsContNrpn2(short access, short seq, unsigned char value)
-{
-    SeqStruct* score = Score(access, seq);
-    SeqNrpnState* st = ValidScoreIndex(access, seq)
-                           ? &s_nrpn[static_cast<size_t>(access)][static_cast<size_t>(seq)]
-                           : nullptr;
-
-    if (st != nullptr)
-    {
-        st->msb = value;
-        st->has_msb = true;
-        st->has_lsb = false;
-    }
-    if (value == kNrpnLoopStart)
-    {
-        score->loop_pos = score->seq_ptr;
-        score->unk21 = 0;
-        if (st != nullptr)
+        if (st.has_msb)
         {
-            st->has_loop_count = false;
+            if (st.msb == kNrpnLoopStart)
+            {
+                st.loop_count = value;
+                st.has_loop_count = true;
+                score->unk21 = 0;
+            }
+            else if (st.msb == kNrpnMarkCallback)
+            {
+                if (_SsMarkCallback[access][seq] != nullptr)
+                {
+                    _SsMarkCallback[access][seq](access, seq, static_cast<short>(value));
+                }
+            }
+            st.has_msb = false;
+            return;
+        }
+        if (st.has_lsb)
+        {
+            if (st.lsb < NUM_DE && SsFCALL.ccentry[st.lsb] != nullptr)
+            {
+                const int prog = score->programs[score->channel_idx];
+                if (_SsVmVSetUp(score->vab_id, static_cast<short>(prog)) == 0)
+                {
+                    const VagAtr attr = _svm_tn[_svm_cur.fake_program * kMaxTonesPerProgram];
+                    reinterpret_cast<CcEntryFn>(SsFCALL.ccentry[st.lsb])(
+                        score->vab_id, static_cast<short>(prog), 0, attr, 0, value);
+                }
+            }
+            st.has_lsb = false;
         }
     }
-    else if (value == kNrpnLoopEnd)
+
+    void _SsContRpn1(short access, short seq, unsigned char value)
     {
-        if (st != nullptr && st->has_loop_count)
+        (void)access;
+        (void)seq;
+        (void)value;
+    }
+
+    void _SsContRpn2(short access, short seq, unsigned char value)
+    {
+        (void)access;
+        (void)seq;
+        (void)value;
+    }
+
+    void _SsGetMetaEvent(short access, short seq, unsigned char type)
+    {
+        SeqStruct* score = Score(access, seq);
+        const int length = ReadByte(score);
+
+        if (type == kMetaEnd)
         {
-            const uint8_t count = st->loop_count;
-            if (count == 0U)
+            if (!Rewind(score))
             {
-                return;
+                Stop(access, seq);
             }
-            if (count < kInfiniteLoopMarker && --st->loop_count == 0U)
+        }
+        else if (type == kMetaTempo && length == kMetaTempoLength)
+        {
+            const int usec =
+                (score->seq_ptr[0] << 16) | (score->seq_ptr[1] << 8) | score->seq_ptr[2];
+            if (usec != 0)
             {
-                return;
+                score->tempo = kMicrosPerMinute / usec;
+                SetTempoRate(score);
             }
-            score->seq_ptr = score->loop_pos;
+            score->seq_ptr += length;
         }
         else
         {
-            (void)Rewind(score);
+            score->seq_ptr += length;
         }
     }
-}
 
-void _SsContDamper(short access, short seq, unsigned char value)
-{
-    const SeqStruct* score = Score(access, seq);
-    const int channel = score->channel_idx;
-    const short sep = MakeSeqSep(access, seq);
-
-    if (!ValidScoreIndex(access, seq))
+    void _SsSeqPlay(short access, short seq)
     {
-        return;
-    }
-    uint16_t& mask = s_damper_mask[static_cast<size_t>(access)][static_cast<size_t>(seq)];
-    if (value >= kMidiDamperThreshold)
-    {
-        mask |= static_cast<uint16_t>(1U << channel);
-        _svm_damper = kDamperActiveValue;
-        return;
-    }
-    mask &= static_cast<uint16_t>(~(1U << channel));
-    _svm_damper = 0;
-    for (int i = 0; i < _SsVmMaxVoice; ++i)
-    {
-        if (ValidVoiceIndex(i) && s_voice_damper_deferred[static_cast<size_t>(i)] != 0U &&
-            IsChannelVoice(i, sep, channel))
+        SeqStruct* score = Score(access, seq);
+        if (score->play_mode != SSPLAY_PLAY)
         {
-            VoiceKeyOff(i);
+            return;
         }
-    }
-}
-
-void _SsContDataEntry(short access, short seq, unsigned char value)
-{
-    SeqStruct* score = Score(access, seq);
-    if (!ValidScoreIndex(access, seq))
-    {
-        return;
-    }
-    SeqNrpnState& st = s_nrpn[static_cast<size_t>(access)][static_cast<size_t>(seq)];
-    if (st.has_msb)
-    {
-        if (st.msb == kNrpnLoopStart)
+        if (score->unkAC == 0)
         {
-            st.loop_count = value;
-            st.has_loop_count = true;
-            score->unk21 = 0;
+            score->unkAC = 1;
+            score->tempo = static_cast<s32>(score->unk94);
+            score->delta_value = score->unk84;
         }
-        else if (st.msb == kNrpnMarkCallback)
+        if (score->delta_value > score->unk54)
         {
-            if (_SsMarkCallback[access][seq] != nullptr)
+            if (score->unk52 > 0)
             {
-                _SsMarkCallback[access][seq](access, seq, static_cast<short>(value));
+                score->unk52--;
             }
-        }
-        st.has_msb = false;
-        return;
-    }
-    if (st.has_lsb)
-    {
-        if (st.lsb < NUM_DE && SsFCALL.ccentry[st.lsb] != nullptr)
-        {
-            const int prog = score->programs[score->channel_idx];
-            if (_SsVmVSetUp(score->vab_id, static_cast<short>(prog)) == 0)
+            else if (score->unk52 == 0)
             {
-                const VagAtr attr = _svm_tn[_svm_cur.fake_program * kMaxTonesPerProgram];
-                reinterpret_cast<CcEntryFn>(SsFCALL.ccentry[st.lsb])(
-                    score->vab_id, static_cast<short>(prog), 0, attr, 0, value);
+                score->unk52 = score->unk54;
+                score->delta_value--;
             }
+            else
+            {
+                score->delta_value -= score->unk54;
+            }
+            return;
         }
-        st.has_lsb = false;
-    }
-}
-
-void _SsContRpn1(short access, short seq, unsigned char value)
-{
-    (void)access;
-    (void)seq;
-    (void)value;
-}
-
-void _SsContRpn2(short access, short seq, unsigned char value)
-{
-    (void)access;
-    (void)seq;
-    (void)value;
-}
-
-void _SsGetMetaEvent(short access, short seq, unsigned char type)
-{
-    SeqStruct* score = Score(access, seq);
-    const int length = ReadByte(score);
-
-    if (type == kMetaEnd)
-    {
-        if (!Rewind(score))
-        {
-            Stop(access, seq);
-        }
-    }
-    else if (type == kMetaTempo && length == kMetaTempoLength)
-    {
-        const int usec = (score->seq_ptr[0] << 16) | (score->seq_ptr[1] << 8) | score->seq_ptr[2];
-        if (usec != 0)
-        {
-            score->tempo = kMicrosPerMinute / usec;
-            SetTempoRate(score);
-        }
-        score->seq_ptr += length;
-    }
-    else
-    {
-        score->seq_ptr += length;
-    }
-}
-
-void _SsSeqPlay(short access, short seq)
-{
-    SeqStruct* score = Score(access, seq);
-    if (score->play_mode != SSPLAY_PLAY)
-    {
-        return;
-    }
-    if (score->unkAC == 0)
-    {
-        score->unkAC = 1;
-        score->tempo = static_cast<s32>(score->unk94);
-        score->delta_value = score->unk84;
-    }
-    if (score->delta_value > score->unk54)
-    {
-        if (score->unk52 > 0)
-        {
-            score->unk52--;
-        }
-        else if (score->unk52 == 0)
-        {
-            score->unk52 = score->unk54;
-            score->delta_value--;
-        }
-        else
-        {
-            score->delta_value -= score->unk54;
-        }
-        return;
-    }
-    int span = score->delta_value;
-    do
-    {
+        int span = score->delta_value;
         do
         {
-            RunEvent(access, seq);
-            if (score->play_mode != SSPLAY_PLAY)
+            do
             {
-                return;
+                RunEvent(access, seq);
+                if (score->play_mode != SSPLAY_PLAY)
+                {
+                    return;
+                }
+                score->delta_value = _SsReadDeltaValue(access, seq);
+            } while (score->delta_value == 0);
+            span += score->delta_value;
+        } while (span < score->unk54);
+        score->delta_value = span - score->unk54;
+    }
+
+    void _SsSndTempo(short access, short seq)
+    {
+        SeqStruct* score = Score(access, seq);
+        if (score->unkA4 > 0 && score->unkA8 > 0)
+        {
+            const int remaining = static_cast<int>(score->unkA4);
+            const int diff = score->unkA8 - score->tempo;
+            int step = diff / remaining;
+            if (step == 0 && diff != 0)
+            {
+                step = diff > 0 ? 1 : -1;
             }
-            score->delta_value = _SsReadDeltaValue(access, seq);
-        } while (score->delta_value == 0);
-        span += score->delta_value;
-    } while (span < score->unk54);
-    score->delta_value = span - score->unk54;
-}
-
-void _SsSndTempo(short access, short seq)
-{
-    SeqStruct* score = Score(access, seq);
-    if (score->unkA4 > 0 && score->unkA8 > 0)
-    {
-        const int remaining = static_cast<int>(score->unkA4);
-        const int diff = score->unkA8 - score->tempo;
-        int step = diff / remaining;
-        if (step == 0 && diff != 0)
-        {
-            step = diff > 0 ? 1 : -1;
-        }
-        score->tempo += step;
-        if (score->tempo < 1)
-        {
-            score->tempo = 1;
-        }
-        SetTempoRate(score);
-        score->unkA4--;
-        if (score->unkA4 == 0 || score->tempo == score->unkA8)
-        {
-            score->tempo = score->unkA8;
+            score->tempo += step;
+            if (score->tempo < 1)
+            {
+                score->tempo = 1;
+            }
             SetTempoRate(score);
-            score->unkA4 = 0;
-            score->flags &= ~(kSeqFlagAccel | kSeqFlagRitard);
+            score->unkA4--;
+            if (score->unkA4 == 0 || score->tempo == score->unkA8)
+            {
+                score->tempo = score->unkA8;
+                SetTempoRate(score);
+                score->unkA4 = 0;
+                score->flags &= ~(kSeqFlagAccel | kSeqFlagRitard);
+            }
+            return;
         }
-        return;
+        score->flags &= ~(kSeqFlagAccel | kSeqFlagRitard);
     }
-    score->flags &= ~(kSeqFlagAccel | kSeqFlagRitard);
-}
 
-void SsSetMarkCallback(short access, short seq, SsMarkCallbackProc proc)
-{
-    _SsMarkCallback[access][seq] = reinterpret_cast<SndSsMarkCallbackProc>(proc);
-}
-
-void _SsVmGetSeqVol(short sep, short* voll, short* volr)
-{
-    const auto access = static_cast<int16_t>(static_cast<unsigned int>(sep) & kByteMask);
-    const auto seq = static_cast<int16_t>(static_cast<unsigned int>(sep >> kByteShift) & kByteMask);
-    const SeqStruct* score = Score(access, seq);
-    *voll = static_cast<short>(score->voll);
-    *volr = static_cast<short>(score->volr);
-}
-
-short _SsVmSetSeqVol(short seq_sep_no, u16 voll, u16 volr, short arg3)
-{
-    const auto access = static_cast<int16_t>(static_cast<unsigned int>(seq_sep_no) & kByteMask);
-    const auto seq =
-        static_cast<int16_t>(static_cast<unsigned int>(seq_sep_no >> kByteShift) & kByteMask);
-    SeqStruct* score = Score(access, seq);
-
-    _svm_cur.seq_sep_no = seq_sep_no;
-    if (voll == 0U)
+    void SsSetMarkCallback(short access, short seq, SsMarkCallbackProc proc)
     {
-        voll = 1U;
+        _SsMarkCallback[access][seq] = reinterpret_cast<SndSsMarkCallbackProc>(proc);
     }
-    if (volr == 0U)
+
+    void _SsVmGetSeqVol(short sep, short* voll, short* volr)
     {
-        volr = 1U;
+        const auto access = static_cast<int16_t>(static_cast<unsigned int>(sep) & kByteMask);
+        const auto seq =
+            static_cast<int16_t>(static_cast<unsigned int>(sep >> kByteShift) & kByteMask);
+        const SeqStruct* score = Score(access, seq);
+        *voll = static_cast<short>(score->voll);
+        *volr = static_cast<short>(score->volr);
     }
-    score->voll = std::min<u16>(voll, kMaxMidiValue);
-    score->volr = std::min<u16>(volr, kMaxMidiValue);
-    if (arg3 == 1)
+
+    short _SsVmSetSeqVol(short seq_sep_no, u16 voll, u16 volr, short arg3)
+    {
+        const auto access = static_cast<int16_t>(static_cast<unsigned int>(seq_sep_no) & kByteMask);
+        const auto seq =
+            static_cast<int16_t>(static_cast<unsigned int>(seq_sep_no >> kByteShift) & kByteMask);
+        SeqStruct* score = Score(access, seq);
+
+        _svm_cur.seq_sep_no = seq_sep_no;
+        if (voll == 0U)
+        {
+            voll = 1U;
+        }
+        if (volr == 0U)
+        {
+            volr = 1U;
+        }
+        score->voll = std::min<u16>(voll, kMaxMidiValue);
+        score->volr = std::min<u16>(volr, kMaxMidiValue);
+        if (arg3 == 1)
+        {
+            for (int i = 0; i < _SsVmMaxVoice; ++i)
+            {
+                if (static_cast<u16>(_svm_voice[i].seq_sep_no) == static_cast<u16>(seq_sep_no))
+                {
+                    int channel = _svm_voice[i].pad4[0];
+                    if (channel < 0 || channel >= kMaxMidiChannels)
+                    {
+                        channel = score->channel_idx;
+                    }
+                    ApplyLevels(i, _svm_voice[i].voll1 * score->vol[channel] / kMaxMidiValue,
+                                score->panpot[channel]);
+                }
+            }
+        }
+        return _svm_cur.seq_sep_no;
+    }
+
+    void _SsVmSeqKeyOff(s16 seq_sep_num)
     {
         for (int i = 0; i < _SsVmMaxVoice; ++i)
         {
-            if (static_cast<u16>(_svm_voice[i].seq_sep_no) == static_cast<u16>(seq_sep_no))
+            if (_svm_voice[i].seq_sep_no == seq_sep_num)
             {
-                int channel = _svm_voice[i].pad4[0];
-                if (channel < 0 || channel >= kMaxMidiChannels)
-                {
-                    channel = score->channel_idx;
-                }
-                ApplyLevels(i, _svm_voice[i].voll1 * score->vol[channel] / kMaxMidiValue,
-                            score->panpot[channel]);
+                _svm_cur.voice = static_cast<short>(i);
+                _SsVmKeyOffNow(0);
             }
         }
     }
-    return _svm_cur.seq_sep_no;
-}
 
-void _SsVmSeqKeyOff(s16 seq_sep_num)
-{
-    for (int i = 0; i < _SsVmMaxVoice; ++i)
+    void _SsSndDecrescendo(short access, short seq)
     {
-        if (_svm_voice[i].seq_sep_no == seq_sep_num)
+        SeqStruct* score = Score(access, seq);
+        const short sep = MakeSeqSep(access, seq);
+        const int rate = score->unk4C;
+
+        score->v_time_r--;
+        if (rate > 0)
         {
-            _svm_cur.voice = static_cast<short>(i);
-            _SsVmKeyOffNow(0);
+            if (score->v_time_r % rate == 0)
+            {
+                score->vol_r--;
+                if (score->vol_r <= 0)
+                {
+                    score->flags &= ~kSeqFlagDecrescendo;
+                }
+                else
+                {
+                    short voll_raw = 0;
+                    short volr_raw = 0;
+                    _SsVmGetSeqVol(sep, &voll_raw, &volr_raw);
+                    const auto voll = static_cast<u16>(voll_raw);
+                    const auto volr = static_cast<u16>(volr_raw);
+                    if (voll - score->vol_r <= 0 || volr - score->vol_r <= 0 || voll == 1U)
+                    {
+                        SetSeqVol(access, seq, 1, 1);
+                    }
+                    else
+                    {
+                        SetSeqVol(access, seq, voll - 1, volr - 1);
+                    }
+                }
+            }
         }
-    }
-}
-
-void _SsSndDecrescendo(short access, short seq)
-{
-    SeqStruct* score = Score(access, seq);
-    const short sep = MakeSeqSep(access, seq);
-    const int rate = score->unk4C;
-
-    score->v_time_r--;
-    if (rate > 0)
-    {
-        if (score->v_time_r % rate == 0)
+        else
         {
-            score->vol_r--;
+            score->vol_r = static_cast<short>(score->vol_r + rate);
             if (score->vol_r <= 0)
             {
                 score->flags &= ~kSeqFlagDecrescendo;
@@ -1017,181 +1045,156 @@ void _SsSndDecrescendo(short access, short seq)
                 _SsVmGetSeqVol(sep, &voll_raw, &volr_raw);
                 const auto voll = static_cast<u16>(voll_raw);
                 const auto volr = static_cast<u16>(volr_raw);
-                if (voll - score->vol_r <= 0 || volr - score->vol_r <= 0 || voll == 1U)
+                if (static_cast<unsigned int>(score->vol_l) <
+                    static_cast<unsigned int>((score->v_time_l - score->v_time_r) * -rate))
                 {
                     SetSeqVol(access, seq, 1, 1);
                 }
+                else if (-rate < voll)
+                {
+                    SetSeqVol(access, seq, voll + rate, volr + rate);
+                }
                 else
                 {
-                    SetSeqVol(access, seq, voll - 1, volr - 1);
+                    score->flags &= ~kSeqFlagDecrescendo;
                 }
             }
         }
-    }
-    else
-    {
-        score->vol_r = static_cast<short>(score->vol_r + rate);
-        if (score->vol_r <= 0)
+        if (score->v_time_r == 0 || score->vol_r == 0)
         {
             score->flags &= ~kSeqFlagDecrescendo;
         }
-        else
+        _SsVmGetSeqVol(sep, &score->unk5C, &score->unk5E);
+    }
+
+    void SsSeqSetDecrescendo(short access, short vol, long v_time)
+    {
+        SetDecrescendo(access, 0, vol, v_time);
+    }
+
+    void SsSepSetDecrescendo(short access, short seq, short vol, long v_time)
+    {
+        SetDecrescendo(access, seq, vol, v_time);
+    }
+
+    void vmNoiseOn(char voice)
+    {
+        const auto idx = static_cast<int>(static_cast<unsigned char>(voice));
+        if (!ValidVoiceIndex(idx))
         {
-            short voll_raw = 0;
-            short volr_raw = 0;
-            _SsVmGetSeqVol(sep, &voll_raw, &volr_raw);
-            const auto voll = static_cast<u16>(voll_raw);
-            const auto volr = static_cast<u16>(volr_raw);
-            if (static_cast<unsigned int>(score->vol_l) <
-                static_cast<unsigned int>((score->v_time_l - score->v_time_r) * -rate))
+            return;
+        }
+        _svm_voice[idx].unk1b = kNoiseVoiceFlags;
+        SpuSetNoiseVoice(1, 1U << idx);
+        _SsVmKeyOnNow(1, note2pitch2(static_cast<unsigned short>(_svm_cur.note),
+                                     static_cast<unsigned short>(_svm_cur.fine)));
+    }
+
+    void SeAutoPan(short voice, short start, short end, short time)
+    {
+        if (!ValidVoiceIndex(voice))
+        {
+            return;
+        }
+        SpuVoice* v = &_svm_voice[voice];
+        StartRamp(start, end, time, v->start_pan, v->end_pan, v->unk2a, v->unk2c, v->unk2e,
+                  v->auto_pan);
+    }
+
+    void SeAutoVol(short voice, short start, short end, short time)
+    {
+        if (!ValidVoiceIndex(voice))
+        {
+            return;
+        }
+        SpuVoice* v = &_svm_voice[voice];
+        StartRamp(start, end, time, v->start_vol, v->end_vol, v->unk1e, v->unk20, v->unk22,
+                  v->auto_vol);
+    }
+
+    void SetAutoVol(short voice)
+    {
+        if (!ValidVoiceIndex(voice))
+        {
+            return;
+        }
+        SpuVoice* v = &_svm_voice[voice];
+        if (v->unk22-- > 0)
+        {
+            return;
+        }
+        v->start_vol = static_cast<s16>(v->start_vol + v->unk1e);
+        if ((v->unk1e > 0 && v->start_vol >= v->end_vol) ||
+            (v->unk1e < 0 && v->start_vol <= v->end_vol))
+        {
+            v->start_vol = v->end_vol;
+            v->auto_vol = 0;
+        }
+        v->unk22 = v->unk20;
+        ApplyLevels(voice, v->start_vol, v->pan);
+    }
+
+    void _SsSndStop(short sep_access_num, short seq_num)
+    {
+        SeqStruct* score = Score(sep_access_num, seq_num);
+        const short sep = MakeSeqSep(sep_access_num, seq_num);
+
+        score->flags &= ~(SEQ_FLAG_1 | SEQ_FLAG_2 | SEQ_FLAG_8 | SEQ_FLAG_400);
+        score->flags |= SEQ_FLAG_4;
+        if (ValidScoreIndex(sep_access_num, seq_num))
+        {
+            s_damper_mask[static_cast<size_t>(sep_access_num)][static_cast<size_t>(seq_num)] = 0;
+            SeqNrpnState& st =
+                s_nrpn[static_cast<size_t>(sep_access_num)][static_cast<size_t>(seq_num)];
+            st.has_msb = false;
+            st.has_lsb = false;
+        }
+        for (int i = 0; i < NUM_VOICES; ++i)
+        {
+            if (_svm_voice[i].seq_sep_no == sep)
             {
-                SetSeqVol(access, seq, 1, 1);
-            }
-            else if (-rate < voll)
-            {
-                SetSeqVol(access, seq, voll + rate, volr + rate);
-            }
-            else
-            {
-                score->flags &= ~kSeqFlagDecrescendo;
+                s_voice_damper_deferred[static_cast<size_t>(i)] = 0;
             }
         }
-    }
-    if (score->v_time_r == 0 || score->vol_r == 0)
-    {
-        score->flags &= ~kSeqFlagDecrescendo;
-    }
-    _SsVmGetSeqVol(sep, &score->unk5C, &score->unk5E);
-}
-
-void SsSeqSetDecrescendo(short access, short vol, long v_time)
-{
-    SetDecrescendo(access, 0, vol, v_time);
-}
-
-void SsSepSetDecrescendo(short access, short seq, short vol, long v_time)
-{
-    SetDecrescendo(access, seq, vol, v_time);
-}
-
-void vmNoiseOn(char voice)
-{
-    const auto idx = static_cast<int>(static_cast<unsigned char>(voice));
-    if (!ValidVoiceIndex(idx))
-    {
-        return;
-    }
-    _svm_voice[idx].unk1b = kNoiseVoiceFlags;
-    SpuSetNoiseVoice(1, 1U << idx);
-    _SsVmKeyOnNow(1, note2pitch2(static_cast<unsigned short>(_svm_cur.note),
-                                 static_cast<unsigned short>(_svm_cur.fine)));
-}
-
-void SeAutoPan(short voice, short start, short end, short time)
-{
-    if (!ValidVoiceIndex(voice))
-    {
-        return;
-    }
-    SpuVoice* v = &_svm_voice[voice];
-    StartRamp(start, end, time, v->start_pan, v->end_pan, v->unk2a, v->unk2c, v->unk2e,
-              v->auto_pan);
-}
-
-void SeAutoVol(short voice, short start, short end, short time)
-{
-    if (!ValidVoiceIndex(voice))
-    {
-        return;
-    }
-    SpuVoice* v = &_svm_voice[voice];
-    StartRamp(start, end, time, v->start_vol, v->end_vol, v->unk1e, v->unk20, v->unk22,
-              v->auto_vol);
-}
-
-void SetAutoVol(short voice)
-{
-    if (!ValidVoiceIndex(voice))
-    {
-        return;
-    }
-    SpuVoice* v = &_svm_voice[voice];
-    if (v->unk22-- > 0)
-    {
-        return;
-    }
-    v->start_vol = static_cast<s16>(v->start_vol + v->unk1e);
-    if ((v->unk1e > 0 && v->start_vol >= v->end_vol) ||
-        (v->unk1e < 0 && v->start_vol <= v->end_vol))
-    {
-        v->start_vol = v->end_vol;
-        v->auto_vol = 0;
-    }
-    v->unk22 = v->unk20;
-    ApplyLevels(voice, v->start_vol, v->pan);
-}
-
-void _SsSndStop(short sep_access_num, short seq_num)
-{
-    SeqStruct* score = Score(sep_access_num, seq_num);
-    const short sep = MakeSeqSep(sep_access_num, seq_num);
-
-    score->flags &= ~(SEQ_FLAG_1 | SEQ_FLAG_2 | SEQ_FLAG_8 | SEQ_FLAG_400);
-    score->flags |= SEQ_FLAG_4;
-    if (ValidScoreIndex(sep_access_num, seq_num))
-    {
-        s_damper_mask[static_cast<size_t>(sep_access_num)][static_cast<size_t>(seq_num)] = 0;
-        SeqNrpnState& st =
-            s_nrpn[static_cast<size_t>(sep_access_num)][static_cast<size_t>(seq_num)];
-        st.has_msb = false;
-        st.has_lsb = false;
-    }
-    for (int i = 0; i < NUM_VOICES; ++i)
-    {
-        if (_svm_voice[i].seq_sep_no == sep)
+        _SsVmSeqKeyOff(sep);
+        score->play_mode = SSPLAY_PAUSE;
+        score->unk88 = 0;
+        score->unk1C = 0;
+        score->unk18 = 0;
+        score->unk19 = 0;
+        score->unk1E = 0;
+        score->fn_idx = 0;
+        score->unk1B = 0;
+        score->unk1F = 0;
+        score->channel_idx = 0;
+        score->unk21 = 0;
+        score->unk1D = 0;
+        score->unk15 = 0;
+        score->running_status = 0;
+        score->delta_value = score->unk84;
+        score->unk94 = static_cast<u32>(score->tempo);
+        score->unk54 = score->unk56;
+        score->seq_ptr = score->read_pos;
+        score->next_sep_pos = score->read_pos;
+        for (int i = 0; i < kMaxMidiChannels; ++i)
         {
-            s_voice_damper_deferred[static_cast<size_t>(i)] = 0;
+            score->programs[i] = static_cast<u8>(i);
+            score->panpot[i] = kMidiPanCenter;
+            score->vol[i] = kMaxMidiValue;
         }
+        score->unk5C = kMaxMidiValue;
+        score->unk5E = kMaxMidiValue;
     }
-    _SsVmSeqKeyOff(sep);
-    score->play_mode = SSPLAY_PAUSE;
-    score->unk88 = 0;
-    score->unk1C = 0;
-    score->unk18 = 0;
-    score->unk19 = 0;
-    score->unk1E = 0;
-    score->fn_idx = 0;
-    score->unk1B = 0;
-    score->unk1F = 0;
-    score->channel_idx = 0;
-    score->unk21 = 0;
-    score->unk1D = 0;
-    score->unk15 = 0;
-    score->running_status = 0;
-    score->delta_value = score->unk84;
-    score->unk94 = static_cast<u32>(score->tempo);
-    score->unk54 = score->unk56;
-    score->seq_ptr = score->read_pos;
-    score->next_sep_pos = score->read_pos;
-    for (int i = 0; i < kMaxMidiChannels; ++i)
+
+    void SsSeqStop(short seq_access_num)
     {
-        score->programs[i] = static_cast<u8>(i);
-        score->panpot[i] = kMidiPanCenter;
-        score->vol[i] = kMaxMidiValue;
+        _SsSndStop(seq_access_num, 0);
     }
-    score->unk5C = kMaxMidiValue;
-    score->unk5E = kMaxMidiValue;
-}
 
-void SsSeqStop(short seq_access_num)
-{
-    _SsSndStop(seq_access_num, 0);
-}
-
-void SsSepStop(short sep_access_num, short seq_num)
-{
-    _SsSndStop(sep_access_num, seq_num);
-}
+    void SsSepStop(short sep_access_num, short seq_num)
+    {
+        _SsSndStop(sep_access_num, seq_num);
+    }
 
 } // extern "C"
 // NOLINTEND(readability-identifier-naming, bugprone-reserved-identifier)

@@ -1,12 +1,10 @@
 """Package the Classic SDL3 Android activity using only the installed Android SDK and NDK."""
 
 import argparse
-import json
 import os
 import re
 import subprocess
 import tempfile
-import tomllib
 import zipfile
 from pathlib import Path
 from typing import NamedTuple
@@ -95,24 +93,40 @@ def commit(repo):
         return "unknown"
 
 
-def generate_index(work):
-    disc = tomllib.loads((ROOT / "third_party/bof3-decomp/config/disc.toml").read_text())["disc"]
-    entries = []
-    for track in [disc["cue"], *disc["tracks"]]:
-        name = track["name"]
-        if not name or Path(name).name != name or name in (".", ".."):
-            raise ValueError(f"Expected a single filename, got {name!r}")
-        entries.append(f'new Disc.Track({json.dumps(name)}, {track["size"]}, "{track["sha1"]}")')
-    source = work / "DiscIndex.java"
-    source.write_text(
-        "package org.bof3.port; final class DiscIndex { static final Disc.Track[] TRACKS = {"
-        + ",\n".join(entries)
-        + "}; }\n"
-    )
-    return source
+def compile_resources(work, tools, platform, target_api, api, version):
+    stem = f"bof3-{EDITION}"
+    manifest = work / "AndroidManifest.xml"
+    template = (HERE / manifest.name).read_text()
+    manifest.write_text(template.replace("PACKAGE_VERSION", version))
+    apk = work / f"{stem}.apk"
+    gen = work / "gen"
+    gen.mkdir()
+    res_dir = HERE / "res"
+    link_args = [
+        tools / "aapt2",
+        "link",
+        "-I",
+        platform,
+        "--manifest",
+        manifest,
+        "--min-sdk-version",
+        api,
+        "--target-sdk-version",
+        str(target_api),
+        "--java",
+        gen,
+        "-o",
+        apk,
+    ]
+    if res_dir.is_dir():
+        res_zip = work / "res.zip"
+        run(tools / "aapt2", "compile", "--dir", res_dir, "-o", res_zip)
+        link_args.append(res_zip)
+    run(*link_args)
+    return apk, gen
 
 
-def dex(work, tools, platform, api):
+def dex(work, tools, platform, api, gen):
     classes = work / "classes"
     classes.mkdir()
     run(
@@ -127,7 +141,7 @@ def dex(work, tools, platform, api):
         classes,
         *sorted(SDL.rglob("*.java")),
         *sorted(HERE.glob("*.java")),
-        generate_index(work),
+        *sorted(gen.rglob("*.java")),
     )
     archive = work / "classes.jar"
     run("jar", "cf", archive, "-C", classes, ".")
@@ -137,40 +151,14 @@ def dex(work, tools, platform, api):
 def package(
     build,
     work,
+    apk,
     tools,
-    platform,
-    target_api,
-    api,
     abi,
     signing,
     version,
     source,
 ):
     stem = f"bof3-{EDITION}"
-    manifest = work / "AndroidManifest.xml"
-    template = (HERE / manifest.name).read_text()
-    manifest.write_text(template.replace("PACKAGE_VERSION", version))
-    apk = work / f"{stem}.apk"
-    res_dir = HERE / "res"
-    link_args = [
-        tools / "aapt2",
-        "link",
-        "-I",
-        platform,
-        "--manifest",
-        manifest,
-        "--min-sdk-version",
-        api,
-        "--target-sdk-version",
-        str(target_api),
-        "-o",
-        apk,
-    ]
-    if res_dir.is_dir():
-        res_zip = work / "res.zip"
-        run(tools / "aapt2", "compile", "--dir", res_dir, "-o", res_zip)
-        link_args.append(res_zip)
-    run(*link_args)
     strip = find_ndk_strip(Path(os.environ["ANDROID_NDK_HOME"]))
     with zipfile.ZipFile(apk, "a", compression=zipfile.ZIP_DEFLATED) as out:
         out.write(work / "classes.dex", "classes.dex")
@@ -218,11 +206,11 @@ def main():
     )
     args = parser.parse_args()
     build = args.build.resolve()
-    cache = dict(
-        (line.split(":", 1)[0], line.split("=", 1)[1])
+    cache = {
+        line.split(":", 1)[0]: line.split("=", 1)[1]
         for line in (build / "CMakeCache.txt").read_text().splitlines()
         if "=" in line and not line.startswith(("#", "//"))
-    )
+    }
     if cache.get("BOF3_ANDROID_APP") != "ON":
         parser.error("Configure -DBOF3_ANDROID_APP=ON and build Classic first.")
     api = cache["ANDROID_PLATFORM"].removeprefix("android-")
@@ -234,7 +222,9 @@ def main():
     platform, target_api = find_platform_jar(sdk)
     with tempfile.TemporaryDirectory(dir=build) as temp:
         work = Path(temp)
-        dex(work, tools, platform, api)
+        version = cache.get("BOF3_PACKAGE_VERSION") or cache["CMAKE_PROJECT_VERSION"] + "-dev"
+        apk, gen = compile_resources(work, tools, platform, target_api, api, version)
+        dex(work, tools, platform, api, gen)
         signing = None
         if args.keystore:
             if KEYSTORE_PASSWORD_ENV not in os.environ:
@@ -262,7 +252,6 @@ def main():
                 "-dname",
                 "CN=Disposable Android Test",
             )
-        version = cache.get("BOF3_PACKAGE_VERSION") or cache["CMAKE_PROJECT_VERSION"] + "-dev"
         decomp = (
             cache.get("BOF3_DECOMP_DIR")
             or cache.get("FETCHCONTENT_SOURCE_DIR_DECOMP")
@@ -272,10 +261,8 @@ def main():
         package(
             build,
             work,
+            apk,
             tools,
-            platform,
-            target_api,
-            api,
             abi,
             signing,
             version,

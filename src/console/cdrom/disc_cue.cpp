@@ -75,9 +75,9 @@ class CCueImage final : public IDiscSource
 {
 public:
     CCueImage(std::filesystem::path image, core::MappedFile mapped, File track,
-              std::uint32_t total_sectors)
+              std::uint32_t total_sectors, bool cooked_iso)
         : m_image(std::move(image)), m_mapped(std::move(mapped)), m_track(std::move(track)),
-          m_total_sectors(total_sectors)
+          m_total_sectors(total_sectors), m_cooked_iso(cooked_iso)
     {
     }
 
@@ -85,7 +85,7 @@ public:
     {
         RawSector scratch{};
         const auto raw = SectorView(kVolumeDescriptorLba, scratch);
-        if (raw.empty() || raw[kModeOffset] != kMode2 ||
+        if (raw.empty() || (!m_cooked_iso && raw[kModeOffset] != kMode2) ||
             std::memcmp(raw.data() + kDataOffset, kPrimaryDescriptor.data(),
                         kPrimaryDescriptor.size()) != 0)
         {
@@ -129,6 +129,30 @@ public:
         if (lba >= m_total_sectors)
         {
             return {};
+        }
+        if (m_cooked_iso)
+        {
+            std::array<std::uint8_t, kSectorSize> payload{};
+            std::span<const std::uint8_t> view;
+            if (m_mapped.IsOpen())
+            {
+                const std::size_t offset =
+                    static_cast<std::size_t>(lba) * static_cast<std::size_t>(kSectorSize);
+                view = {m_mapped.Data() + offset, kSectorSize};
+            }
+            else
+            {
+                const std::int64_t offset =
+                    static_cast<std::int64_t>(lba) * static_cast<std::int64_t>(kSectorSize);
+                if (!core::SeekFile(m_track.get(), offset) ||
+                    std::fread(payload.data(), kSectorSize, 1U, m_track.get()) != 1U)
+                {
+                    return {};
+                }
+                view = payload;
+            }
+            ComposeSector(lba, view, scratch.data());
+            return scratch;
         }
         if (m_mapped.IsOpen())
         {
@@ -211,6 +235,7 @@ private:
     core::MappedFile m_mapped;
     File m_track;
     std::uint32_t m_total_sectors = 0;
+    bool m_cooked_iso = false;
     std::optional<DiscFile> m_root_dir;
     std::unordered_map<std::string, std::optional<DiscFile>> m_find_cache;
 };
@@ -241,13 +266,13 @@ std::optional<std::filesystem::path> FirstTrackFile(const std::filesystem::path&
     return std::nullopt;
 }
 
-std::unique_ptr<IDiscSource> OpenTrack(const std::filesystem::path& image,
-                                       const std::filesystem::path& bin)
+std::unique_ptr<IDiscSource> OpenTrackWithSectorSize(const std::filesystem::path& image,
+                                                     const std::filesystem::path& bin,
+                                                     std::uint64_t bytes, std::uint32_t sector_size,
+                                                     bool cooked_iso)
 {
-    std::error_code ec;
-    const auto bytes = std::filesystem::file_size(bin, ec);
-    const auto sectors = bytes / kRawSectorSize;
-    if (ec || bytes % kRawSectorSize != 0U || sectors <= kVolumeDescriptorLba ||
+    const auto sectors = bytes / sector_size;
+    if (bytes % sector_size != 0U || sectors <= kVolumeDescriptorLba ||
         sectors > std::numeric_limits<std::uint32_t>::max())
     {
         return nullptr;
@@ -268,7 +293,7 @@ std::unique_ptr<IDiscSource> OpenTrack(const std::filesystem::path& image,
         }
     }
     auto disc = std::make_unique<CCueImage>(image, std::move(mapped), std::move(track),
-                                            static_cast<std::uint32_t>(sectors));
+                                            static_cast<std::uint32_t>(sectors), cooked_iso);
     if (!disc->Initialize())
     {
         return nullptr;
@@ -276,17 +301,37 @@ std::unique_ptr<IDiscSource> OpenTrack(const std::filesystem::path& image,
     return disc;
 }
 
+std::unique_ptr<IDiscSource> OpenTrack(const std::filesystem::path& image,
+                                       const std::filesystem::path& bin, bool allow_cooked_iso)
+{
+    std::error_code ec;
+    const auto bytes = std::filesystem::file_size(bin, ec);
+    if (ec)
+    {
+        return nullptr;
+    }
+    if (auto raw = OpenTrackWithSectorSize(image, bin, bytes, kRawSectorSize, false))
+    {
+        return raw;
+    }
+    if (allow_cooked_iso)
+    {
+        return OpenTrackWithSectorSize(image, bin, bytes, kSectorSize, true);
+    }
+    return nullptr;
+}
+
 }
 
 std::unique_ptr<IDiscSource> OpenCueImage(const std::filesystem::path& cue)
 {
     const auto bin = FirstTrackFile(cue);
-    return bin ? OpenTrack(cue, *bin) : nullptr;
+    return bin ? OpenTrack(cue, *bin, false) : nullptr;
 }
 
 std::unique_ptr<IDiscSource> OpenBinImage(const std::filesystem::path& bin)
 {
-    return OpenTrack(bin, bin);
+    return OpenTrack(bin, bin, true);
 }
 
 }
