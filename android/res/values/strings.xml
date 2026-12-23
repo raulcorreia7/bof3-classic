@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BoF3 Classic</string>
+    <string name="emblem_desc">Breath of Fire III emblem</string>
+    <string name="edition_classic">CLASSIC</string>
+    <string name="badge_setup_needed">SETUP NEEDED</string>
+    <string name="badge_redump_verified">REDUMP VERIFIED</string>
+    <string name="badge_disc_ready">DISC READY</string>
+    <string name="badge_check_needed">CHECK NEEDED</string>
+    <string name="stat_format">FORMAT</string>
+    <string name="stat_tracks">TRACKS</string>
+    <string name="stat_storage">STORAGE</string>
+    <string name="stat_saves">SAVES</string>
+    <string name="stat_none">None</string>
+    <string name="stat_placeholder">-</string>
+
+    <string name="play_cta">Play Breath of Fire III</string>
+    <string name="play_cta_disabled">Select a Disc to Play</string>
+    <string name="play_hint">Faithful 1:1 PlayStation 1 port with hardware and software renderers.</string>
+
+    <string name="section_graphics">GRAPHICS &amp; RENDERER</string>
+    <string name="gpu_no_vulkan">NO VULKAN · SOFTWARE FALLBACK</string>
+    <string name="gpu_vulkan_ready">%1$s READY</string>
+    <string name="renderer_vulkan">Vulkan</string>
+    <string name="renderer_auto">Auto</string>
+    <string name="renderer_software">Software</string>
+    <string name="hint_vulkan_ok">Vulkan hardware rendering (recommended when supported).</string>
+    <string name="hint_vulkan_missing">Vulkan not reported on this device; Auto or Software is recommended.</string>
+    <string name="hint_software">CPU software rasterizer. Always available, slower on high resolutions.</string>
+    <string name="hint_auto">Auto: prefers Vulkan hardware rendering and falls back to software when unavailable.</string>
+
+    <string name="section_disc">DISC IMAGE</string>
+    <string name="disc_desc_empty">Choose the folder containing your Breath of Fire III disc, or select individual files. Exact Redump US dumps are SHA-1 verified automatically.</string>
+    <string name="disc_desc_installed">Installed (%1$s): %2$s. Redump US discs receive exact SHA-1 verification.</string>
+    <string name="btn_select_folder">Select Folder</string>
+    <string name="btn_select_files">Select Files</string>
+    <string name="btn_verify">Verify</string>
+    <string name="btn_replace_disc">Replace Disc</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="disc_format_hint">.cue+.bin · .iso · .bfs · .zip  (also .img; scans folders 3 levels deep)</string>
+
+    <string name="banner_error_title">Action needed</string>
+    <string name="banner_ok_title">Complete</string>
+    <string name="progress_preparing">Preparing files...</string>
+    <string name="progress_cancelling">Cancelling and cleaning up staging files...</string>
+    <string name="task_importing_folder">Importing disc folder...</string>
+    <string name="task_importing_files">Importing selected disc files...</string>
+    <string name="task_verifying">Verifying installed disc...</string>
+    <string name="verb_importing">Importing</string>
+    <string name="verb_verifying">Verifying</string>
+    <string name="err_folder_fallback">Folder picker is unavailable on this device. Please select your disc files directly.</string>
+    <string name="err_no_picker">No file picker app is available on this device.</string>
+    <string name="err_cancelled">Operation cancelled. Any previously installed disc remains intact.</string>
+</resources>

@@ -51,7 +51,10 @@ std::unique_ptr<IDiscSource> OpenCandidate(const std::filesystem::path& candidat
     if (std::filesystem::is_regular_file(candidate, ec))
     {
         const auto extension = candidate.extension().string();
-        if (core::EqualsIgnoreCaseAscii(extension, ".bin"))
+        if (core::EqualsIgnoreCaseAscii(extension, ".bin") ||
+            core::EqualsIgnoreCaseAscii(extension, ".iso") ||
+            core::EqualsIgnoreCaseAscii(extension, ".img") ||
+            core::EqualsIgnoreCaseAscii(extension, ".bfs"))
         {
             return OpenBinImage(candidate);
         }

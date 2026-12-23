@@ -16,7 +16,6 @@ import org.libsdl.app.SDLActivity;
 
 public final class Game extends SDLActivity {
     static final String EXTRA_RENDERER = "org.bof3.port.RENDERER";
-
     private Object backCallback;
 
     @Override protected String[] getLibraries() {
@@ -24,15 +23,24 @@ public final class Game extends SDLActivity {
     }
 
     @Override protected String[] getArguments() {
-        String disc = Disc.primaryDisc(getFilesDir()).getAbsolutePath();
-        String renderer = safeRenderer(getIntent());
-        return new String[] {disc, "--fullscreen", "--renderer=" + renderer};
+        String disc = NativeDisc.primaryPath(getFilesDir());
+        Intent intent = getIntent();
+        String raw = intent != null ? intent.getStringExtra(EXTRA_RENDERER) : null;
+        return new String[] {disc, "--fullscreen", "--renderer=" + NativeDisc.sanitizeRenderer(raw)};
     }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         applyImmersiveCutout();
-        registerBackGesture();
+        if (Build.VERSION.SDK_INT >= 33 && backCallback == null) {
+            OnBackInvokedCallback cb = () -> {
+                SDLActivity.onNativeKeyDown(KeyEvent.KEYCODE_BACK);
+                SDLActivity.onNativeKeyUp(KeyEvent.KEYCODE_BACK);
+            };
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+            backCallback = cb;
+        }
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
@@ -43,15 +51,12 @@ public final class Game extends SDLActivity {
     }
 
     @Override protected void onDestroy() {
-        unregisterBackGesture();
-        super.onDestroy();
-    }
-
-    private static String safeRenderer(Intent intent) {
-        if (intent == null) {
-            return "vulkan";
+        if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                (OnBackInvokedCallback) backCallback);
+            backCallback = null;
         }
-        return Disc.sanitizeRendererMode(intent.getStringExtra(EXTRA_RENDERER));
+        super.onDestroy();
     }
 
     private void applyImmersiveCutout() {
@@ -78,35 +83,9 @@ public final class Game extends SDLActivity {
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             window.setAttributes(params);
         }
-        View decor = window.getDecorView();
-        decor.setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                | View.SYSTEM_UI_FLAG_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-    }
-
-    private void registerBackGesture() {
-        if (Build.VERSION.SDK_INT < 33 || backCallback != null) {
-            return;
-        }
-        OnBackInvokedCallback callback = () -> {
-            SDLActivity.onNativeKeyDown(KeyEvent.KEYCODE_BACK);
-            SDLActivity.onNativeKeyUp(KeyEvent.KEYCODE_BACK);
-        };
-        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-            OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
-        backCallback = callback;
-    }
-
-    private void unregisterBackGesture() {
-        if (Build.VERSION.SDK_INT < 33 || backCallback == null) {
-            return;
-        }
-        getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
-            (OnBackInvokedCallback) backCallback);
-        backCallback = null;
+        window.getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
     }
 }

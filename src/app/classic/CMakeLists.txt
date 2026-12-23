@@ -31,8 +31,14 @@ target_include_directories(bof3_classic_config PUBLIC "${PROJECT_SOURCE_DIR}/src
 bof3_enable_release_lto(bof3_classic_config)
 
 if(BOF3_ANDROID_APP)
-    add_library(bof3-classic SHARED main.cpp)
+    add_library(
+        bof3-classic
+        SHARED
+        main.cpp
+        "${PROJECT_SOURCE_DIR}/src/platform/android/jni_disc_bridge.cpp"
+    )
     target_compile_definitions(bof3-classic PRIVATE BOF3_ANDROID_APP=1)
+    target_link_libraries(bof3-classic PRIVATE bof3_android_disc)
 else()
     add_executable(bof3-classic main.cpp)
     foreach(_export_target bof3_core bof3_machine bof3_psx psyz)

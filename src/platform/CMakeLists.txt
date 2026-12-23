@@ -38,3 +38,46 @@ include("${PROJECT_SOURCE_DIR}/cmake/Shaders.cmake")
 if(WIN32 AND NOT MSVC)
     target_compile_options(bof3_host PRIVATE -Wno-array-bounds)
 endif()
+
+if(BOF3_ANDROID_APP)
+    find_package(ZLIB REQUIRED)
+else()
+    find_package(ZLIB QUIET)
+endif()
+
+if(BOF3_ANDROID_APP OR ZLIB_FOUND)
+    add_library(bof3_android_disc STATIC android/disc_import.cpp)
+    target_sources(
+        bof3_android_disc
+        PUBLIC
+            FILE_SET HEADERS
+            BASE_DIRS "${PROJECT_SOURCE_DIR}/src"
+            FILES android/disc_import_abi.h
+    )
+    target_link_libraries(
+        bof3_android_disc
+        PUBLIC bof3_core
+        PRIVATE ZLIB::ZLIB bof3_warnings
+    )
+    target_include_directories(bof3_android_disc PUBLIC "${PROJECT_SOURCE_DIR}/src")
+    bof3_enable_release_lto(bof3_android_disc)
+
+    if(BUILD_TESTING)
+        add_executable(
+            android_disc_import_test
+            "${PROJECT_SOURCE_DIR}/tests/platform/android_disc_import_test.cpp"
+        )
+        bof3_disable_ipo(android_disc_import_test)
+        set_target_properties(
+            android_disc_import_test
+            PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests"
+        )
+        target_link_libraries(
+            android_disc_import_test
+            PRIVATE bof3_android_disc ZLIB::ZLIB bof3_warnings
+        )
+        add_test(NAME android_disc_import_test COMMAND android_disc_import_test)
+    endif()
+else()
+    message(STATUS "ZLIB not found; skipping bof3_android_disc host target and test.")
+endif()
