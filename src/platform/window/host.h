@@ -73,6 +73,9 @@ ResolveRendererFallbackPlan(RendererMode mode, bool mobile_gles_enabled) noexcep
 void SetRendererPreference(RendererMode mode) noexcept;
 void ClearRendererPreference() noexcept;
 [[nodiscard]] std::string_view ActiveRendererName() noexcept;
+[[nodiscard]] bool UsesSdlRendererFallback() noexcept;
+[[nodiscard]] bool IsCpuSoftwareRenderer() noexcept;
+void DisableBrokenLinuxHidapiDrivers() noexcept;
 
 void PollHostEvents();
 

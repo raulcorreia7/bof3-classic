@@ -68,8 +68,10 @@ class AndroidBuildTest(unittest.TestCase):
             'android:name="android.hardware.vulkan.version" android:version="0x00400000" android:required="false"',
             manifest,
         )
-        self.assertNotIn("glEsVersion", manifest)
-        self.assertNotIn("opengles", manifest.lower())
+        self.assertIn(
+            '<uses-feature android:glEsVersion="0x00020000" android:required="false" />',
+            manifest,
+        )
         self.assertNotIn("EDITION", manifest)
 
     def test_material_xml_resources_and_layouts(self) -> None:
@@ -128,12 +130,15 @@ class AndroidBuildTest(unittest.TestCase):
             self.assertIn("@drawable/splash_emblem", text)
             self.assertIn("@+id/btn_launch", text)
             self.assertIn("@+id/btn_renderer_vulkan", text)
+            self.assertIn("@+id/btn_renderer_opengles", text)
             self.assertIn("@+id/btn_renderer_auto", text)
             self.assertIn("@+id/btn_renderer_software", text)
 
         strings = (ANDROID_DIR / "res/values/strings.xml").read_text(encoding="utf-8")
         self.assertIn("Play Breath of Fire III", strings)
-        self.assertIn("NO VULKAN · SOFTWARE FALLBACK", strings)
+        self.assertIn("NO VULKAN · GLES / SOFTWARE FALLBACK", strings)
+        self.assertIn('name="renderer_opengles"', strings)
+        self.assertIn('name="hint_opengles"', strings)
         self.assertIn(".cue+.bin · .iso · .bfs · .zip", strings)
         self.assertIn("falls back to OpenGL ES or software when unavailable", strings)
 
@@ -203,6 +208,19 @@ class AndroidBuildTest(unittest.TestCase):
         self.assertNotEqual(end, -1, "Unterminated BOF3_ANDROID_APP SDL configuration block")
         block = cmake[start:end]
         self.assertIn('set(SDL_OPENGLES ON CACHE BOOL "" FORCE)', block)
+
+        em_marker = "if(EMSCRIPTEN)"
+        em_start = cmake.find(em_marker)
+        self.assertNotEqual(em_start, -1, "Missing EMSCRIPTEN SDL configuration block")
+        em_end = cmake.find("endif()", em_start)
+        self.assertNotEqual(em_end, -1, "Unterminated EMSCRIPTEN SDL configuration block")
+        self.assertIn('set(SDL_OPENGLES ON CACHE BOOL "" FORCE)', cmake[em_start:em_end])
+        self.assertNotIn("../decomp/cmake/native.cmake", cmake)
+
+        launcher = (ANDROID_DIR / "Launcher.java").read_text(encoding="utf-8")
+        self.assertIn('"opengles"', launcher)
+        self.assertIn("R.id.btn_renderer_opengles", launcher)
+        self.assertIn("R.string.hint_opengles", launcher)
 
     def test_cli_help_succeeds(self) -> None:
         proc = subprocess.run(
