@@ -7,6 +7,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.17] - 2026-12-24
+
+### Fixed
+
+- **World Map & Overlays**
+  - Updated `bof3-decomp` with the native overlay module ID fix so all 424 native images match
+    retail EMI tables (resolves the Rei-to-Yraal `area016` crash).
+  - Updated safety seam names and cleared archive header warnings.
+- **Build & CI**
+  - Updated `setup-android` to `v4.0.4` and aligned release version metadata for all desktop and
+    Android packages.
+
 ## [0.4.15] - 2026-12-24
 
 ### Fixed
@@ -518,4 +530,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [0.4.11]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.10...v0.4.11
 [0.4.12]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.11...v0.4.12
 [0.4.13]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.12...v0.4.13
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.13...HEAD
+[0.4.17]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.13...v0.4.17
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.17...HEAD
