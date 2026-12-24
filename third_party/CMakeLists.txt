@@ -164,6 +164,7 @@ set_target_properties(
         UNITY_BUILD OFF
 )
 target_compile_definitions(psyz PUBLIC __psyz PRIVATE _FILE_OFFSET_BITS=64)
+target_link_libraries(psyz PRIVATE project_options)
 target_include_directories(psyz SYSTEM PUBLIC "${PSYZ_ROOT}/include")
 target_include_directories(
     psyz

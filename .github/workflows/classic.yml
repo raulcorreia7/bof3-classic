@@ -23,7 +23,7 @@ jobs:
           && vars.USE_GITHUB_HOSTED_RUNNERS != 'true'
           && vars.SELF_HOSTED_LINUX_RUNNER != '')
         && vars.SELF_HOSTED_LINUX_RUNNER
-        || 'ubuntu-24.04'
+        || 'ubuntu-26.04'
       }}
     timeout-minutes: 5
     outputs:
@@ -345,7 +345,7 @@ jobs:
           && vars.USE_GITHUB_HOSTED_RUNNERS != 'true'
           && (vars.SELF_HOSTED_ANDROID_RUNNER != '' || vars.SELF_HOSTED_LINUX_RUNNER != ''))
         && (vars.SELF_HOSTED_ANDROID_RUNNER || vars.SELF_HOSTED_LINUX_RUNNER)
-        || 'ubuntu-24.04'
+        || 'ubuntu-26.04'
       }}
     timeout-minutes: 60
     env:
@@ -364,7 +364,7 @@ jobs:
         if: runner.environment != 'self-hosted'
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
         with:
-          packages: 'platforms;android-35 build-tools;35.0.0 ndk;30.0.16248370 platform-tools'
+          packages: 'platforms;android-36 build-tools;36.0.0 ndk;30.0.16248370 platform-tools'
       - name: Resolve Android SDK and NDK
         run: |
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
@@ -426,7 +426,7 @@ jobs:
           && vars.USE_GITHUB_HOSTED_RUNNERS != 'true'
           && vars.SELF_HOSTED_LINUX_RUNNER != '')
         && vars.SELF_HOSTED_LINUX_RUNNER
-        || 'ubuntu-24.04'
+        || 'ubuntu-26.04'
       }}
     timeout-minutes: 15
     permissions:
