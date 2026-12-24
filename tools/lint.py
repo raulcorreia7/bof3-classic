@@ -36,7 +36,9 @@ def _unwrap_python_clang_tidy(path: str) -> str:
     if not first_line.startswith(b"#!") or b"python" not in first_line:
         return path
     base = candidate.resolve().parent.parent
-    for native in sorted(base.glob("lib/python*/site-packages/clang_tidy/data/bin/clang-tidy")):
+    for native in sorted(
+        base.glob("lib/python*/site-packages/clang_tidy/data/bin/clang-tidy")
+    ):
         if native.is_file() and os.access(native, os.X_OK):
             return str(native)
     return path
@@ -47,7 +49,9 @@ def resolve_clang_tidy() -> str:
     return _unwrap_python_clang_tidy(exe)
 
 
-def is_project_cpp_source(source: Path, build_resolved: Path, roots: tuple[Path, ...]) -> bool:
+def is_project_cpp_source(
+    source: Path, build_resolved: Path, roots: tuple[Path, ...]
+) -> bool:
     if source.suffix not in (".cpp", ".cc", ".cxx"):
         return False
     if "CMakeFiles" in source.parts or any(
@@ -65,7 +69,11 @@ def _strip_pch_args(tokens: list[str]) -> list[str]:
     n = len(tokens)
     while i < n:
         tok = tokens[i]
-        if tok in ("-Winvalid-pch", "-fpch-preprocess", "-gsplit-dwarf") or tok.startswith("-gz"):
+        if tok in (
+            "-Winvalid-pch",
+            "-fpch-preprocess",
+            "-gsplit-dwarf",
+        ) or tok.startswith("-gz"):
             i += 1
             continue
         if (
@@ -108,7 +116,9 @@ def _strip_pch_entry(entry: dict[str, Any]) -> tuple[dict[str, Any], bool]:
 def cpp_compile_database(build: Path) -> Iterator[Path]:
     resolved = build.resolve()
     roots = tuple((ROOT / folder).resolve() for folder in ("src", "tests"))
-    commands: list[dict[str, Any]] = json.loads((resolved / "compile_commands.json").read_text())
+    commands: list[dict[str, Any]] = json.loads(
+        (resolved / "compile_commands.json").read_text()
+    )
     cpp_only: list[dict[str, Any]] = []
     modified = False
     for entry in commands:
@@ -129,7 +139,9 @@ def cpp_compile_database(build: Path) -> Iterator[Path]:
 
 
 def _command_map(build: Path) -> dict[str, str]:
-    commands: list[dict[str, Any]] = json.loads((build / "compile_commands.json").read_text())
+    commands: list[dict[str, Any]] = json.loads(
+        (build / "compile_commands.json").read_text()
+    )
     out: dict[str, str] = {}
     for raw_entry in commands:
         entry, _ = _strip_pch_entry(raw_entry)
@@ -142,7 +154,9 @@ def _command_map(build: Path) -> dict[str, str]:
 def _source_files(build: Path) -> list[str]:
     resolved = build.resolve()
     roots = tuple((ROOT / folder).resolve() for folder in ("src", "tests"))
-    commands: list[dict[str, Any]] = json.loads((resolved / "compile_commands.json").read_text())
+    commands: list[dict[str, Any]] = json.loads(
+        (resolved / "compile_commands.json").read_text()
+    )
     return sorted(
         {
             str(src)
@@ -157,10 +171,14 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _resolve_local_include(inc: str, current_dir: Path, roots: tuple[Path, ...]) -> Path | None:
+def _resolve_local_include(
+    inc: str, current_dir: Path, roots: tuple[Path, ...]
+) -> Path | None:
     for base in (current_dir, *roots):
         candidate = (base / inc).resolve()
-        if candidate.is_file() and any(candidate.is_relative_to(root) for root in roots):
+        if candidate.is_file() and any(
+            candidate.is_relative_to(root) for root in roots
+        ):
             return candidate
     return None
 
@@ -232,10 +250,43 @@ def _save_cache(cache_path: Path, entries: dict[str, str]) -> None:
         pass
 
 
+def changed_paths() -> list[str]:
+    base = None
+    for ref in ("origin/main", "HEAD^1"):
+        proc = subprocess.run(
+            ["git", "rev-parse", "--verify", "-q", ref],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode == 0:
+            base = ref
+            break
+    paths: set[str] = set()
+    if base:
+        out = subprocess.check_output(
+            ["git", "diff", "--name-only", "--diff-filter=ACMR", "-z", base, "--"],
+            cwd=ROOT,
+        )
+        paths.update(os.fsdecode(p) for p in out.split(b"\0") if p)
+    untracked = subprocess.check_output(
+        ["git", "ls-files", "--others", "--exclude-standard", "-z"],
+        cwd=ROOT,
+    )
+    paths.update(os.fsdecode(p) for p in untracked.split(b"\0") if p)
+    return sorted(paths)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=Path("build/linux-x64"))
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    parser.add_argument(
+        "--changed",
+        action="store_true",
+        help="lint changed standalone C++ translation units",
+    )
     parser.add_argument("--files", nargs="+", default=None)
     parser.add_argument("--no-cache", action="store_true")
     args = parser.parse_args(argv)
@@ -247,14 +298,22 @@ def main(argv: list[str] | None = None) -> int:
     resolved = args.build.resolve()
     all_sources = _source_files(resolved)
     if not all_sources:
-        print(f"lint: no C++ sources in {args.build}/compile_commands.json", file=sys.stderr)
+        print(
+            f"lint: no C++ sources in {args.build}/compile_commands.json",
+            file=sys.stderr,
+        )
         return 1
 
-    if args.files:
+    selected = (
+        args.files
+        if args.files is not None
+        else (changed_paths() if args.changed else None)
+    )
+    if selected is not None:
         available = set(all_sources)
         sources = sorted(
             str((ROOT / Path(p)).resolve())
-            for p in args.files
+            for p in selected
             if str((ROOT / Path(p)).resolve()) in available
         )
     else:

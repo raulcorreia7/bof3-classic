@@ -38,7 +38,7 @@ ANDROID_TEST_DIR := build/android-tests
 ANDROID_PYTHON ?= $(PYTHON)
 
 .DEFAULT_GOAL := help
-.PHONY: help presets setup sync doctor build debug release headers tests test run format format-check lint check android android-test clean distclean
+.PHONY: help presets setup sync doctor build dev debug release headers tests test test-dev run format format-check lint check-fast preflight check android android-test clean distclean
 
 ##@ Start
 help: ## Show this list.
@@ -67,6 +67,10 @@ $(BUILD_DIR)/build.ninja:
 build: $(BUILD_DIR)/build.ninja ## Build bof3-classic and the game module for PRESET into build/<preset>/bin.
 	cmake --build --preset $(PRESET) --target bof3-classic $(if $(filter android-%,$(PRESET)),,bof3_game_module) $(if $(JOBS),-j $(JOBS))
 
+dev: ## Configure (if needed) and build the fast linux-dev preset.
+	@if [ ! -f build/linux-dev/build.ninja ]; then cmake --preset linux-dev $(CMAKE_ARGS); fi
+	cmake --build --preset linux-dev $(if $(JOBS),-j $(JOBS))
+
 debug: build ## Alias for build (Debug preset).
 
 release: ## Build the optimized game binary for RELEASE_PRESET into build/<release preset>/bin.
@@ -85,6 +89,9 @@ run: build ## Run bof3-classic (pass DISC=<.cue or folder> if not in classic.cfg
 test: tests ## Build and run all unit and smoke tests.
 	ctest --preset $(PRESET) --output-on-failure $(if $(JOBS),-j $(JOBS))
 
+test-dev: dev ## Build and run unit tests for linux-dev.
+	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy ctest --preset linux-dev --output-on-failure $(if $(JOBS),-j $(JOBS))
+
 android: ## Build test-signed Classic APK: ANDROID_ABI=arm64-v8a|x86_64.
 	ANDROID_NDK_HOME="$(ANDROID_NDK_HOME)" cmake --preset android-arm64 -B "$(ANDROID_BUILD_DIR)" \
 		-DANDROID_ABI=$(ANDROID_ABI) -DFETCHCONTENT_SOURCE_DIR_DECOMP="$(abspath third_party/bof3-decomp)" \
@@ -93,8 +100,11 @@ android: ## Build test-signed Classic APK: ANDROID_ABI=arm64-v8a|x86_64.
 	ANDROID_HOME="$(ANDROID_HOME)" ANDROID_NDK_HOME="$(ANDROID_NDK_HOME)" \
 		"$(PYTHON)" android/build.py "$(ANDROID_BUILD_DIR)" --test-sign
 
-android-test: ## Test Android resources, packaging, and SDK discovery on host.
+android-test: ## Test Android resources, packaging, SDK discovery, and Java/DEX compilation.
 	"$(PYTHON)" -m unittest discover -s android/tests
+	@if command -v javac >/dev/null 2>&1 && [ -d "$(ANDROID_HOME)/build-tools" ] && [ -d "$(ANDROID_HOME)/platforms" ]; then \
+		ANDROID_HOME="$(ANDROID_HOME)" "$(PYTHON)" android/build.py --check-java; \
+	fi
 
 ##@ Check
 format: ## Format C/C++ sources; CHECK=1 only verifies.
@@ -106,6 +116,12 @@ format-check: ## Verify C/C++ formatting.
 
 lint: $(BUILD_DIR)/build.ninja ## Run clang-tidy on classic C++ sources (excludes decomp and PsyQ).
 	@"$(PYTHON)" tools/lint.py --build "$(BUILD_DIR)" --jobs "$(LINT_WORKERS)"
+
+check-fast: ## Fast parallel local checks (format, android-tests, android-java).
+	"$(PYTHON)" tools/preflight.py --skip-build --jobs "$(JOBS)"
+
+preflight: ## Fast local CI-parity check (parallel checks + linux-dev build/test + changed clang-tidy).
+	"$(PYTHON)" tools/preflight.py --preset "$(or $(PREFLIGHT_PRESET),linux-dev)" --jobs "$(JOBS)" $(if $(filter 1,$(SKIP_BUILD)),--skip-build)
 
 check: ## Run format check, build, header verification, lint, and tests.
 	$(MAKE) format CHECK=1
