@@ -18,6 +18,23 @@ const formats_memcard_api_t* MemCardApi() noexcept
 {
     return formats_memcard_api();
 }
+
+bool ReadMemCardSlot(std::span<const std::uint8_t> card, int slot,
+                     formats_memcard_slot_result_t& result) noexcept
+{
+    const formats_memcard_api_t* api = MemCardApi();
+    if (api == nullptr)
+    {
+        return false;
+    }
+    formats_memcard_slot_request_t request{};
+    request.header.abi_version = FORMATS_MEMCARD_API_VERSION;
+    request.header.struct_size = static_cast<std::uint32_t>(sizeof(request));
+    request.card = card.data();
+    request.card_size = card.size();
+    request.slot = static_cast<std::uint32_t>(slot);
+    return api->read_slot(&request, &result) == ABI_STATUS_OK;
+}
 } // namespace
 
 std::uint8_t MemCardFrameChecksum(std::span<const std::uint8_t, kMemCardFrameSize> frame)
@@ -74,53 +91,20 @@ void FormatBlankMemCard(std::vector<std::uint8_t>& card)
 
 bool IsMemCardSlotOccupied(std::span<const std::uint8_t> card, int slot) noexcept
 {
-    const formats_memcard_api_t* api = MemCardApi();
-    if (api == nullptr)
-    {
-        return false;
-    }
-    formats_memcard_slot_request_t request{};
-    request.header.abi_version = FORMATS_MEMCARD_API_VERSION;
-    request.header.struct_size = static_cast<std::uint32_t>(sizeof(request));
-    request.card = card.data();
-    request.card_size = card.size();
-    request.slot = static_cast<std::uint32_t>(slot);
     formats_memcard_slot_result_t result{};
-    return api->read_slot(&request, &result) == ABI_STATUS_OK && result.occupied != 0U;
+    return ReadMemCardSlot(card, slot, result) && result.occupied != 0U;
 }
 
 bool CanWriteSingleBlockSlot(std::span<const std::uint8_t> card, int slot) noexcept
 {
-    const formats_memcard_api_t* api = MemCardApi();
-    if (api == nullptr)
-    {
-        return false;
-    }
-    formats_memcard_slot_request_t request{};
-    request.header.abi_version = FORMATS_MEMCARD_API_VERSION;
-    request.header.struct_size = static_cast<std::uint32_t>(sizeof(request));
-    request.card = card.data();
-    request.card_size = card.size();
-    request.slot = static_cast<std::uint32_t>(slot);
     formats_memcard_slot_result_t result{};
-    return api->read_slot(&request, &result) == ABI_STATUS_OK && result.writable_single_block != 0U;
+    return ReadMemCardSlot(card, slot, result) && result.writable_single_block != 0U;
 }
 
 std::string ReadMemCardSlotFilename(std::span<const std::uint8_t> card, int slot)
 {
-    const formats_memcard_api_t* api = MemCardApi();
-    if (api == nullptr)
-    {
-        return {};
-    }
-    formats_memcard_slot_request_t request{};
-    request.header.abi_version = FORMATS_MEMCARD_API_VERSION;
-    request.header.struct_size = static_cast<std::uint32_t>(sizeof(request));
-    request.card = card.data();
-    request.card_size = card.size();
-    request.slot = static_cast<std::uint32_t>(slot);
     formats_memcard_slot_result_t result{};
-    if (api->read_slot(&request, &result) != ABI_STATUS_OK)
+    if (!ReadMemCardSlot(card, slot, result))
     {
         return {};
     }

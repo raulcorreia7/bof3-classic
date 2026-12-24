@@ -1,18 +1,13 @@
 add_library(
-    bof3_host
+    bof3_classic_io
     STATIC
     window/host.cpp
     window/shared_library.cpp
     audio/audio_out.cpp
     input/pad_input.cpp
-    video/software_video.cpp
-    video/gpu_sdl3_device.cpp
-    video/gpu_sdl3_draw.cpp
-    video/gpu_sdl3_present.cpp
-    video/gpu_sdl3_vram.cpp
 )
 target_sources(
-    bof3_host
+    bof3_classic_io
     PUBLIC
         FILE_SET HEADERS
         BASE_DIRS "${PROJECT_SOURCE_DIR}/src"
@@ -22,22 +17,57 @@ target_sources(
             window/shared_library.h
             audio/audio_out.h
             input/pad_input.h
-            video/video.h
 )
 target_link_libraries(
-    bof3_host
+    bof3_classic_io
     PUBLIC bof3_psx bof3_core
     PRIVATE
         bof3_psx_backend_headers
         SDL3::SDL3
         bof3_warnings
 )
-target_include_directories(bof3_host PUBLIC "${PROJECT_SOURCE_DIR}/src")
-bof3_reuse_pch(bof3_psx bof3_host)
-bof3_enable_release_lto(bof3_host)
+target_include_directories(bof3_classic_io PUBLIC "${PROJECT_SOURCE_DIR}/src")
+bof3_reuse_pch(bof3_psx bof3_classic_io)
+bof3_enable_release_lto(bof3_classic_io)
+if(WIN32 AND NOT MSVC)
+    target_compile_options(bof3_classic_io PRIVATE -Wno-array-bounds)
+endif()
+
+add_library(
+    bof3_classic_video
+    STATIC
+    video/software_video.cpp
+    video/gpu_sdl3_device.cpp
+    video/gpu_sdl3_draw.cpp
+    video/gpu_sdl3_present.cpp
+    video/gpu_sdl3_vram.cpp
+)
+target_sources(
+    bof3_classic_video
+    PUBLIC
+        FILE_SET HEADERS
+        BASE_DIRS "${PROJECT_SOURCE_DIR}/src"
+        FILES video/video.h
+    PRIVATE
+        FILE_SET internal_headers
+        TYPE HEADERS
+        BASE_DIRS "${PROJECT_SOURCE_DIR}/src"
+        FILES video/gpu_sdl3_internal.h
+)
+target_link_libraries(
+    bof3_classic_video
+    PUBLIC bof3_psx bof3_core
+    PRIVATE
+        bof3_psx_backend_headers
+        SDL3::SDL3
+        bof3_warnings
+)
+target_include_directories(bof3_classic_video PUBLIC "${PROJECT_SOURCE_DIR}/src")
+bof3_reuse_pch(bof3_psx bof3_classic_video)
+bof3_enable_release_lto(bof3_classic_video)
 include("${PROJECT_SOURCE_DIR}/cmake/Shaders.cmake")
 if(WIN32 AND NOT MSVC)
-    target_compile_options(bof3_host PRIVATE -Wno-array-bounds)
+    target_compile_options(bof3_classic_video PRIVATE -Wno-array-bounds)
 endif()
 
 if(BOF3_ANDROID_APP)

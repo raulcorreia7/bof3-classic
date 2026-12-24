@@ -48,33 +48,33 @@ void WriteLine(std::FILE* out, LogLevel level, std::string_view category, std::s
 
 }
 
-void Log::SetLevel(Level level) noexcept
+void LogCore::SetLevel(Level level) noexcept
 {
     s_level.store(static_cast<int>(level), std::memory_order_relaxed);
 }
 
-Log::Level Log::GetLevel() noexcept
+LogCore::Level LogCore::GetLevel() noexcept
 {
     return static_cast<Level>(s_level.load(std::memory_order_relaxed));
 }
 
-bool Log::ShouldLog(Level level, std::string_view) noexcept
+bool LogCore::ShouldLog(Level level, std::string_view) noexcept
 {
     const int cur = s_level.load(std::memory_order_relaxed);
     return cur >= 0 && static_cast<int>(level) <= cur;
 }
 
-void Log::SetStderr(bool on) noexcept
+void LogCore::SetStderr(bool on) noexcept
 {
     s_stderr.store(on, std::memory_order_relaxed);
 }
 
-bool Log::Open(const char* file)
+bool LogCore::Open(const char* file)
 {
     return OpenPathRaw(file);
 }
 
-bool Log::OpenPathRaw(const char* path)
+bool LogCore::OpenPathRaw(const char* path)
 {
     if (path == nullptr || path[0] == '\0')
     {
@@ -94,7 +94,7 @@ bool Log::OpenPathRaw(const char* path)
 }
 
 #ifdef _WIN32
-bool Log::OpenPathRaw(const wchar_t* path)
+bool LogCore::OpenPathRaw(const wchar_t* path)
 {
     if (path == nullptr || path[0] == L'\0')
     {
@@ -114,7 +114,7 @@ bool Log::OpenPathRaw(const wchar_t* path)
 }
 #endif
 
-void Log::Flush()
+void LogCore::Flush()
 {
     const std::scoped_lock lock(s_log_mutex);
     if (s_log_file)
@@ -127,7 +127,7 @@ void Log::Flush()
     }
 }
 
-void Log::Close()
+void LogCore::Close()
 {
     const std::scoped_lock lock(s_log_mutex);
     if (s_log_file)
@@ -137,7 +137,7 @@ void Log::Close()
     }
 }
 
-void Log::Write(Level level, std::string_view category, std::string_view message)
+void LogCore::Write(Level level, std::string_view category, std::string_view message)
 {
     if (!ShouldLog(level, category))
     {

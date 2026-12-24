@@ -1,0 +1,92 @@
+# bof3-classic layered architecture rules
+# Strictly downward DAG:
+#   app        -> {machine, host_io, host_video, psx, psyq, core, platform}
+#   host_io    -> {psx, psyq, core, platform, SDL3}
+#   host_video -> {psx, psyq, core, platform, SDL3}
+#   game       -> {machine, psx, psyq, core, platform}
+#   machine    -> {psx, psyq, core, platform}
+#   psx        -> {psyq, core, platform, third_party(psyz/minicoro)}
+#   core       -> {platform, STL}
+#   platform   -> {OS/STL}
+
+layer platform    = src/base/os.cpp src/base/os.h
+layer core        = src/base/arena.h src/base/bits.h src/base/clock.cpp src/base/clock.h src/base/endian.h src/base/fs.cpp src/base/fs.h src/base/hash.h src/base/log.cpp src/base/log.h src/base/log_core.h src/base/math.h src/base/memory.cpp src/base/memory.h src/base/raii.h src/base/strings.cpp src/base/strings.h src/base/trace.h
+layer psyq        = src/console/psyq/
+layer psx         = src/console/backend.h src/console/bus/ src/console/cdrom/ src/console/gpu/ src/console/kernel/ src/console/memcard.cpp src/console/memcard.h src/console/memcard_leaf.cpp src/console/pad_bits.h src/console/spu/
+layer machine     = src/api/runtime/ src/runtime/
+layer game        = src/game/
+layer host_io     = src/platform/android/ src/platform/audio/ src/platform/input/ src/platform/window/
+layer host_video  = src/platform/video/
+layer app         = src/app/classic/
+layer third_party = third_party/
+
+# platform is the OS boundary: no dependencies on upper layers or third_party.
+deny platform -> core
+deny platform -> psyq
+deny platform -> psx
+deny platform -> machine
+deny platform -> game
+deny platform -> host_io
+deny platform -> host_video
+deny platform -> app
+deny platform -> third_party
+
+# core is the foundation: no upward dependencies or third_party.
+deny core -> psyq
+deny core -> psx
+deny core -> machine
+deny core -> game
+deny core -> host_io
+deny core -> host_video
+deny core -> app
+deny core -> third_party
+
+# psyq is pure C ABI headers.
+deny psyq -> platform
+deny psyq -> core
+deny psyq -> psx
+deny psyq -> machine
+deny psyq -> game
+deny psyq -> host_io
+deny psyq -> host_video
+deny psyq -> app
+deny psyq -> third_party
+
+# psx may depend only on core, psyq, platform, and non-SDL third_party backends.
+deny psx -> machine
+deny psx -> game
+deny psx -> host_io
+deny psx -> host_video
+deny psx -> app
+deny path ^src/console/ -> ^SDL3/
+
+# machine may depend only on psx, psyq, core, and platform.
+deny machine -> game
+deny machine -> host_io
+deny machine -> host_video
+deny machine -> app
+
+# game may depend only on machine, psx, psyq, core, and platform.
+deny game -> host_io
+deny game -> host_video
+deny game -> app
+deny game -> third_party
+deny path ^src/game/ -> ^(?:src/console/cdrom/cd_xa\.h$|src/console/cdrom/xa_decoder\.h$|src/console/gpu/gpu_tag\.h$|src/console/kernel/psyz_renames\.h$)
+
+# host_io and host_video stay below app and isolated from game and machine.
+deny host_io -> game
+deny host_io -> machine
+deny host_io -> app
+deny host_video -> game
+deny host_video -> machine
+deny host_video -> app
+deny path ^src/platform/video/ -> ^(?:src/console/bus/events\.cpp$|src/console/cdrom/|src/console/kernel/|src/console/memcard\.|src/console/pad_bits\.h$|src/console/spu/)
+deny path ^src/platform/(?:audio|input|window|android)/ -> ^SDL3/SDL_gpu\.h$
+deny path ^src/platform/audio/ -> ^src/console/spu/spu\.h$
+
+# Zero SDL3 outside host_io and host_video (and tests).
+deny path ^(?:src/api/|src/base/|src/console/|src/game/|src/runtime/|src/app/) -> ^SDL3/
+deny path ^(?:src/api/|src/base/|src/console/|src/game/|src/runtime/) -> ^src/platform/window/host_events\.h$
+
+# app loads game via runtime/game_module_loader.h on desktop; Android links game/descriptor.h directly.
+deny path ^src/app/classic/ -> ^src/game/(?!descriptor\.h$)

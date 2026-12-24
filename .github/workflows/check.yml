@@ -28,18 +28,32 @@ jobs:
     env:
       SDL_VIDEO_DRIVER: offscreen
       SDL_AUDIO_DRIVER: dummy
+      CCACHE_MAXSIZE: 4G
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
           persist-credentials: false
+      - name: Resolve decomp submodule SHA
+        id: decomp
+        run: echo "sha=$(git -C third_party/bof3-decomp rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Cache native-emit output
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5
+        with:
+          path: build/.cache/native-emit
+          key: native-emit-${{ runner.os }}-${{ steps.decomp.outputs.sha }}
       - name: Install Linux build tools and SDL dependencies (GitHub-hosted fallback)
         if: runner.environment != 'self-hosted'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build gcc g++ glslang-tools python3-yaml ccache \
+          sudo apt-get install -y --no-install-recommends cmake ninja-build gcc g++ mold glslang-tools python3-yaml ccache \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
             libxss-dev libxtst-dev libasound2-dev libwayland-dev libxkbcommon-dev wayland-protocols
+      - name: Check architecture rules (when ripwire is installed)
+        run: |
+          if command -v ripwire >/dev/null 2>&1; then
+            ripwire . --arch=arch_rules.txt
+          fi
       - name: Build, verify headers and test
         run: |
           make build JOBS="$(nproc)"

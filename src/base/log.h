@@ -1,6 +1,7 @@
 #pragma once
 
-#include <cstdint>
+#include "base/log_core.h"
+
 #include <format>
 #include <string_view>
 #include <utility>
@@ -8,25 +9,9 @@
 namespace core
 {
 
-enum class LogLevel : std::int8_t
+struct Log : LogCore
 {
-    Off = -1,
-    Error = 0,
-    Warn = 1,
-    Info = 2,
-    Debug = 3,
-    Trace = 4,
-};
-
-struct Log
-{
-    using Level = LogLevel;
-
-    static void SetLevel(Level level) noexcept;
-    [[nodiscard]] static Level GetLevel() noexcept;
-    [[nodiscard]] static bool ShouldLog(Level level, std::string_view channel = {}) noexcept;
-    static void SetStderr(bool on) noexcept;
-    static bool Open(const char* file);
+    using LogCore::Open;
 
     template <typename Path>
         requires requires(const Path& p) { p.c_str(); }
@@ -35,9 +20,6 @@ struct Log
         return OpenPathRaw(file.c_str());
     }
 
-    static void Flush();
-    static void Close();
-    static void Write(Level level, std::string_view category, std::string_view message);
     static void VWrite(Level level, std::string_view category, std::string_view format,
                        std::format_args args);
 
@@ -87,12 +69,6 @@ struct Log
     {
         Print(Level::Trace, category, format, std::forward<Args>(args)...);
     }
-
-private:
-    static bool OpenPathRaw(const char* path);
-#ifdef _WIN32
-    static bool OpenPathRaw(const wchar_t* path);
-#endif
 };
 
 }
