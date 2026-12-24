@@ -177,6 +177,12 @@ jobs:
             mingw-w64-x86_64-glslang mingw-w64-x86_64-python
             mingw-w64-x86_64-python-yaml
 
+      - name: Configure ccache
+        shell: bash
+        run: |
+          if [ "${{ runner.environment }}" = "self-hosted" ] && [ -d /cache/ccache ]; then
+            echo "CCACHE_DIR=/cache/ccache" >> "$GITHUB_ENV"
+          fi
       - name: Configure Release
         if: steps.host.outputs.native == 'true'
         run: |
@@ -207,9 +213,9 @@ jobs:
         if: steps.host.outputs.native == 'true'
         run: |
           set -e
-          jobs="${CMAKE_BUILD_PARALLEL_LEVEL:-3}"
+          jobs="${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
           cmake --build build --parallel "$jobs"
-          ctest --test-dir build --output-on-failure --no-tests=error --timeout 120
+          ctest --test-dir build --output-on-failure --no-tests=error --timeout 120 -j "$jobs"
 
       - name: Package and verify the installed executable
         if: steps.host.outputs.native == 'true'

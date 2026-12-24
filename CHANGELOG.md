@@ -7,6 +7,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.14] - 2026-12-24
+
+### Fixed
+
+- **Gameplay**
+  - Fixed the Adult Dauna Mine Garr mine-cart interaction on 64-bit native builds by computing
+    sibling-field offsets with `FIELD_DELTA` / `SIBLING_ADDR` / `SIBLING_REF` instead of hardcoded
+    32-bit negative displacements.
+
+### Changed
+
+- **Build & Licensing**
+  - Restored Classic's original code license to `MITNC-1.0` (`bof3-decomp` remains `CC0-1.0`).
+  - Enabled `BOF3_DECOMP_NATIVE_BUNDLE=ARCHIVE` for faster native compilation and added Android
+    16 KB ELF page alignment.
+  - Trimmed redundant CI steps and added `CCACHE_DEPEND=1` caching.
+
 ## [0.4.13] - 2026-12-24
 
 ### Fixed
