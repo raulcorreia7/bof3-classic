@@ -17,23 +17,26 @@ runner with a notice from the `plan` job.
 
 | Variable                     | Targets                       | Hosted fallback | Job                 |
 | ---------------------------- | ----------------------------- | --------------- | ------------------- |
-| `SELF_HOSTED_LINUX_RUNNER`   | `linux-x64`, plan, publish    | `ubuntu-24.04`  | `build`, `publish`  |
+| `SELF_HOSTED_LINUX_RUNNER`   | `linux-x64`                   | `ubuntu-24.04`  | `build`             |
+| `SELF_HOSTED_LINUX_RUNNER`   | `plan`, `publish`, PR checks  | `ubuntu-26.04`  | `plan`, `publish`, `check` |
 | `SELF_HOSTED_WINDOWS_RUNNER` | `windows-x64` (MSYS2 MinGW64) | `windows-2025`  | `build`             |
 | `SELF_HOSTED_MACOS_RUNNER`   | `macos-arm64`                 | `macos-15`      | `build`             |
-| `SELF_HOSTED_ANDROID_RUNNER` | Android `arm64-v8a` APK       | none; job skips | `android`           |
+| `SELF_HOSTED_ANDROID_RUNNER` | Android `arm64-v8a` APK       | `ubuntu-26.04`  | `android`           |
 
 The Linux self-hosted image provides CMake 4.5.2, Ninja 1.13.2, Clang 22.1, GCC 14.2, Python with
 PyYAML and `glslangValidator`; install steps are skipped when `runner.environment == 'self-hosted'`.
-GitHub-hosted fallbacks install GCC 14 on Ubuntu 24.04 for release builds so the Linux x64 archive
-keeps SteamOS/Steam Deck's glibc 2.39 baseline; Ubuntu 26.04 (glibc 2.43), 26.10 (glibc 2.44) and
-rolling hosts are used only for development/checks.
+GitHub-hosted fallbacks use Ubuntu 26.04 (GCC 15) for PR checks, `plan`, `publish`, and Android
+builds (`platforms;android-36`, `build-tools;36.0.0`, `ndk;30.0.16248370`). Only the portable
+`linux-x64` release archive stays on Ubuntu 24.04 with GCC 14 so it keeps SteamOS/Steam Deck's
+glibc 2.39 baseline.
 
 ## Release gating
 
 `publish` runs on `v*` tags when the matrix `build` succeeds and `android` succeeds or is
 skipped. It is not gated on the Linux/Windows/macOS runner variables being configured; empty
-variables select the hosted fallbacks. The Android `arm64-v8a` APK is attached when
-`SELF_HOSTED_ANDROID_RUNNER` is configured. It validates the tag, CMake version and changelog
+variables select the hosted fallbacks. The Android `arm64-v8a` APK is built on
+`SELF_HOSTED_ANDROID_RUNNER` (or `SELF_HOSTED_LINUX_RUNNER`) when configured and otherwise falls
+back to GitHub-hosted `ubuntu-26.04`. It validates the tag, CMake version and changelog
 section, publishes `SHA256SUMS.txt` covering archives and APKs, and stages a draft release whose
 notes include the changelog section. Linux ARM64 and macOS x64 are not released.
 
