@@ -65,7 +65,7 @@ target_link_libraries(
 target_include_directories(bof3_classic_video PUBLIC "${PROJECT_SOURCE_DIR}/src")
 bof3_reuse_pch(bof3_psx bof3_classic_video)
 bof3_enable_release_lto(bof3_classic_video)
-include("${PROJECT_SOURCE_DIR}/cmake/Shaders.cmake")
+bof3_add_shaders(bof3_classic_video)
 if(WIN32 AND NOT MSVC)
     target_compile_options(bof3_classic_video PRIVATE -Wno-array-bounds)
 endif()

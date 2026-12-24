@@ -128,7 +128,7 @@ Set `BOF3_TRACE=/path/to/trace.tsv` to write an opt-in main-thread timing/audio 
 diagnosing pacing or sound issues.
 
 Classic builds with CMake and Ninja presets. `PRESET` defaults to your host (`linux-x64`,
-`macos-arm64`, `macos-x64`, or `windows-x64-mingw` on Windows shells). Fetch the pinned submodules
+`macos-arm64`, or `windows-x64-mingw` on Windows shells). Fetch the pinned submodules
 once with `make setup`, verify host prerequisites with `make doctor`, build with `make debug` (or
 `make release`), and run the media-free tests with `make test`. `make check` runs the full format,
 build, header, lint, and test gate:
