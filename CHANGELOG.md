@@ -7,9 +7,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.12] - 2026-12-24
+
 ### Changed
 
+- **For Players**
+  - Added Steam Deck (`linux-x64-steamdeck`) and native (`linux-x64-native`) Release presets and
+    refreshed `README.md` with a 3-step Quick Start, `/releases/latest` links, supported platforms,
+    and `CPU_ARCH` build instructions.
+  - Updated Android CI builds to target Android SDK 36 (`platforms;android-36`,
+    `build-tools;36.0.0`, `ndk;30.0.16248370`) while keeping the portable `linux-x64` release archive
+    on Ubuntu 24.04 with glibc 2.39 compatibility for SteamOS.
 - **For Developers**
+  - Bumped `third_party/bof3-decomp` to `061c0ba255` (`#4072`, `#4073`, `#4074`) and
+    `third_party/psyz` to `eca5239c24` (MPL 2.0 `LICENSE` update); kept `third_party/SDL` at
+    `release-3.4.22` (`4efb4a0d95`).
+  - Removed `tools/decomp_python.py` and the generated `decomp-python` wrapper in
+    `src/game/CMakeLists.txt`, wiring `BOF3_DECOMP_NATIVE_CACHE` directly (default
+    `build/.cache/native-emit`, respecting `-D` and environment overrides).
+  - Simplified CMake scripts, consolidated modules, and pruned redundant presets (`#74`).
+  - Moved directory-level compile flags onto a scoped `project_options` `INTERFACE` target in
+    `cmake/Toolchain.cmake` (0 first-party directory-scope flag leaks), dropped redundant internal
+    `_bof3_` prefixes, and added unprefixed `CPU_ARCH` (`portable`, `x86-64-v2`, `x86-64-v3`,
+    `steamdeck`, `native`).
+  - Added fast linker detection, shared PCH, unity dev presets, and cached lint (`#71`), plus
+    tightened module boundaries, contracts, CI speedups, and resampler cleanup (`#73`).
+  - Moved PR checks (`gcc-15 g++-15`), `plan`, `android`, and `publish` GitHub-hosted CI jobs to
+    `ubuntu-26.04` and updated `docs/ci.md` (`#75`).
   - Trimmed the release workflow to the four shipped platforms (`linux-x64`, `windows-x64`,
     `macos-arm64` and Android `arm64-v8a`): removed the `windows-x86` desktop target, the Android
     `x86_64` APK and the `windows-msvc-wine` job, and updated publish verification to match.
@@ -447,4 +471,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [0.4.9]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.8...v0.4.9
 [0.4.10]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.9...v0.4.10
 [0.4.11]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.10...v0.4.11
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.11...HEAD
+[0.4.12]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.11...v0.4.12
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.12...HEAD
