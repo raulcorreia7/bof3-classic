@@ -26,14 +26,14 @@ if(BOF3_GLSLANG_VALIDATOR)
         VERBATIM
     )
     add_custom_target(bof3_shaders DEPENDS "${_bof3_spv_header}" "${_bof3_spv_stamp}")
-    add_dependencies(bof3_host bof3_shaders)
-    target_sources(bof3_host PRIVATE "${_bof3_spv_header}")
-    target_include_directories(bof3_host BEFORE PRIVATE "${_bof3_generated_dir}")
+    add_dependencies(bof3_classic_video bof3_shaders)
+    target_sources(bof3_classic_video PRIVATE "${_bof3_spv_header}")
+    target_include_directories(bof3_classic_video BEFORE PRIVATE "${_bof3_generated_dir}")
 else()
     message(
         WARNING
             "glslangValidator not found: using checked-in precompiled GLSL shaders. "
             "Install glslangValidator to rebuild them from src/platform/video/shaders/*.glsl."
     )
-    target_sources(bof3_host PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/video/psx_spv.h")
+    target_sources(bof3_classic_video PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/video/psx_spv.h")
 endif()

@@ -1,4 +1,19 @@
 add_library(bof3_game STATIC game.cpp emi.cpp)
+target_sources(
+    bof3_game
+    PUBLIC
+        FILE_SET HEADERS
+        BASE_DIRS "${PROJECT_SOURCE_DIR}/src"
+        FILES
+            descriptor.h
+            emi.h
+            native_runtime.h
+    PRIVATE
+        FILE_SET internal_headers
+        TYPE HEADERS
+        BASE_DIRS "${PROJECT_SOURCE_DIR}/src"
+        FILES port.h
+)
 target_link_libraries(bof3_game PUBLIC bof3_machine PRIVATE bof3_warnings)
 bof3_enable_stl_pch(bof3_game)
 bof3_enable_release_lto(bof3_game)
@@ -163,12 +178,12 @@ if(NOT BOF3_ANDROID_APP)
             LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     )
     target_compile_definitions(bof3_game_module PRIVATE BOF3_VERSION="${PROJECT_VERSION}")
+    bof3_rescan_group(_game_mod_archives $<TARGET_FILE:bof3_game> bof3_code)
     target_link_libraries(
         bof3_game_module
         PRIVATE
             $<COMPILE_ONLY:bof3_game>
-            $<TARGET_FILE:bof3_game>
-            bof3_code
+            ${_game_mod_archives}
             bof3_warnings
     )
     bof3_reuse_pch(bof3_game bof3_game_module)

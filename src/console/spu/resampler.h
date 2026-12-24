@@ -94,6 +94,9 @@ private:
     void BuildResampleFilter(double cutoff) noexcept;
     void BuildDecimFilter(std::uint32_t factor) noexcept;
     void ResetBufferState(std::uint32_t target);
+    void ResetAtomicCursors() noexcept;
+    void ResetConsumerState(std::uint32_t target) noexcept;
+    void InitStretchWindow() noexcept;
     void StartCalibration() noexcept;
     void ResetDecimator() noexcept;
     void ResetStretchState() noexcept;
@@ -101,16 +104,31 @@ private:
     void MarkDiscontinuity(std::uint32_t position) noexcept;
     void LoadDiscontinuities() noexcept;
     std::uint32_t WriteRing(const std::int16_t* src, std::uint32_t frames);
+    [[nodiscard]] IntFrame FilterDecimatedFrame(std::uint64_t base, std::size_t half_size,
+                                                std::size_t coeff_first) const noexcept;
+    [[nodiscard]] const IntFrame& StretchRingAt(std::uint64_t index) const noexcept;
+    [[nodiscard]] double ScoreStretchCandidate(std::int64_t start) const noexcept;
+    [[nodiscard]] std::int32_t FindBestStretchOffset() const noexcept;
+    std::uint32_t EmitStretchHop(std::uint64_t start);
     void PrimeFilter(std::uint32_t w, std::uint32_t& r) noexcept;
     [[nodiscard]] Frame ComputeResampled(std::uint32_t pos, double frac) const noexcept;
+    void AdvanceDiscontinuity(std::uint32_t pos, double frac) noexcept;
     [[nodiscard]] float BoundaryGain(std::uint32_t pos, double frac, double step) noexcept;
     [[nodiscard]] Frame NextUnderrunFrame(float target_gain);
     [[nodiscard]] Frame NextGainScaled(float left, float right, float target_gain);
+    double ResetRateServo() noexcept;
+    double CalibrateRateCenter(std::uint32_t avail) noexcept;
     [[nodiscard]] double UpdateRateStep(std::uint32_t avail, bool active) noexcept;
+    void ApplyPendingTargetChange(std::uint32_t w, std::uint32_t& r, bool paused) noexcept;
+    bool HandleCallbackOverrun(std::uint32_t avail, std::uint32_t target,
+                               std::uint32_t& r) noexcept;
     [[nodiscard]] double PrepareCallback(std::uint32_t w, std::uint32_t& r, bool paused) noexcept;
     void ApplyPendingRequests(std::uint32_t w, std::uint32_t& r);
     void StartCrossfade() noexcept;
     void EnterUnderrun(bool paused);
+    bool EnsurePlaybackReady(std::uint32_t w, std::uint32_t& r);
+    bool FeedHistoryForPosition(std::uint32_t w, std::uint32_t& r);
+    void ApplyFrameFades(Frame& raw, double step) noexcept;
     [[nodiscard]] Frame NextResampledFrame(std::uint32_t w, std::uint32_t& r, bool paused,
                                            float target_gain, double step);
     template <typename SampleT>

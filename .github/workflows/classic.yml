@@ -90,11 +90,21 @@ jobs:
       TARGET: ${{ matrix.target }}
       SDL_VIDEO_DRIVER: offscreen
       SDL_AUDIO_DRIVER: dummy
+      CCACHE_MAXSIZE: 4G
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
           persist-credentials: false
+      - name: Resolve decomp submodule SHA
+        id: decomp
+        shell: bash
+        run: echo "sha=$(git -C third_party/bof3-decomp rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Cache native-emit output
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5
+        with:
+          path: build/.cache/native-emit
+          key: native-emit-${{ runner.os }}-${{ matrix.target }}-${{ steps.decomp.outputs.sha }}
 
       - name: Check macOS host
         id: host
@@ -111,7 +121,7 @@ jobs:
         if: runner.os == 'Linux' && runner.environment != 'self-hosted'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build gcc-14 g++-14 glslang-tools python3-yaml \
+          sudo apt-get install -y --no-install-recommends cmake ninja-build gcc-14 g++-14 mold glslang-tools python3-yaml ccache \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
             libxss-dev libxtst-dev libasound2-dev libwayland-dev libxkbcommon-dev wayland-protocols
           echo "CC=gcc-14" >> "$GITHUB_ENV"
@@ -119,6 +129,9 @@ jobs:
 
       - name: Install macOS build tools
         if: runner.os == 'macOS' && steps.host.outputs.native == 'true'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
         run: |
           command -v ninja || brew install ninja
           tool_dir="$RUNNER_TEMP/glslang"

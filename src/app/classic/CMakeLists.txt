@@ -1,11 +1,4 @@
-if(
-    CMAKE_CXX_LINK_GROUP_USING_RESCAN_SUPPORTED
-    OR (NOT DEFINED CMAKE_CXX_LINK_GROUP_USING_RESCAN_SUPPORTED AND CMAKE_LINK_GROUP_USING_RESCAN_SUPPORTED)
-)
-    set(_classic_psx_link "$<LINK_GROUP:RESCAN,bof3_psx,bof3_psx_backend,bof3_host>")
-else()
-    set(_classic_psx_link bof3_psx bof3_psx_backend bof3_host)
-endif()
+bof3_rescan_group(_classic_psx_link bof3_psx bof3_psx_backend bof3_classic_io bof3_classic_video)
 
 add_library(bof3_classic_config STATIC config.cpp build_info.cpp)
 bof3_add_build_info_header(bof3_classic_config)
@@ -74,7 +67,6 @@ target_link_libraries(
     PRIVATE
         bof3_classic_config
         bof3_machine
-        bof3_host
         ${_classic_psx_link}
         bof3_warnings
 )

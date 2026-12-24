@@ -140,6 +140,18 @@ bool CreatePipelines()
     return ActiveGpu().psx_pipe && ActiveGpu().clear_pipe;
 }
 
+void ResetStagingCursors() noexcept
+{
+    ActiveGpu().upload_used = 0;
+    ActiveGpu().upload_needs_cycle = true;
+    ActiveGpu().vtx_transfer_used = 0;
+    ActiveGpu().vtx_transfer_cycle = true;
+    ActiveGpu().vbuf_used = 0;
+    ActiveGpu().vbuf_cycle = true;
+    ActiveGpu().ibuf_used = 0;
+    ActiveGpu().ibuf_cycle = true;
+}
+
 void ReleaseGpuResources()
 {
     SubmitCmd();
@@ -167,14 +179,7 @@ void ReleaseGpuResources()
     ActiveGpu().vtx_transfer.Reset();
     ActiveGpu().upload_transfer.Reset();
     ActiveGpu().download_transfer.Reset();
-    ActiveGpu().upload_used = 0;
-    ActiveGpu().upload_needs_cycle = true;
-    ActiveGpu().vtx_transfer_used = 0;
-    ActiveGpu().vtx_transfer_cycle = true;
-    ActiveGpu().vbuf_used = 0;
-    ActiveGpu().vbuf_cycle = true;
-    ActiveGpu().ibuf_used = 0;
-    ActiveGpu().ibuf_cycle = true;
+    ResetStagingCursors();
     ReleaseRgb24Shadow();
 }
 
@@ -285,14 +290,7 @@ bool CreateDeviceAndSwapchain(SDL_Window* window, bool headless)
 void ResetSubmittedCmd()
 {
     ActiveGpu().cmd = nullptr;
-    ActiveGpu().upload_used = 0;
-    ActiveGpu().upload_needs_cycle = true;
-    ActiveGpu().vtx_transfer_used = 0;
-    ActiveGpu().vtx_transfer_cycle = true;
-    ActiveGpu().vbuf_used = 0;
-    ActiveGpu().vbuf_cycle = true;
-    ActiveGpu().ibuf_used = 0;
-    ActiveGpu().ibuf_cycle = true;
+    ResetStagingCursors();
 }
 
 void WaitFence(SDL_GPUDevice* dev, const GpuFenceHandle& fence)
