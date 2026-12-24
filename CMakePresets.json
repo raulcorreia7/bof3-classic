@@ -34,7 +34,9 @@
                 "BOF3_PCH": "ON",
                 "BOF3_UNITY_BUILD": "ON",
                 "BOF3_SPLIT_DWARF": "ON",
-                "BOF3_THIN_ARCHIVES": "ON"
+                "BOF3_THIN_ARCHIVES": "ON",
+                "BOF3_FAST_LINKER": "ON",
+                "BOF3_CCACHE": "ON"
             }
         },
         {

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
 import subprocess
 import sys
@@ -10,6 +11,7 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest import mock
 
 ANDROID_DIR = Path(__file__).resolve().parent.parent
 SPEC = importlib.util.spec_from_file_location("android_build", ANDROID_DIR / "build.py")
@@ -42,7 +44,9 @@ class AndroidBuildTest(unittest.TestCase):
                 tool.parent.mkdir(parents=True)
                 tool.write_bytes(b"")
             (sdk / "build-tools" / "99.0.0").mkdir(parents=True)
-            self.assertEqual(android_build.find_build_tools(sdk), sdk / "build-tools/36.1.0")
+            self.assertEqual(
+                android_build.find_build_tools(sdk), sdk / "build-tools/36.1.0"
+            )
 
             for api in (34, 35, 36):
                 jar = sdk / "platforms" / f"android-{api}" / "android.jar"
@@ -113,7 +117,12 @@ class AndroidBuildTest(unittest.TestCase):
             self.assertTrue(path.is_file(), f"Missing {path}")
             ET.parse(path)
 
-        for btn in ("btn_primary.xml", "btn_secondary.xml", "btn_pill.xml", "btn_pill_selected.xml"):
+        for btn in (
+            "btn_primary.xml",
+            "btn_secondary.xml",
+            "btn_pill.xml",
+            "btn_pill_selected.xml",
+        ):
             xml = (ANDROID_DIR / "res/drawable" / btn).read_text(encoding="utf-8")
             self.assertIn("<ripple", xml)
             self.assertIn("<selector", xml)
@@ -125,7 +134,10 @@ class AndroidBuildTest(unittest.TestCase):
         for match in re.finditer(r'name="(text_[^"]+)">(\d+(?:\.\d+)?)sp<', dimens):
             self.assertGreaterEqual(float(match.group(2)), 12.0, match.group(1))
 
-        for layout in ("layout/activity_launcher.xml", "layout-land/activity_launcher.xml"):
+        for layout in (
+            "layout/activity_launcher.xml",
+            "layout-land/activity_launcher.xml",
+        ):
             text = (ANDROID_DIR / "res" / layout).read_text(encoding="utf-8")
             self.assertIn("@drawable/splash_emblem", text)
             self.assertIn("@+id/btn_launch", text)
@@ -159,7 +171,12 @@ class AndroidBuildTest(unittest.TestCase):
         )
 
     def test_thin_java_surface_and_removed_legacy_files(self) -> None:
-        for obsolete in ("Disc.java", "LauncherTheme.java", "SafDiscSource.java", "tests/DiscTest.java"):
+        for obsolete in (
+            "Disc.java",
+            "LauncherTheme.java",
+            "SafDiscSource.java",
+            "tests/DiscTest.java",
+        ):
             self.assertFalse((ANDROID_DIR / obsolete).exists(), obsolete)
 
         java_files = sorted(ANDROID_DIR.glob("*.java"))
@@ -167,8 +184,12 @@ class AndroidBuildTest(unittest.TestCase):
             [p.name for p in java_files],
             ["Game.java", "Launcher.java", "NativeDisc.java", "SafPicker.java"],
         )
-        total_lines = sum(len(p.read_text(encoding="utf-8").splitlines()) for p in java_files)
-        self.assertLessEqual(total_lines, 650, f"Unexpected Java bloat: {total_lines} lines")
+        total_lines = sum(
+            len(p.read_text(encoding="utf-8").splitlines()) for p in java_files
+        )
+        self.assertLessEqual(
+            total_lines, 650, f"Unexpected Java bloat: {total_lines} lines"
+        )
 
         for path in java_files:
             content = path.read_text(encoding="utf-8")
@@ -203,9 +224,13 @@ class AndroidBuildTest(unittest.TestCase):
         cmake = (ANDROID_DIR.parent / "CMakeLists.txt").read_text(encoding="utf-8")
         marker = "if(BOF3_ANDROID_APP)"
         start = cmake.rfind(marker)
-        self.assertNotEqual(start, -1, "Missing BOF3_ANDROID_APP SDL configuration block")
+        self.assertNotEqual(
+            start, -1, "Missing BOF3_ANDROID_APP SDL configuration block"
+        )
         end = cmake.find("endif()", start)
-        self.assertNotEqual(end, -1, "Unterminated BOF3_ANDROID_APP SDL configuration block")
+        self.assertNotEqual(
+            end, -1, "Unterminated BOF3_ANDROID_APP SDL configuration block"
+        )
         block = cmake[start:end]
         self.assertIn('set(SDL_OPENGLES ON CACHE BOOL "" FORCE)', block)
 
@@ -213,8 +238,12 @@ class AndroidBuildTest(unittest.TestCase):
         em_start = cmake.find(em_marker)
         self.assertNotEqual(em_start, -1, "Missing EMSCRIPTEN SDL configuration block")
         em_end = cmake.find("endif()", em_start)
-        self.assertNotEqual(em_end, -1, "Unterminated EMSCRIPTEN SDL configuration block")
-        self.assertIn('set(SDL_OPENGLES ON CACHE BOOL "" FORCE)', cmake[em_start:em_end])
+        self.assertNotEqual(
+            em_end, -1, "Unterminated EMSCRIPTEN SDL configuration block"
+        )
+        self.assertIn(
+            'set(SDL_OPENGLES ON CACHE BOOL "" FORCE)', cmake[em_start:em_end]
+        )
         self.assertNotIn("../decomp/cmake/native.cmake", cmake)
 
         launcher = (ANDROID_DIR / "Launcher.java").read_text(encoding="utf-8")
@@ -231,6 +260,33 @@ class AndroidBuildTest(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertNotIn("--edition", proc.stdout)
+        self.assertIn("--check-java", proc.stdout)
+
+    def test_check_java_dispatches_without_build_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            sdk = Path(tmp) / "sdk"
+            sdk.mkdir()
+            platform_jar = sdk / "android.jar"
+            with (
+                mock.patch.dict(os.environ, {"ANDROID_HOME": str(sdk)}, clear=False),
+                mock.patch.object(
+                    android_build, "find_build_tools", return_value=sdk / "tools"
+                ) as m_tools,
+                mock.patch.object(
+                    android_build, "find_platform_jar", return_value=(platform_jar, 35)
+                ) as m_plat,
+                mock.patch.object(
+                    android_build,
+                    "compile_resources",
+                    return_value=(sdk / "a.apk", sdk / "gen"),
+                ) as m_res,
+                mock.patch.object(android_build, "dex") as m_dex,
+            ):
+                android_build.main(["--check-java"])
+            m_tools.assert_called_once_with(sdk)
+            m_plat.assert_called_once_with(sdk)
+            m_res.assert_called_once()
+            m_dex.assert_called_once()
 
 
 if __name__ == "__main__":
