@@ -8,7 +8,12 @@
 
 #include "platform/video/video.h"
 #include "platform/window/host.h"
-#include <SDL3/SDL.h>
+#include <SDL3/SDL_cpuinfo.h>
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_pixels.h>
+#include <SDL3/SDL_rect.h>
+#include <SDL3/SDL_render.h>
+#include <SDL3/SDL_surface.h>
 
 #include <algorithm>
 #include <array>

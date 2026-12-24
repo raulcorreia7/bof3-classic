@@ -20,6 +20,7 @@ target_sources(
             fs.h
             hash.h
             log.h
+            log_core.h
             math.h
             memory.h
             raii.h

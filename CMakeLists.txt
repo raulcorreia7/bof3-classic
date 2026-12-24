@@ -134,7 +134,7 @@ add_subdirectory(src/platform)
 add_subdirectory(src/app/classic)
 add_subdirectory(src/game)
 
-foreach(_hot_target IN ITEMS bof3_core bof3_psx bof3_host psyz)
+foreach(_hot_target IN ITEMS bof3_core bof3_psx bof3_classic_io bof3_classic_video psyz)
     bof3_enable_hot_opt(${_hot_target})
 endforeach()
 
