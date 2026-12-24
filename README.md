@@ -115,7 +115,7 @@ compiler and build target.
 
 ## Requirements
 
-To play, you need your US disc and a release for `linux-x64`, `windows-x64`, `macos-arm64`, or
+To play, you need a US disc (`SLUS-00422`) and a release for `linux-x64`, `windows-x64`, `macos-arm64`, or
 Android `arm64-v8a`. Linux ARM64 and macOS x64 are not published. Vulkan is optional: Classic falls
 back to OpenGL ES on Android and web builds, or to software rendering. The portable `linux-x64`
 archive targets x86-64 baseline with glibc 2.39 and runs on Steam Deck (SteamOS 3.8+, desktop or
@@ -179,7 +179,7 @@ Classic is based on the native port by the bof3-decomp-port contributors (revisi
 edition has its own build, launcher, configuration reader and disc selection. It builds the standard
 game code and the desktop runtime.
 
-Classic's original code uses the [MITNC-1.0 license](LICENSE). Breath of Fire III belongs to Capcom.
+Classic's original code is dedicated to the public domain under [CC0-1.0](LICENSE). Breath of Fire III belongs to Capcom.
 See [NOTICE](NOTICE) for engine credits and dependency licenses and [NOTICE-game](NOTICE-game) for
 the separately loaded game module.
 

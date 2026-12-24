@@ -91,6 +91,8 @@ jobs:
       SDL_VIDEO_DRIVER: offscreen
       SDL_AUDIO_DRIVER: dummy
       CCACHE_MAXSIZE: 4G
+      CCACHE_DEPEND: "1"
+      CCACHE_SLOPPINESS: time_macros,include_file_mtime,include_file_ctime
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -104,7 +106,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5
         with:
           path: build/.cache/native-emit
-          key: native-emit-${{ runner.os }}-${{ matrix.target }}-${{ steps.decomp.outputs.sha }}
+          key: native-emit-archive-${{ runner.os }}-${{ matrix.target }}-${{ steps.decomp.outputs.sha }}
 
       - name: Check macOS host
         id: host
