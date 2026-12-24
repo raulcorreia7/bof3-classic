@@ -42,6 +42,9 @@ jobs:
       - name: Configure ccache
         run: |
           echo "CCACHE_DEPEND=1" >> "$GITHUB_ENV"
+          echo "CCACHE_COMPRESSLEVEL=1" >> "$GITHUB_ENV"
+          echo "CCACHE_NOHASHDIR=1" >> "$GITHUB_ENV"
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
           echo "CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime" >> "$GITHUB_ENV"
           if [ "${{ runner.environment }}" = "self-hosted" ] && [ -d /cache/ccache ]; then
             echo "CCACHE_DIR=/cache/ccache" >> "$GITHUB_ENV"

@@ -92,6 +92,8 @@ jobs:
       SDL_AUDIO_DRIVER: dummy
       CCACHE_MAXSIZE: 4G
       CCACHE_DEPEND: "1"
+      CCACHE_COMPRESSLEVEL: "1"
+      CCACHE_NOHASHDIR: "1"
       CCACHE_SLOPPINESS: time_macros,include_file_mtime,include_file_ctime
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
