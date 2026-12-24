@@ -19,45 +19,28 @@ if(BOF3_ANDROID_APP)
     set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 endif()
 
-include(cmake/BuildInfo.cmake)
+include(cmake/Options.cmake)
 include(cmake/Toolchain.cmake)
 bof3_resolve_build_info()
 include(CTest)
-include(cmake/SharedFormats.cmake)
 bof3_use_shared_formats()
+
 find_package(Python3 3.12 REQUIRED COMPONENTS Interpreter)
-execute_process(
-    COMMAND "${Python3_EXECUTABLE}" -c "import yaml"
-    RESULT_VARIABLE _python_yaml_rc
-    OUTPUT_QUIET ERROR_QUIET
-)
-if(NOT _python_yaml_rc EQUAL 0)
-    foreach(_py_candidate IN ITEMS
-            "${CMAKE_CURRENT_SOURCE_DIR}/../decomp/.venv/bin/python"
-            "/usr/bin/python3"
-            "/usr/local/bin/python3")
-        if(EXISTS "${_py_candidate}")
-            execute_process(
-                COMMAND "${_py_candidate}" -c "import sys, yaml; assert sys.version_info >= (3, 12)"
-                RESULT_VARIABLE _cand_rc
-                OUTPUT_QUIET ERROR_QUIET
-            )
-            if(_cand_rc EQUAL 0)
-                # Update both the normal variable set by find_package and the cache entry.
-                set(Python3_EXECUTABLE "${_py_candidate}")
-                set(Python3_EXECUTABLE "${_py_candidate}" CACHE FILEPATH "Python 3.12+ with PyYAML" FORCE)
-                set(_python_yaml_rc 0)
-                break()
-            endif()
+set(_yaml_rc 1)
+foreach(_py IN ITEMS "${Python3_EXECUTABLE}" "/usr/bin/python3" "/usr/local/bin/python3")
+    if(EXISTS "${_py}")
+        execute_process(COMMAND "${_py}" -c "import sys, yaml; assert sys.version_info >= (3, 12)" RESULT_VARIABLE _yaml_rc OUTPUT_QUIET ERROR_QUIET)
+        if(_yaml_rc EQUAL 0)
+            set(Python3_EXECUTABLE "${_py}")
+            set(Python3_EXECUTABLE "${_py}" CACHE FILEPATH "Python 3.12+ with PyYAML" FORCE)
+            break()
         endif()
-    endforeach()
-endif()
-if(NOT _python_yaml_rc EQUAL 0)
+    endif()
+endforeach()
+if(NOT _yaml_rc EQUAL 0)
     message(FATAL_ERROR "Python 3.12+ with PyYAML is required (${Python3_EXECUTABLE} lacks 'yaml').")
 endif()
 
-# Sources are pinned submodules in third_party (minicoro is vendored); configuring downloads nothing.
-# FETCHCONTENT_SOURCE_DIR_<NAME> points at another source tree.
 function(classic_source name dir marker)
     string(TOUPPER "${name}" upper)
     set(source "${CMAKE_CURRENT_SOURCE_DIR}/third_party/${dir}")
@@ -65,8 +48,7 @@ function(classic_source name dir marker)
         set(source "${FETCHCONTENT_SOURCE_DIR_${upper}}")
     endif()
     if(NOT EXISTS "${source}/${marker}")
-        message(FATAL_ERROR "${source}/${marker} is missing. Run 'git submodule update --init' "
-            "or set FETCHCONTENT_SOURCE_DIR_${upper}.")
+        message(FATAL_ERROR "${source}/${marker} is missing. Run 'git submodule update --init' or set FETCHCONTENT_SOURCE_DIR_${upper}.")
     endif()
     set(${name}_SOURCE_DIR "${source}" PARENT_SCOPE)
 endfunction()
@@ -77,65 +59,33 @@ classic_source(decomp bof3-decomp cmake/native.cmake)
 classic_source(sdl SDL CMakeLists.txt)
 
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
-foreach(
-    _sdl_off
-    IN
-    ITEMS
-        SDL_SHARED
-        SDL_TEST_LIBRARY
-        SDL_TESTS
-        SDL_EXAMPLES
-        SDL_INSTALL
-        SDL_CAMERA
-        SDL_SENSOR
-        SDL_TRAY
-        SDL_POWER
-        SDL_HAPTIC
-        SDL_KMSDRM
-        SDL_OPENGL
-        SDL_OPENGLES
-        SDL_RENDER_GPU
-        SDL_RENDER_VULKAN
-        SDL_DISKAUDIO
-        SDL_FRIBIDI
-        SDL_LIBTHAI
-)
-    set(${_sdl_off} OFF CACHE BOOL "" FORCE)
+foreach(_off IN ITEMS SDL_SHARED SDL_TEST_LIBRARY SDL_TESTS SDL_EXAMPLES SDL_INSTALL SDL_CAMERA SDL_SENSOR SDL_TRAY SDL_POWER SDL_HAPTIC SDL_KMSDRM SDL_OPENGL SDL_OPENGLES SDL_RENDER_GPU SDL_RENDER_VULKAN SDL_DISKAUDIO SDL_FRIBIDI SDL_LIBTHAI)
+    set(${_off} OFF CACHE BOOL "" FORCE)
 endforeach()
 if(BOF3_ANDROID_APP)
     set(SDL_SHARED ON CACHE BOOL "" FORCE)
     set(SDL_STATIC OFF CACHE BOOL "" FORCE)
     set(SDL_OPENGLES ON CACHE BOOL "" FORCE)
-endif()
-if(EMSCRIPTEN)
+elseif(EMSCRIPTEN)
     set(SDL_OPENGLES ON CACHE BOOL "" FORCE)
 endif()
 block()
     set(CMAKE_UNITY_BUILD OFF)
     add_subdirectory("${sdl_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sdl" SYSTEM EXCLUDE_FROM_ALL)
 endblock()
-foreach(_sdl_target IN ITEMS SDL3-static SDL3-shared SDL3_test SDL_uclibc)
-    bof3_disable_ipo(${_sdl_target})
+foreach(_t IN ITEMS SDL3-static SDL3-shared SDL3_test SDL_uclibc)
+    bof3_disable_ipo(${_t})
 endforeach()
 
 add_library(bof3_minicoro INTERFACE)
-target_include_directories(
-    bof3_minicoro
-    SYSTEM
-    INTERFACE "${minicoro_SOURCE_DIR}"
-)
+target_include_directories(bof3_minicoro SYSTEM INTERFACE "${minicoro_SOURCE_DIR}")
 
 add_subdirectory(third_party)
-
-add_subdirectory(src/base)
-add_subdirectory(src/console)
-add_subdirectory(src/runtime)
-add_subdirectory(src/platform)
-add_subdirectory(src/app/classic)
-add_subdirectory(src/game)
-
-foreach(_hot_target IN ITEMS bof3_core bof3_psx bof3_classic_io bof3_classic_video psyz)
-    bof3_enable_hot_opt(${_hot_target})
+foreach(_sub IN ITEMS base console runtime platform app/classic game)
+    add_subdirectory("src/${_sub}")
+endforeach()
+foreach(_hot IN ITEMS bof3_core bof3_psx bof3_classic_io bof3_classic_video psyz)
+    bof3_enable_hot_opt(${_hot})
 endforeach()
 
 install(TARGETS bof3-classic RUNTIME DESTINATION . LIBRARY DESTINATION .)
