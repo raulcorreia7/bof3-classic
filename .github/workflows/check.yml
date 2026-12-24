@@ -46,9 +46,11 @@ jobs:
         if: runner.environment != 'self-hosted'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build gcc g++ mold glslang-tools python3-yaml ccache \
+          sudo apt-get install -y --no-install-recommends cmake ninja-build gcc-15 g++-15 mold glslang-tools python3-yaml ccache \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
             libxss-dev libxtst-dev libasound2-dev libwayland-dev libxkbcommon-dev wayland-protocols
+          echo "CC=gcc-15" >> "$GITHUB_ENV"
+          echo "CXX=g++-15" >> "$GITHUB_ENV"
       - name: Check architecture rules (when ripwire is installed)
         run: |
           if command -v ripwire >/dev/null 2>&1; then

@@ -20,9 +20,26 @@ Fan project, not affiliated with or endorsed by Capcom. *Breath of Fire* is a Ca
 game data is included: the source and installation contain no disc image, music, movies or extracted
 game files. Bring your own disc.
 
-[Downloads](https://github.com/raulcorreia7/bof3-downloads/releases) · [Play](#play) ·
-[Renderer](#choose-a-renderer) · [Settings and saves](#settings-and-saves) ·
-[Requirements](#requirements) · [Developers](#developers)
+[Latest release](https://github.com/raulcorreia7/bof3-classic/releases/latest) ·
+[Quick Start](#quick-start) · [Renderer](#choose-a-renderer) ·
+[Settings and saves](#settings-and-saves) · [Requirements](#requirements) ·
+[Developers](#developers)
+
+## Quick Start
+
+1. Download the archive or APK for your platform (`linux-x64`, `windows-x64`, `macos-arm64`, or
+   Android `arm64-v8a`) from the
+   [latest release](https://github.com/raulcorreia7/bof3-classic/releases/latest) and extract it.
+2. Prepare your own US PlayStation disc (`SLUS-00422`): keep the `.cue` file and all `.bin` tracks
+   together, or use an extracted disc folder containing `SYSTEM.CNF` and `SLUS_004.22`.
+3. Launch Classic with your disc path:
+
+```sh
+./bof3-classic "/path/to/Breath of Fire III (USA).cue"
+```
+
+On Windows run `bof3-classic.exe`. No mod loader or scripting is included; mods run in
+[Enhanced](https://github.com/raulcorreia7/bof3-enhanced/releases/latest).
 
 ## Video
 
@@ -34,22 +51,10 @@ console look and rules. (Thumbnail from the YouTube video, retrieved 2026-12-19.
 
 ## Gamers
 
-Classic has no mod loader or scripting. Mods run in
-[Enhanced](https://github.com/raulcorreia7/bof3-downloads/releases).
+### Controls and input
 
-### Play
-
-Download the Classic archive for your system from the
-[releases](https://github.com/raulcorreia7/bof3-downloads/releases) and extract it. Keep the CUE
-file and its BIN tracks together. Pass the CUE path to the executable.
-
-```sh
-./bof3-classic "/path/to/Breath of Fire III (USA).cue"
-```
-
-On Windows use `bof3-classic.exe`. Classic also accepts the raw MODE2/2352 data track
-(`Track 1.bin`) or a complete extracted disc folder containing `SYSTEM.CNF` and `SLUS_004.22`. A
-folder that only has `BIN` files won't work.
+Classic also accepts a raw MODE2/2352 data track (`Track 1.bin`). A folder that only has `BIN`
+files won't work.
 
 Use a gamepad or the keyboard. Arrow keys move. Z, X, A and S correspond to Cross, Circle, Square
 and Triangle. Q and W are L1 and R1. The 1 and 2 keys are L2 and R2. Enter starts, Backspace
@@ -110,15 +115,16 @@ compiler and build target.
 
 ## Requirements
 
-To play, you need your US disc and a release for Linux x64, Windows x64, macOS arm64, or
-Android. We don't publish Linux ARM64 or macOS x64 builds. Vulkan is optional: Classic falls back to
-OpenGL ES on Android and web builds, or to software rendering. The Linux x64 archive runs on Steam Deck (SteamOS 3.8+, desktop or Game Mode
-via Add a Non-Steam Game).
+To play, you need your US disc and a release for `linux-x64`, `windows-x64`, `macos-arm64`, or
+Android `arm64-v8a`. Linux ARM64 and macOS x64 are not published. Vulkan is optional: Classic falls
+back to OpenGL ES on Android and web builds, or to software rendering. The portable `linux-x64`
+archive targets x86-64 baseline with glibc 2.39 and runs on Steam Deck (SteamOS 3.8+, desktop or
+Game Mode via Add a Non-Steam Game).
 
 To build, you need a C++23 toolchain, CMake 3.28+, Ninja and Python 3.12+ with PyYAML;
-`glslangValidator` is optional and rebuilds the GLSL shaders. The tree is tested with GCC
-16.2.1/Clang 23.1.7 locally, GCC 15.3/Clang 22.1 on Ubuntu 26.10, and GCC 14 on the Ubuntu 24.04
-release baseline; Linux release archives keep glibc 2.39 for SteamOS.
+`glslangValidator` is optional and rebuilds the GLSL shaders. CI checks run on Ubuntu 26.04 with
+GCC 15 and Android SDK 36 (`build-tools;36.0.0`, `ndk;30.0.16248370`), while the portable
+`linux-x64` release archive builds on Ubuntu 24.04 with GCC 14 for glibc 2.39 compatibility.
 [Building Classic](https://github.com/raulcorreia7/bof3-classic/blob/main/docs/building.md#requirements)
 lists the full set per platform.
 
@@ -128,10 +134,8 @@ Set `BOF3_TRACE=/path/to/trace.tsv` to write an opt-in main-thread timing/audio 
 diagnosing pacing or sound issues.
 
 Classic builds with CMake and Ninja presets. `PRESET` defaults to your host (`linux-x64`,
-`macos-arm64`, or `windows-x64-mingw` on Windows shells). Fetch the pinned submodules
-once with `make setup`, verify host prerequisites with `make doctor`, build with `make debug` (or
-`make release`), and run the media-free tests with `make test`. `make check` runs the full format,
-build, header, lint, and test gate:
+`macos-arm64`, or `windows-x64-mingw` on Windows shells). Generated decomp C files are cached
+directly through `BOF3_DECOMP_NATIVE_CACHE` (defaulting to `build/.cache/native-emit`).
 
 ```sh
 make setup
@@ -142,7 +146,17 @@ make test
 make check
 ```
 
-On Windows with MSVC (without `make`), configure and build with a CMake preset directly:
+To target a specific CPU architecture on GCC or Clang, pass `CPU_ARCH` (`portable`, `x86-64-v2`,
+`x86-64-v3`, `steamdeck`, or `native`). Release presets are provided for Steam Deck and native
+builds:
+
+```sh
+cmake --preset linux-x64-steamdeck
+cmake --build --preset linux-x64-steamdeck --target bof3-classic bof3_game_module --parallel
+```
+
+Substitute `linux-x64-native` for `-march=native -mtune=native`, or `linux-x64-release` for the
+portable baseline build. On Windows with MSVC (without `make`), use the MSVC preset directly:
 
 ```sh
 cmake --preset windows-x64-msvc
