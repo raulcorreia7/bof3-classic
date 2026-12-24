@@ -96,8 +96,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: true
+          submodules: false
           persist-credentials: false
+      - name: Fetch port submodules
+        shell: bash
+        run: git submodule update --init --depth 1 third_party/psyz third_party/SDL third_party/bof3-decomp
       - name: Resolve decomp submodule SHA
         id: decomp
         shell: bash
@@ -361,8 +364,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: true
+          submodules: false
           persist-credentials: false
+      - name: Fetch port submodules
+        shell: bash
+        run: git submodule update --init --depth 1 third_party/psyz third_party/SDL third_party/bof3-decomp
       - name: Install Android host tools (GitHub-hosted fallback)
         if: runner.environment != 'self-hosted'
         run: |
