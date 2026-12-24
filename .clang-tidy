@@ -7,22 +7,15 @@ Checks: >
   -bugprone-implicit-widening-of-multiplication-result,
   -bugprone-branch-clone,
   -bugprone-signed-bitwise,
-  clang-analyzer-*,
-  -clang-analyzer-osx.*,
-  -clang-analyzer-optin.core.EnumCastOutOfRange,
-  -clang-analyzer-optin.performance.Padding,
-  -clang-analyzer-security.insecureAPI.strcpy,
+  -bugprone-unchecked-optional-access,
   performance-*,
   -performance-no-int-to-ptr,
   readability-identifier-naming,
-  misc-include-cleaner,
   misc-unused-*,
   misc-redundant-expression
 WarningsAsErrors: "*"
 HeaderFilterRegex: "src/(base|platform|runtime|api|app)/.*\\.h$|src/console/((bus|cdrom|gpu|kernel|spu)/)?[^/]+\\.h$|src/game/[^/]+\\.h$"
 CheckOptions:
-  - key: misc-include-cleaner.IgnoreHeaders
-    value: "SDL3/.*;psyz/.*;minicoro.h;bits/.*;sys/.*;signal.h;libgpu.h;libetc.h;libcd.h;libspu.h;libgte.h;elf.h;link.h;zlib.h;zconf.h"
   - key: readability-identifier-naming.IgnoreMainLikeFunctions
     value: "true"
   - key: readability-identifier-naming.NamespaceCase

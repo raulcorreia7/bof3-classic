@@ -7,6 +7,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.15] - 2026-12-24
+
+### Fixed
+
+- **Build & CI**
+  - Routed Android release builds only to Android-capable runners (`SELF_HOSTED_ANDROID_RUNNER` or
+    `ubuntu-26.04`) instead of falling back to Linux-only runners without the Android SDK.
+  - Dropped heavy `clang-analyzer-*`, `misc-include-cleaner`, and
+    `bugprone-unchecked-optional-access` passes from `.clang-tidy` and added fast `ccache` flags.
+
 ## [0.4.14] - 2026-12-24
 
 ### Fixed
