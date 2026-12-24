@@ -37,11 +37,18 @@ jobs:
       - name: Resolve decomp submodule SHA
         id: decomp
         run: echo "sha=$(git -C third_party/bof3-decomp rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Configure ccache
+        run: |
+          echo "CCACHE_DEPEND=1" >> "$GITHUB_ENV"
+          echo "CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime" >> "$GITHUB_ENV"
+          if [ "${{ runner.environment }}" = "self-hosted" ] && [ -d /cache/ccache ]; then
+            echo "CCACHE_DIR=/cache/ccache" >> "$GITHUB_ENV"
+          fi
       - name: Cache native-emit output
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5
         with:
           path: build/.cache/native-emit
-          key: native-emit-${{ runner.os }}-${{ steps.decomp.outputs.sha }}
+          key: native-emit-archive-${{ runner.os }}-${{ steps.decomp.outputs.sha }}
       - name: Install Linux build tools and SDL dependencies (GitHub-hosted fallback)
         if: runner.environment != 'self-hosted'
         run: |

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(bof3-classic VERSION 0.4.12 LANGUAGES C CXX ASM)
+project(bof3-classic VERSION 0.4.13 LANGUAGES C CXX ASM)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

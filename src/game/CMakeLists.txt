@@ -20,6 +20,7 @@ else()
     set(BOF3_DECOMP_NATIVE_CACHE "${PROJECT_SOURCE_DIR}/build/.cache/native-emit" CACHE PATH "Cache dir for native.py emit output")
 endif()
 set(BOF3_DECOMP_GENERATOR_PYTHON "${Python3_EXECUTABLE}" CACHE FILEPATH "" FORCE)
+set(BOF3_DECOMP_NATIVE_BUNDLE "ARCHIVE" CACHE STRING "" FORCE)
 set(BOF3_DECOMP_NATIVE_UNBUNDLED_SOURCES "emi+etc+game+00/engine+area+map+area_setup_script.c" CACHE STRING "" FORCE)
 add_subdirectory("${decomp_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/decomp" EXCLUDE_FROM_ALL)
 
