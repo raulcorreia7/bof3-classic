@@ -117,11 +117,16 @@ format-check: ## Verify C/C++ formatting.
 lint: $(BUILD_DIR)/build.ninja ## Run clang-tidy on classic C++ sources (excludes decomp and PsyQ).
 	@"$(PYTHON)" tools/lint.py --build "$(BUILD_DIR)" --jobs "$(LINT_WORKERS)"
 
-check-fast: ## Fast parallel local checks (format, android-tests, android-java).
-	"$(PYTHON)" tools/preflight.py --skip-build --jobs "$(JOBS)"
+check-fast: ## Fast local checks (format, android-tests, android-java).
+	@$(MAKE) --no-print-directory format-check & p1=$$!; \
+	$(MAKE) --no-print-directory android-test & p2=$$!; \
+	rc=0; wait $$p1 || rc=1; wait $$p2 || rc=1; exit $$rc
 
-preflight: ## Fast local CI-parity check (parallel checks + linux-dev build/test + changed clang-tidy).
-	"$(PYTHON)" tools/preflight.py --preset "$(or $(PREFLIGHT_PRESET),linux-dev)" --jobs "$(JOBS)" $(if $(filter 1,$(SKIP_BUILD)),--skip-build)
+preflight: ## Fast local CI-parity check (check-fast + linux-dev build/test + changed clang-tidy).
+	@$(MAKE) --no-print-directory check-fast
+	@$(MAKE) --no-print-directory dev
+	@$(MAKE) --no-print-directory test-dev
+	@"$(PYTHON)" tools/lint.py --build build/linux-dev --changed --jobs "$(LINT_WORKERS)"
 
 check: ## Run format check, build, header verification, lint, and tests.
 	$(MAKE) format CHECK=1
