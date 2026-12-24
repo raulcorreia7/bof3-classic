@@ -7,6 +7,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.13] - 2026-12-24
+
+### Fixed
+
+- **Gameplay**
+  - Fixed the Adult Dauna Mine Garr mine-cart interaction on 64-bit native builds by computing
+    sibling-field offsets with `FIELD_DELTA` / `SIBLING_ADDR` / `SIBLING_REF` instead of hardcoded
+    32-bit negative displacements.
+
+### Changed
+
+- **Build & Licensing**
+  - Enabled `BOF3_DECOMP_NATIVE_BUNDLE=ARCHIVE` for faster, lower-churn native compilation across
+    all decomp domains after aligning `area030` fishing shop declarations and fixing `ccache`
+    macro-only PCH invalidation (`CCACHE_DEPEND=1`).
+  - Migrated Classic's original code license dedication to `CC0-1.0` and updated `README.md` with
+    the `SLUS-00422` disc note.
+
 ## [0.4.12] - 2026-12-24
 
 ### Changed
@@ -472,4 +490,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [0.4.10]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.9...v0.4.10
 [0.4.11]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.10...v0.4.11
 [0.4.12]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.11...v0.4.12
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.12...HEAD
+[0.4.13]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.12...v0.4.13
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.13...HEAD
