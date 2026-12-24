@@ -55,7 +55,8 @@ def find_build_tools(sdk: Path) -> Path:
     candidates = [
         entry
         for entry in root.iterdir()
-        if entry.is_dir() and ((entry / "aapt2").is_file() or (entry / "aapt2.exe").is_file())
+        if entry.is_dir()
+        and ((entry / "aapt2").is_file() or (entry / "aapt2.exe").is_file())
     ]
     if not candidates:
         raise FileNotFoundError(f"No usable build-tools version found under {root}")
@@ -88,7 +89,9 @@ def commit(repo):
 
     try:
         head = git("rev-parse", "HEAD")
-        return head + ("-dirty" if git("status", "--porcelain", "--untracked-files=no") else "")
+        return head + (
+            "-dirty" if git("status", "--porcelain", "--untracked-files=no") else ""
+        )
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
 
@@ -192,9 +195,16 @@ def package(
         print(signed)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("build", type=Path, help="Android CMake build directory")
+    parser.add_argument(
+        "build", nargs="?", type=Path, help="Android CMake build directory"
+    )
+    parser.add_argument(
+        "--check-java",
+        action="store_true",
+        help="Compile AndroidManifest.xml, res/, Java sources, and DEX without needing an NDK build",
+    )
     sign = parser.add_mutually_exclusive_group()
     sign.add_argument(
         "--test-sign", action="store_true", help="Sign test APKs with a disposable key"
@@ -204,7 +214,25 @@ def main():
         type=Path,
         help=f"Sign release APKs with this keystore and the password in {KEYSTORE_PASSWORD_ENV}",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.check_java:
+        sdk = Path(os.environ.get("ANDROID_HOME") or (Path.home() / "Android/sdk"))
+        if not sdk.is_dir():
+            parser.error(f"Android SDK not found at {sdk}; set ANDROID_HOME.")
+        tools = find_build_tools(sdk)
+        platform, target_api = find_platform_jar(sdk)
+        with tempfile.TemporaryDirectory(prefix="bof3-android-java-check-") as temp:
+            work = Path(temp)
+            _, gen = compile_resources(
+                work, tools, platform, target_api, "24", "0.0.0-check"
+            )
+            dex(work, tools, platform, "24", gen)
+        print(
+            f"OK: Android resources, manifest, Java, and DEX compiled (targetSdk={target_api})"
+        )
+        return
+    if args.build is None:
+        parser.error("build directory is required unless --check-java is specified")
     build = args.build.resolve()
     cache = {
         line.split(":", 1)[0]: line.split("=", 1)[1]
@@ -222,14 +250,18 @@ def main():
     platform, target_api = find_platform_jar(sdk)
     with tempfile.TemporaryDirectory(dir=build) as temp:
         work = Path(temp)
-        version = cache.get("BOF3_PACKAGE_VERSION") or cache["CMAKE_PROJECT_VERSION"] + "-dev"
+        version = (
+            cache.get("BOF3_PACKAGE_VERSION") or cache["CMAKE_PROJECT_VERSION"] + "-dev"
+        )
         apk, gen = compile_resources(work, tools, platform, target_api, api, version)
         dex(work, tools, platform, api, gen)
         signing = None
         if args.keystore:
             if KEYSTORE_PASSWORD_ENV not in os.environ:
                 parser.error(f"Set {KEYSTORE_PASSWORD_ENV} to sign with --keystore.")
-            signing = Signing(args.keystore.resolve(), f"env:{KEYSTORE_PASSWORD_ENV}", "release")
+            signing = Signing(
+                args.keystore.resolve(), f"env:{KEYSTORE_PASSWORD_ENV}", "release"
+            )
         elif args.test_sign:
             signing = Signing(work / "test.p12", f"pass:{TEST_PASSWORD}", "test")
             run(
