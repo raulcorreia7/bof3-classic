@@ -8,12 +8,8 @@ else
   HOST_ARCH := $(shell uname -m 2>/dev/null || echo x86_64)
   EXE_EXT :=
   ifeq ($(HOST_OS),Darwin)
-    ifeq ($(HOST_ARCH),arm64)
-      HOST_PRESET := macos-arm64
-    else
-      HOST_PRESET := macos-x64
-    endif
-    HOST_RELEASE_PRESET := $(HOST_PRESET)
+    HOST_PRESET := macos-arm64
+    HOST_RELEASE_PRESET := macos-arm64
   else
     HOST_PRESET := linux-x64
     HOST_RELEASE_PRESET := linux-x64-release
@@ -49,7 +45,7 @@ help: ## Show this list.
 	@echo "bof3-classic: minimal 1:1 native PC port"
 	@awk 'BEGIN{FS=":.*## "} /^##@/{printf "\n%s\n", substr($$0,5)} /^[a-z0-9-]+:.*## /{printf "  %-17s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@echo
-	@echo "Variables: PRESET=$(PRESET) (CMake preset), RELEASE_PRESET=$(RELEASE_PRESET), JOBS=$(JOBS), DISC=<.cue or folder>, CHECK=1 (format: verify only), CMAKE_ARGS=..."
+	@echo "Variables: PRESET=$(PRESET), RELEASE_PRESET=$(RELEASE_PRESET), JOBS=$(JOBS), DISC=<.cue or folder>, CHECK=1, CMAKE_ARGS=..."
 	@echo "  BOF3_DECOMP_DIR, ANDROID_ABI=arm64-v8a|x86_64, ANDROID_HOME and ANDROID_NDK_HOME (android)."
 
 presets: ## List CMake configure presets available on this host.
