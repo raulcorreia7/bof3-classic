@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(bof3-classic VERSION 0.4.17 LANGUAGES C CXX ASM)
+project(bof3-classic VERSION 0.4.18 LANGUAGES C CXX ASM)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -73,7 +73,7 @@ block()
     set(CMAKE_UNITY_BUILD OFF)
     add_subdirectory("${sdl_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/sdl" SYSTEM EXCLUDE_FROM_ALL)
 endblock()
-foreach(_t IN ITEMS SDL3-static SDL3-shared SDL3_test SDL_uclibc)
+foreach(_t IN ITEMS SDL3-static SDL3-shared SDL_uclibc)
     bof3_disable_ipo(${_t})
 endforeach()
 

@@ -16,9 +16,9 @@
 // NOLINTBEGIN(readability-identifier-naming)
 extern "C"
 {
-    void Area_RunSetupStream(std::uint8_t* script);
+    void Area_RunSetupRecords(std::uint8_t* script);
     int Bof3SetupPartEndsStream(const std::uint8_t* bytes, std::size_t size, std::size_t* offset);
-    void Bof3RunContiguousSetup(std::uint8_t* script);
+    void Port_RunAreaSetupRecords(std::uint8_t* script);
     std::uint32_t* Bof3NativeEmiStepPtr(void);
     void* Bof3NativeSeqStateA(void);
     void* Bof3NativeSeqStateB(void);
@@ -216,11 +216,6 @@ void OnSlotForgetAll()
     native_slot_reset();
 }
 
-}
-
-namespace
-{
-
 bool RunSetupParts(std::uint8_t* script, std::size_t size, std::span<const NativeStateRegion> rest)
 {
     const std::uint8_t* bytes = script;
@@ -250,14 +245,18 @@ bool RunSetupParts(std::uint8_t* script, std::size_t size, std::span<const Nativ
         append(bytes, size);
         script = joined.data();
     }
-    Bof3RunContiguousSetup(script);
+    Area_RunSetupRecords(script);
     return true;
 }
 
 }
 
-extern "C" void Area_RunSetupStream(std::uint8_t* script)
+extern "C" void Port_RunAreaSetupRecords(std::uint8_t* script)
 {
+    if (script == nullptr)
+    {
+        return;
+    }
     const auto address = reinterpret_cast<std::uintptr_t>(script);
     const auto holds_script = [address](const NativeStateRegion& region)
     { return address - reinterpret_cast<std::uintptr_t>(region.ptr) < region.size; };
@@ -283,7 +282,7 @@ extern "C" void Area_RunSetupStream(std::uint8_t* script)
             return;
         }
     }
-    Bof3RunContiguousSetup(script);
+    Area_RunSetupRecords(script);
 }
 
 std::span<const machine::ProgramImage> NativeProgramImages()
@@ -308,6 +307,11 @@ machine::OverlayRegistry::SlotHooks NativeSlotHooks()
         .on_forget = &OnSlotForget,
         .on_forget_all = &OnSlotForgetAll,
     };
+}
+
+int NativeFindImageByEmi(int emi_slot, int emi_entry) noexcept
+{
+    return native_find_image_by_emi(emi_slot, emi_entry);
 }
 
 std::uint32_t* NativeEmiStepPtr()
