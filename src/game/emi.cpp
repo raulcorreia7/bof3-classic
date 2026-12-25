@@ -48,6 +48,16 @@ extern "C" int Port_ActivateOverlay(std::uint32_t load_arg, std::uint32_t first_
     return 0;
 }
 
+extern "C" void Port_OnEmiNextEntry(std::uint32_t emi_slot, std::uint32_t entry_slot,
+                                    std::uint32_t type, std::uint32_t /*load_arg*/,
+                                    std::uint32_t /*first_word*/, std::uint32_t /*size*/)
+{
+    if (bof3::EmiLoader* loader = bof3::EmiLoader::Active())
+    {
+        loader->OnNextEntry(emi_slot, entry_slot, type);
+    }
+}
+
 // NOLINTEND(readability-identifier-naming)
 
 namespace bof3
@@ -114,10 +124,47 @@ int EmiLoader::OnLoadEntry(std::uint32_t load_arg, std::uint32_t first_word,
     return 0;
 }
 
+void EmiLoader::OnNextEntry(std::uint32_t emi_slot, std::uint32_t entry_slot,
+                            std::uint32_t type) noexcept
+{
+    if (type == 0U && entry_slot >= 1U)
+    {
+        m_next_emi_slot = static_cast<int>(emi_slot);
+        m_next_emi_entry = static_cast<int>(entry_slot - 1U);
+    }
+    else
+    {
+        m_next_emi_slot = -1;
+        m_next_emi_entry = -1;
+    }
+}
+
+const machine::ProgramImage* EmiLoader::ResolveCandidate(std::uint32_t load_arg,
+                                                         std::uint32_t first_word)
+{
+    const int emi_slot = m_next_emi_slot;
+    const int emi_entry = m_next_emi_entry;
+    m_next_emi_slot = -1;
+    m_next_emi_entry = -1;
+
+    if (m_bindings.find_by_emi != nullptr && emi_slot >= 0 && emi_entry >= 0)
+    {
+        const int idx = m_bindings.find_by_emi(emi_slot, emi_entry);
+        const auto all = m_registry->All();
+        if (idx >= 0 && static_cast<std::size_t>(idx) < all.size())
+        {
+            const machine::ProgramImage& image = all[static_cast<std::size_t>(idx)];
+            return image.IsActivatable() ? &image : nullptr;
+        }
+        return nullptr;
+    }
+    return m_registry->Find(load_arg, first_word);
+}
+
 void EmiLoader::SelectEntryCandidate(std::uint32_t load_arg, std::uint32_t first_word,
                                      std::uint32_t bytes_left)
 {
-    const machine::ProgramImage* candidate = m_registry->Find(load_arg, first_word);
+    const machine::ProgramImage* candidate = ResolveCandidate(load_arg, first_word);
     if (candidate == nullptr)
     {
         return;
@@ -142,6 +189,8 @@ bool EmiLoader::Install(machine::OverlayRegistry& registry, psx::IDiscSource& di
 
     m_registry = &registry;
     m_bindings = bindings;
+    m_next_emi_slot = -1;
+    m_next_emi_entry = -1;
     const machine::ProgramImage* exe = registry.Named(bindings.exe_image_name);
     if (exe == nullptr)
     {

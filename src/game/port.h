@@ -26,11 +26,16 @@ void* bof3_ot_decode_addr(uint64_t addr);
 int Port_PlayLogoMovie(void);
 void Port_OnFrameBoundary(void);
 void Port_SetResumeSite(uint8_t site);
+void Port_RunAreaSetupRecords(uint8_t* script);
 int Port_ActivateOverlay(uint32_t load_arg, uint32_t first_word, uint32_t bytes_left);
+void Port_OnEmiNextEntry(uint32_t emi_slot, uint32_t entry_slot, uint32_t type, uint32_t load_arg,
+                         uint32_t first_word, uint32_t size);
 #define HOOK_LOGO_MOVIE Port_PlayLogoMovie
 #define HOOK_FRAME_BOUNDARY Port_OnFrameBoundary
 #define HOOK_RESUME_SITE Port_SetResumeSite
+#define HOOK_AREA_SETUP_RECORDS Port_RunAreaSetupRecords
 #define HOOK_EMI_LOAD_ENTRY Port_ActivateOverlay
+#define HOOK_EMI_NEXT_ENTRY Port_OnEmiNextEntry
 
 void PS1_EnterCriticalSection(void);
 void PS1_ExitCriticalSection(void);

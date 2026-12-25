@@ -60,6 +60,7 @@ bool OnBoot(psx::IDiscSource& disc, machine::OverlayRegistry& overlays)
         .slot_lbas = g_EmiSlotLbas,
         .slot_count = kEmiSlotCount,
         .step = NativeEmiStepPtr(),
+        .find_by_emi = &NativeFindImageByEmi,
     };
     return InstallEmiLoader(overlays, disc, bindings);
 }

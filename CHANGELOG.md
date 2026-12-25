@@ -7,6 +7,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.18] - 2026-12-25
+
+### Changed
+
+- **Decomp & Overlays**
+  - Updated `third_party/bof3-decomp` to 428/428 `MATCHING=1` (`d11b3fe506`).
+  - Switched EMI overlay resolution in `src/game/emi.cpp` to deterministic `(emi_slot, emi_entry)`
+    lookup via `HOOK_EMI_NEXT_ENTRY` and `native_find_image_by_emi`.
+  - Replaced the unbundled `Area_RunSetupStream` compile-definition override with the upstream
+    `HOOK_AREA_SETUP_RECORDS` hook.
+- **Build System**
+  - Cleaned up redundant CMake target lists and link-group wrapper checks across
+    `CMakeLists.txt`, `cmake/Toolchain.cmake`, and `src/game/CMakeLists.txt`.
+
 ## [0.4.17] - 2026-12-24
 
 ### Fixed
