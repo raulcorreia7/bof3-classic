@@ -184,3 +184,11 @@ See [NOTICE](NOTICE) for engine credits and dependency licenses and [NOTICE-game
 the separately loaded game module.
 
 [Contributor workflow and engineering rules](CONTRIBUTING.md) · [Agent guide](AGENTS.md)
+
+## Provenance
+
+This project and the underlying [bof3-decomp](https://github.com/raulcorreia7/bof3-decomp)
+decompilation diverged early and were built from a clean slate, and they contain no code from
+`loopyd`. Earlier community work by `loopyd` was limited in scope (primarily an EMI extractor
+and early experiments that were not carried forward), so the codebase here was written
+independently from scratch.
