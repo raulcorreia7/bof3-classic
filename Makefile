@@ -11,7 +11,7 @@ else
     HOST_PRESET := macos-arm64
     HOST_RELEASE_PRESET := macos-arm64
   else
-    HOST_PRESET := linux-x64
+    HOST_PRESET := linux-dev
     HOST_RELEASE_PRESET := linux-x64-release
   endif
 endif
@@ -22,7 +22,10 @@ BUILD_DIR := build/$(PRESET)
 GAME_BIN := $(BUILD_DIR)/bin/bof3-classic$(EXE_EXT)
 BOF3_DECOMP_DIR ?= $(abspath third_party/bof3-decomp)
 CMAKE_ARGS ?=
-JOBS ?= $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+_HOST_CPUS := $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+JOBS ?= $(if $(BOF3_MAX_JOBS),$(shell [ "$(BOF3_MAX_JOBS)" -lt "$(_HOST_CPUS)" ] 2>/dev/null && echo "$(BOF3_MAX_JOBS)" || echo "$(_HOST_CPUS)"),$(_HOST_CPUS))
+LOAD_LIMIT ?= $(or $(BOF3_LOAD_LIMIT),$(JOBS))
+NINJA_LOAD := $(if $(filter Windows_NT,$(OS)),,-- -l $(LOAD_LIMIT))
 LINT_JOBS ?=
 override LINT_WORKERS := $(or $(LINT_JOBS),$(HEAVY_JOBS),$(JOBS))
 DISC ?=
@@ -65,11 +68,11 @@ $(BUILD_DIR)/build.ninja:
 	cmake --preset $(PRESET) $(CMAKE_ARGS)
 
 build: $(BUILD_DIR)/build.ninja ## Build bof3-classic and the game module for PRESET into build/<preset>/bin.
-	cmake --build --preset $(PRESET) --target bof3-classic $(if $(filter android-%,$(PRESET)),,bof3_game_module) $(if $(JOBS),-j $(JOBS))
+	cmake --build --preset $(PRESET) --target bof3-classic $(if $(filter android-%,$(PRESET)),,bof3_game_module) $(if $(JOBS),-j $(JOBS)) $(NINJA_LOAD)
 
 dev: ## Configure (if needed) and build the fast linux-dev preset.
 	@if [ ! -f build/linux-dev/build.ninja ]; then cmake --preset linux-dev $(CMAKE_ARGS); fi
-	cmake --build --preset linux-dev $(if $(JOBS),-j $(JOBS))
+	cmake --build --preset linux-dev $(if $(JOBS),-j $(JOBS)) $(NINJA_LOAD)
 
 debug: build ## Alias for build (Debug preset).
 
@@ -77,20 +80,20 @@ release: ## Build the optimized game binary for RELEASE_PRESET into build/<relea
 	$(MAKE) build PRESET=$(RELEASE_PRESET)
 
 headers: $(BUILD_DIR)/build.ninja ## Verify interface header sets for PRESET.
-	cmake --build --preset $(PRESET) --target all_verify_interface_header_sets $(if $(JOBS),-j $(JOBS))
+	cmake --build --preset $(PRESET) --target all_verify_interface_header_sets $(if $(JOBS),-j $(JOBS)) $(NINJA_LOAD)
 
 tests: $(BUILD_DIR)/build.ninja ## Build all test binaries and modules for PRESET into build/<preset>/tests.
-	cmake --build --preset $(PRESET) $(if $(JOBS),-j $(JOBS))
+	cmake --build --preset $(PRESET) $(if $(JOBS),-j $(JOBS)) $(NINJA_LOAD)
 
 ##@ Run and test
 run: build ## Run bof3-classic (pass DISC=<.cue or folder> if not in classic.cfg).
 	$(GAME_BIN) $(if $(DISC),"$(DISC)")
 
 test: tests ## Build and run all unit and smoke tests.
-	ctest --preset $(PRESET) --output-on-failure $(if $(JOBS),-j $(JOBS))
+	ctest --preset $(PRESET) --output-on-failure $(if $(JOBS),-j $(JOBS)) --test-load $(LOAD_LIMIT)
 
 test-dev: dev ## Build and run unit tests for linux-dev.
-	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy ctest --preset linux-dev --output-on-failure $(if $(JOBS),-j $(JOBS))
+	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy ctest --preset linux-dev --output-on-failure $(if $(JOBS),-j $(JOBS)) --test-load $(LOAD_LIMIT)
 
 android: ## Build test-signed Classic APK: ANDROID_ABI=arm64-v8a|x86_64.
 	ANDROID_NDK_HOME="$(ANDROID_NDK_HOME)" cmake --preset android-arm64 -B "$(ANDROID_BUILD_DIR)" \

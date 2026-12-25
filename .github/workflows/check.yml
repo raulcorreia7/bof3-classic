@@ -48,7 +48,18 @@ jobs:
           echo "CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime" >> "$GITHUB_ENV"
           if [ "${{ runner.environment }}" = "self-hosted" ] && [ -d /cache/ccache ]; then
             echo "CCACHE_DIR=/cache/ccache" >> "$GITHUB_ENV"
+          else
+            echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
           fi
+      - name: Cache ccache (GitHub-hosted fallback)
+        if: runner.environment != 'self-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-classic-${{ runner.os }}-${{ steps.decomp.outputs.sha }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-classic-${{ runner.os }}-${{ steps.decomp.outputs.sha }}-
+            ccache-classic-${{ runner.os }}-
       - name: Cache native-emit output
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5
         with:
@@ -70,6 +81,6 @@ jobs:
           fi
       - name: Build, verify headers and test
         run: |
-          make build JOBS="$(nproc)"
-          make headers JOBS="$(nproc)"
-          make test JOBS="$(nproc)"
+          make build PRESET=linux-dev JOBS="$(nproc)" LOAD_LIMIT="$(nproc)"
+          make headers PRESET=linux-x64 JOBS="$(nproc)" LOAD_LIMIT="$(nproc)"
+          make test PRESET=linux-dev JOBS="$(nproc)" LOAD_LIMIT="$(nproc)"
