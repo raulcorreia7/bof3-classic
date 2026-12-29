@@ -1,35 +1,34 @@
 # Agent guide
 
-Classic is the faithful 1:1 PlayStation port. Work in your own branch and worktree; never use a
-shared `main` or `enhanced` checkout as a workspace.
+Classic is the native 1:1 PlayStation port. Always work in a topic branch and worktree, never in a
+shared `main` or `enhanced` checkout.
 
 ## Rules
 
-- Keep retail game behavior in `bof3-decomp`: submit game fixes as a pull request to
-  `bof3-decomp` `main` first, then sync through `bof3-decomp` `enhanced` into Classic and
-  Enhanced. Do not land a retail-only fix here.
-- Keep any `third_party/bof3-decomp` checkout read-only for Classic work; make decomp changes in
-  a separate worktree and PR.
-- Mods target Enhanced, not Classic. Pack sources live in `bof3-modpacks`, releases in
+- Retail game fixes belong in `bof3-decomp` `main` first, then sync through `bof3-decomp` `enhanced`.
+  Do not land retail-only fixes here.
+- Keep `third_party/bof3-decomp` read-only; make decomp changes in a separate worktree and PR.
+- Mods target Enhanced, not Classic. Pack sources live in `bof3-modpacks` and releases in
   `bof3-mods`.
-- Follow [CONTRIBUTING.md](CONTRIBUTING.md) for engineering rules and checks.
+- Follow [CONTRIBUTING.md](CONTRIBUTING.md) for engineering rules and checks (`make check-fast`,
+  `make preflight`).
 - Never commit game data, disc images, extracted assets, build output, or local paths.
 
 ## Architecture and breadcrumbs
 
 - **Scope:** Classic builds `bof3-classic` and the separate game module (`game.so`, `game.dylib`,
-  or `game.dll`) directly from `third_party/bof3-decomp` with no mod loader, scripting VM, or
-  enhancement toggles.
-- **Release and tag policy:** `.github/workflows/classic.yml` triggers on `v[0-9]*` tags and
-  `workflow_dispatch`; moving `nightly` releases are retired. `cliff.toml` matches `v[0-9].*` tags
-  and generates Keep a Changelog entries from Conventional Commits. Tag releases validate the tag,
-  CMake version, and changelog entry, produce `SHA256SUMS.txt`, and stage a draft GitHub Release.
-- **Public cross-project links:** Retail game fixes go to
-  [bof3-decomp](https://github.com/raulcorreia7/bof3-decomp), mods and enhancements live in
-  [bof3-enhanced](https://github.com/raulcorreia7/bof3-enhanced), pack sources live in
-  [bof3-modpacks](https://github.com/raulcorreia7/bof3-modpacks), published packs live in
-  [bof3-mods](https://github.com/raulcorreia7/bof3-mods), and user releases are linked from
+  or `game.dll`) from `third_party/bof3-decomp`, `third_party/psyz`, `third_party/SDL`, and vendored
+  `third_party/minicoro`. No mod loader, scripting VM, or enhancement toggles exist here.
+- **Renderers:** `auto` tries `vulkan`, then `opengles` (all platforms via SDL `opengles2`), then
+  `software`. See [docs/porting.md](docs/porting.md) for layers and host seams.
+- **Releases:** `.github/workflows/classic.yml` runs on `v[0-9]*` tags and `workflow_dispatch`.
+  `cliff.toml` generates changelog entries from Conventional Commits. Tag builds validate the tag,
+  CMake version, and changelog entry, emit `SHA256SUMS.txt`, and stage a draft GitHub Release.
+- **Public project links:**
+  [bof3-decomp](https://github.com/raulcorreia7/bof3-decomp),
+  [bof3-enhanced](https://github.com/raulcorreia7/bof3-enhanced),
+  [bof3-modpacks](https://github.com/raulcorreia7/bof3-modpacks),
+  [bof3-mods](https://github.com/raulcorreia7/bof3-mods), and
   [bof3-downloads](https://github.com/raulcorreia7/bof3-downloads).
-- **Limitations:** Linux ARM64 and macOS x64 are not released. The Android
-  job runs only when `SELF_HOSTED_ANDROID_RUNNER` is set. The software
-  renderer is experimental and may differ from Vulkan in shading and timing.
+- **Limits:** Linux ARM64 and macOS x64 are not published. The `software` and `opengles` CPU
+  rasterizer modes are slower than Vulkan and may differ in shading or timing.

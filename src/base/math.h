@@ -51,13 +51,4 @@ template <typename T>
     return current;
 }
 
-template <typename T, typename U>
-    requires std::integral<T> && std::integral<U>
-[[nodiscard]] constexpr std::common_type_t<T, U> PosMod(T value, U modulus) noexcept
-{
-    using R = std::common_type_t<T, U>;
-    const R remainder = static_cast<R>(value) % static_cast<R>(modulus);
-    return remainder < 0 ? static_cast<R>(remainder + static_cast<R>(modulus)) : remainder;
-}
-
 }

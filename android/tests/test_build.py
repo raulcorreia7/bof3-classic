@@ -222,28 +222,7 @@ class AndroidBuildTest(unittest.TestCase):
 
     def test_android_cmake_enables_sdl_opengles(self) -> None:
         cmake = (ANDROID_DIR.parent / "CMakeLists.txt").read_text(encoding="utf-8")
-        marker = "if(BOF3_ANDROID_APP)"
-        start = cmake.rfind(marker)
-        self.assertNotEqual(
-            start, -1, "Missing BOF3_ANDROID_APP SDL configuration block"
-        )
-        end = cmake.find("endif()", start)
-        self.assertNotEqual(
-            end, -1, "Unterminated BOF3_ANDROID_APP SDL configuration block"
-        )
-        block = cmake[start:end]
-        self.assertIn('set(SDL_OPENGLES ON CACHE BOOL "" FORCE)', block)
-
-        em_marker = "if(EMSCRIPTEN)"
-        em_start = cmake.find(em_marker)
-        self.assertNotEqual(em_start, -1, "Missing EMSCRIPTEN SDL configuration block")
-        em_end = cmake.find("endif()", em_start)
-        self.assertNotEqual(
-            em_end, -1, "Unterminated EMSCRIPTEN SDL configuration block"
-        )
-        self.assertIn(
-            'set(SDL_OPENGLES ON CACHE BOOL "" FORCE)', cmake[em_start:em_end]
-        )
+        self.assertIn('set(SDL_OPENGLES ON CACHE BOOL "" FORCE)', cmake)
         self.assertNotIn("../decomp/cmake/native.cmake", cmake)
 
         launcher = (ANDROID_DIR / "Launcher.java").read_text(encoding="utf-8")

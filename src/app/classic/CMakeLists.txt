@@ -1,4 +1,4 @@
-bof3_rescan_group(_classic_psx_link bof3_psx bof3_psx_backend bof3_classic_io bof3_classic_video)
+bof3_rescan_group(_classic_psx_link bof3_psx bof3_psx_backend)
 
 add_library(bof3_classic_config STATIC config.cpp build_info.cpp)
 bof3_add_build_info_header(bof3_classic_config)
@@ -17,8 +17,8 @@ set_source_files_properties(
 )
 target_link_libraries(
     bof3_classic_config
-    PUBLIC bof3_core
-    PRIVATE ${_classic_psx_link} bof3_warnings
+    PUBLIC bof3_core bof3_classic_io
+    PRIVATE bof3_warnings
 )
 target_include_directories(bof3_classic_config PUBLIC "${PROJECT_SOURCE_DIR}/src")
 bof3_enable_stl_pch(bof3_classic_config)
@@ -67,6 +67,8 @@ target_link_libraries(
     bof3-classic
     PRIVATE
         bof3_classic_config
+        bof3_classic_io
+        bof3_classic_video
         bof3_machine
         ${_classic_psx_link}
         bof3_warnings
@@ -129,7 +131,7 @@ if(BUILD_TESTING)
     add_executable(classic_game_module_test "${PROJECT_SOURCE_DIR}/tests/runtime/game_module_test.cpp")
     bof3_disable_ipo(classic_game_module_test)
     set_target_properties(classic_game_module_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
-    target_link_libraries(classic_game_module_test PRIVATE bof3_machine ${_classic_psx_link} SDL3::SDL3 bof3_warnings)
+    target_link_libraries(classic_game_module_test PRIVATE bof3_machine bof3_classic_io ${_classic_psx_link} SDL3::SDL3 bof3_warnings)
     target_link_options(classic_game_module_test PRIVATE ${_classic_link_args})
     bof3_reuse_pch(bof3_stl_pch classic_game_module_test)
     add_test(

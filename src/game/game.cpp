@@ -82,7 +82,6 @@ const machine::Game& GameDescriptor()
     // NOLINTNEXTLINE(readability-identifier-naming)
     static const machine::Game kGame{
         .title = "Breath of Fire III",
-        .short_name = "BOF III",
         .serial = "SLUS-00422",
         .region = "USA",
         .boot_exe = "SLUS_004.22",
@@ -91,12 +90,8 @@ const machine::Game& GameDescriptor()
         .logo_exe_path = "LOGO/LOGO.EXE",
         .logo_movie_path = "LOGO/CAPCOM30.STR",
         .logo_movie_sectors = kLogoMovieSectors,
-        .battle_image_prefix = "emi/battle/",
-        .boss_image_prefix = "emi/boss/",
-        .area_image_prefix = "emi/world",
         .overlays = NativeProgramImages(),
         .resident_state = NativeStateRegions(),
-        .resident_pointers = NativePointerSpans(),
         .on_boot = &OnBoot,
         .main = &RunMain,
     };

@@ -74,13 +74,18 @@ jobs:
             libxss-dev libxtst-dev libasound2-dev libwayland-dev libxkbcommon-dev wayland-protocols
           echo "CC=gcc-15" >> "$GITHUB_ENV"
           echo "CXX=g++-15" >> "$GITHUB_ENV"
-      - name: Check architecture rules (when ripwire is installed)
+      - name: Check formatting, shaders, Android tests and architecture rules
         run: |
+          if command -v clang-format >/dev/null 2>&1; then
+            make format-check
+          fi
+          python3 tools/build_shaders.py --output src/platform/video/psx_spv.h --check
+          make android-test
           if command -v ripwire >/dev/null 2>&1; then
             ripwire . --arch=arch_rules.txt
           fi
       - name: Build, verify headers and test
         run: |
-          make build PRESET=linux-dev JOBS="$(nproc)" LOAD_LIMIT="$(nproc)"
+          make build PRESET=linux-x64 JOBS="$(nproc)" LOAD_LIMIT="$(nproc)"
           make headers PRESET=linux-x64 JOBS="$(nproc)" LOAD_LIMIT="$(nproc)"
-          make test PRESET=linux-dev JOBS="$(nproc)" LOAD_LIMIT="$(nproc)"
+          make test PRESET=linux-x64 JOBS="$(nproc)" LOAD_LIMIT="$(nproc)"

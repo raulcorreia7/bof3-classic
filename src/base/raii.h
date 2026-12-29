@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <cstdio>
-#include <cstdlib>
 #include <memory>
 #include <type_traits>
 #include <utility>
@@ -24,23 +23,6 @@ struct FileCloser
 };
 
 using UniqueFile = UniqueHandle<std::FILE, FileCloser>;
-
-struct MallocDeleter
-{
-    void operator()(void* ptr) const noexcept { std::free(ptr); }
-};
-
-template <typename T = void> using UniqueMalloc = UniqueHandle<T, MallocDeleter>;
-
-template <typename T> [[nodiscard]] UniqueMalloc<T> MakeUniqueMalloc(std::size_t count) noexcept
-{
-    return UniqueMalloc<T>(static_cast<T*>(std::malloc(count * sizeof(T))));
-}
-
-template <typename T> [[nodiscard]] UniqueMalloc<T> MakeUniqueCalloc(std::size_t count) noexcept
-{
-    return UniqueMalloc<T>(static_cast<T*>(std::calloc(count, sizeof(T))));
-}
 
 template <typename Fn> class ScopeExit
 {

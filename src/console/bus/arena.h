@@ -6,7 +6,6 @@
 #include <memory>
 #include <span>
 #include <string_view>
-#include <vector>
 
 namespace psx
 {
@@ -74,13 +73,10 @@ public:
     void Reset() noexcept;
     void BindExternal(std::uint8_t* slab, std::uint8_t* scratchpad) noexcept;
 
-    [[nodiscard]] bool HasOwnSlab() const noexcept { return m_slab != nullptr; }
-
     [[nodiscard]] std::span<std::uint8_t> Region(ArenaId id) noexcept;
     [[nodiscard]] std::span<const std::uint8_t> Region(ArenaId id) const noexcept;
     [[nodiscard]] std::span<std::uint8_t> Scratchpad() noexcept;
     [[nodiscard]] std::span<const std::uint8_t> Scratchpad() const noexcept;
-    [[nodiscard]] std::span<const std::uint8_t> ExternalScratchpad() const noexcept;
 
     [[nodiscard]] std::uint8_t* Resolve(std::uint32_t ps1_addr) noexcept;
     [[nodiscard]] const std::uint8_t* Resolve(std::uint32_t ps1_addr) const noexcept;
@@ -121,12 +117,3 @@ MemoryArenas* SetActiveArenas(MemoryArenas* arenas) noexcept;
 void BindDefaultArenas(std::uint8_t* slab, std::uint8_t* scratchpad) noexcept;
 
 }
-
-// NOLINTBEGIN(readability-identifier-naming)
-extern "C"
-{
-    void* Psx_ArenaBase(std::uint32_t arena_id);
-    std::uint32_t Psx_ArenaSize(std::uint32_t arena_id);
-    void* Psx_ScratchpadBase(void);
-}
-// NOLINTEND(readability-identifier-naming)

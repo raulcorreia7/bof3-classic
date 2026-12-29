@@ -33,7 +33,6 @@ class CdDrive
 {
 public:
     static constexpr std::size_t kResultBytes = 8U;
-    static constexpr std::size_t kFastLoadSectorsPerFrame = 22U;
 
     using CallbackFn = void (*)(unsigned char intr, unsigned char* result);
 
@@ -47,10 +46,6 @@ public:
     [[nodiscard]] IDiscSource* AttachedDisc() const noexcept { return m_source; }
 
     void DetachDisc() noexcept { m_source = nullptr; }
-
-    void SetFastLoad(bool enabled) noexcept { m_fast_load = enabled; }
-
-    [[nodiscard]] bool FastLoadEnabled() const noexcept { return m_fast_load; }
 
     void SetSyncCallback(CallbackFn cb) noexcept { m_cbsync = cb; }
 
@@ -74,7 +69,7 @@ public:
     int ReadSectors(int sectors, std::uint32_t* buffer, int mode);
     int ReadSync(std::uint8_t* result) const;
     int SetVolume(const CdAtvVolume& volume) const;
-    void DeliverSectors(std::size_t fast_cap = kFastLoadSectorsPerFrame, bool is_pal = false);
+    void DeliverSectors(bool is_pal = false);
 
     [[nodiscard]] bool IsReading() const noexcept { return m_reading || m_read_remaining > 0; }
 
@@ -133,7 +128,6 @@ private:
     void AdvanceAsyncRead(std::uint64_t cycles);
     int ApplyParamCommand(std::uint8_t raw_command, const std::uint8_t* param,
                           std::uint8_t* result);
-    void DeliverFastSectors(std::size_t fast_cap);
 
     IDiscSource* m_source = nullptr;
     XaDecoder* m_xa = nullptr;
@@ -161,7 +155,6 @@ private:
     bool m_valid = false;
     bool m_has_header = false;
     bool m_consumed = false;
-    bool m_fast_load = false;
 
     std::uint8_t* m_read_buffer = nullptr;
     std::uint32_t m_read_lba = 0;
@@ -185,9 +178,5 @@ void DetachDisc();
 IDiscSource* AttachedDisc();
 
 void DeliverCdSectors();
-
-void SetFastCdLoad(bool enabled);
-
-[[nodiscard]] bool IsFastCdLoadEnabled();
 
 }

@@ -157,7 +157,7 @@ public final class Launcher extends Activity {
     private NativeDisc.Status safeInspect() {
         try { return NativeDisc.inspect(getFilesDir()); }
         catch (IOException | RuntimeException e) {
-            return new NativeDisc.Status(false, false, 0, 3, 0, 0, 0L, 0L, "None", "", "Unable to inspect disc.");
+            return new NativeDisc.Status(false, false, 0, 3, 0L, 0L, "None", "", "Unable to inspect disc.");
         }
     }
 

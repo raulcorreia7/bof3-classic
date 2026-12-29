@@ -111,7 +111,7 @@ const ProgramImage* OverlayRegistry::Named(const char* name) const
 
 void OverlayRegistry::Activate(const ProgramImage& image, bool reset_mutable)
 {
-    if (IsInstalled(image))
+    if (std::ranges::find(m_installed, &image) != m_installed.end())
     {
         return;
     }
@@ -136,23 +136,6 @@ void OverlayRegistry::ForgetOverlapping(std::uint32_t begin, std::uint32_t end)
             Forget(*image);
         }
     }
-}
-
-void OverlayRegistry::ForgetAll()
-{
-    while (!m_installed.empty())
-    {
-        Forget(*m_installed.back());
-    }
-    if (m_slot_hooks.on_forget_all != nullptr)
-    {
-        m_slot_hooks.on_forget_all();
-    }
-}
-
-bool OverlayRegistry::IsInstalled(const ProgramImage& image) const
-{
-    return std::ranges::find(m_installed, &image) != m_installed.end();
 }
 
 void OverlayRegistry::Forget(const ProgramImage& image)

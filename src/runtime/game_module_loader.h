@@ -32,14 +32,14 @@ public:
     LoadedGameModule(LoadedGameModule&& other) noexcept;
     LoadedGameModule& operator=(LoadedGameModule&& other) noexcept;
 
-    [[nodiscard]] static std::filesystem::path ResolvePath(const std::filesystem::path& exe_dir);
+    [[nodiscard]] static std::filesystem::path
+    ResolvePath(const std::filesystem::path& exe_dir,
+                const std::filesystem::path& explicit_path = {});
 
     [[nodiscard]] static std::optional<LoadedGameModule> Load(const std::filesystem::path& path,
                                                               const GameModuleHost& host,
                                                               const SharedLibraryOps& ops,
                                                               std::string& error_out);
-
-    [[nodiscard]] const GameModuleDescriptor& Descriptor() const noexcept { return m_descriptor; }
 
     [[nodiscard]] const Game& GameDescriptor() const noexcept { return *m_descriptor.game; }
 

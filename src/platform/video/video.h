@@ -2,9 +2,12 @@
 
 #include "console/gpu/video.h"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <span>
+#include <string>
+#include <string_view>
 
 struct SDL_Window;
 
@@ -29,62 +32,86 @@ struct PresentLayout
     [[nodiscard]] constexpr bool operator==(const PresentLayout&) const noexcept = default;
 };
 
+enum class RendererMode : std::uint8_t
+{
+    Auto,
+    Vulkan,
+    OpenGLES,
+    Software,
+};
+
+enum class RendererFallbackStep : std::uint8_t
+{
+    Vulkan,
+    OpenGLES,
+    Software,
+};
+
+struct RendererFallbackPlan
+{
+    std::array<RendererFallbackStep, 3> steps{};
+    std::size_t count = 0U;
+};
+
+[[nodiscard]] constexpr RendererFallbackPlan ResolveRendererFallbackPlan(RendererMode mode) noexcept
+{
+    RendererFallbackPlan plan{};
+    auto push = [&plan](RendererFallbackStep step) noexcept { plan.steps[plan.count++] = step; };
+    switch (mode)
+    {
+    case RendererMode::Auto:
+        push(RendererFallbackStep::Vulkan);
+        push(RendererFallbackStep::OpenGLES);
+        push(RendererFallbackStep::Software);
+        break;
+    case RendererMode::Vulkan:
+        push(RendererFallbackStep::Vulkan);
+        break;
+    case RendererMode::OpenGLES:
+        push(RendererFallbackStep::OpenGLES);
+        break;
+    case RendererMode::Software:
+        push(RendererFallbackStep::Software);
+        break;
+    }
+    return plan;
+}
+
+[[nodiscard]] bool ParseRendererMode(std::string_view value, RendererMode& out) noexcept;
 [[nodiscard]] PresentLayout ComputePresentLayout(int win_w, int win_h, PresentRect full_src,
                                                  float display_aspect) noexcept;
 [[nodiscard]] float ConsoleDisplayAspect(int disp_horiz, int disp_v_lines, bool is_pal) noexcept;
 
-void PresentDisplay(bool flush_pending = true);
-[[nodiscard]] psx::FrameInfo GetFrameInfo();
-[[nodiscard]] bool IsDriverVsyncActive() noexcept;
-void ResetGpuForSoftReset();
-[[nodiscard]] bool ReadCanonicalVram16(std::span<std::uint8_t> vram_out);
-
 class IHostVideo : public psx::IVideo
 {
 public:
-    virtual void Present(bool flush_pending) = 0;
+    virtual void Present(bool flush_pending = true) = 0;
+    [[nodiscard]] virtual std::string_view RendererName() const noexcept = 0;
+
+    virtual void OnResize(int /*width*/, int /*height*/) {}
+
+    virtual void OnDisplayChanged() {}
+
+    virtual void OnBeforeSurfaceChange() {}
+
+    virtual void OnLifecycle(bool /*in_background*/) noexcept {}
+
+    [[nodiscard]] virtual bool NeedsQuit() const noexcept { return false; }
 };
 
-[[nodiscard]] IHostVideo& HostVideo() noexcept;
-[[nodiscard]] std::unique_ptr<IHostVideo>
-CreateSoftwareVideo(SDL_Window* window, const char* renderer_driver = "software");
-
-class CSDL3Video final : public IHostVideo
+struct VideoInitOptions
 {
-public:
-    void Present(bool flush_pending = true) override;
-
-    [[nodiscard]] std::uint64_t PresentCount() const noexcept { return m_presents; }
-
-    void Reset() override;
-    void HardReset() override;
-    void DisplayEnable(bool on) override;
-    void DisplayArea(unsigned int x, unsigned int y) override;
-    void DisplayHorizontalRange(unsigned int start, unsigned int end) override;
-    void DisplayVerticalRange(unsigned int start, unsigned int end) override;
-    void SetDisplayMode(const psx::VideoDisplayMode& mode) override;
-    void SetTexpageMode(const psx::VideoTexpageMode& mode) override;
-    void SetTextureWindow(unsigned int mask_x, unsigned int mask_y, unsigned int off_x,
-                          unsigned int off_y) override;
-    void SetAreaStart(int x, int y) override;
-    void SetAreaEnd(int x, int y) override;
-    void SetOffset(int x, int y) override;
-    void SetMask(int set_mask, int check_mask) override;
-    void ClearImage(const psx::VideoRect& rect, std::uint8_t r, std::uint8_t g,
-                    std::uint8_t b) override;
-    void LoadImage(const psx::VideoRect& rect, const std::uint32_t* pixels) override;
-    void StoreImage(const psx::VideoRect& rect, std::uint32_t* pixels) override;
-    void MoveImage(const psx::VideoRect& rect, unsigned int dst_x, unsigned int dst_y) override;
-    int PushPrim(const std::uint32_t* packets, int max_len) override;
-    void FlushBuffer() override;
-    int ExequeSync() override;
-
-    [[nodiscard]] psx::FrameInfo GetFrameInfo() const override;
-
-private:
-    std::uint64_t m_presents = 0;
+    SDL_Window* window = nullptr;
+    bool headless = false;
+    bool gpu_debug = false;
+    RendererMode mode = RendererMode::Auto;
 };
 
-[[nodiscard]] CSDL3Video& DefaultVideo() noexcept;
+[[nodiscard]] std::unique_ptr<IHostVideo> CreateVideoBackend(const VideoInitOptions& options,
+                                                             std::string& error_out);
+[[nodiscard]] std::unique_ptr<IHostVideo> CreateVulkanVideo(const VideoInitOptions& options,
+                                                            std::string& error_out);
+[[nodiscard]] std::unique_ptr<IHostVideo>
+CreateSdlRendererVideo(SDL_Window* window, const char* renderer_driver, std::string& error_out);
 
 }

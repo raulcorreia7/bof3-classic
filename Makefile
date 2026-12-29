@@ -1,7 +1,7 @@
 # Breath of Fire III Classic: build, run, test, and format targets driven by CMakePresets.json.
 ifeq ($(OS),Windows_NT)
   HOST_PRESET := windows-x64-mingw
-  HOST_RELEASE_PRESET := windows-x64-mingw
+  HOST_RELEASE_PRESET := windows-x64-mingw-release
   EXE_EXT := .exe
 else
   HOST_OS := $(shell uname -s 2>/dev/null || echo Linux)
@@ -111,7 +111,8 @@ android-test: ## Test Android resources, packaging, SDK discovery, and Java/DEX 
 
 ##@ Check
 format: ## Format C/C++ sources; CHECK=1 only verifies.
-	@git ls-files -z 'src/*.c' 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h' | \
+	@git ls-files -z --cached --others --exclude-standard 'src/*.c' 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h' | \
+		while IFS= read -r -d '' f; do [ -f "$$f" ] && printf '%s\0' "$$f"; done | \
 		xargs -0 -r -P $(JOBS) -n 32 $(CLANG_FORMAT) $(if $(filter 1,$(CHECK)),--dry-run --Werror,-i)
 
 format-check: ## Verify C/C++ formatting.
@@ -120,10 +121,12 @@ format-check: ## Verify C/C++ formatting.
 lint: $(BUILD_DIR)/build.ninja ## Run clang-tidy on classic C++ sources (excludes decomp and PsyQ).
 	@"$(PYTHON)" tools/lint.py --build "$(BUILD_DIR)" --jobs "$(LINT_WORKERS)"
 
-check-fast: ## Fast local checks (format, android-tests, android-java).
+check-fast: ## Fast local checks (format, shaders, arch rules, android-tests, android-java).
 	@$(MAKE) --no-print-directory format-check & p1=$$!; \
 	$(MAKE) --no-print-directory android-test & p2=$$!; \
-	rc=0; wait $$p1 || rc=1; wait $$p2 || rc=1; exit $$rc
+	(if command -v glslangValidator >/dev/null 2>&1; then "$(PYTHON)" tools/build_shaders.py --output src/platform/video/psx_spv.h --check; fi) & p3=$$!; \
+	(if command -v ripwire >/dev/null 2>&1; then ripwire . --arch=arch_rules.txt; fi) & p4=$$!; \
+	rc=0; wait $$p1 || rc=1; wait $$p2 || rc=1; wait $$p3 || rc=1; wait $$p4 || rc=1; exit $$rc
 
 preflight: ## Fast local CI-parity check (check-fast + linux-dev build/test + changed clang-tidy).
 	@$(MAKE) --no-print-directory check-fast

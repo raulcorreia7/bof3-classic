@@ -1,6 +1,5 @@
 #include "console/bus/arena.h"
 
-#include "base/memory.h"
 #include "base/os.h"
 
 #include <cstddef>
@@ -97,13 +96,13 @@ void MemoryArenas::Reset() noexcept
 {
     if (m_external_slab != nullptr)
     {
-        core::MemorySet(m_external_slab, 0, kArenaTotalBytes);
+        std::memset(m_external_slab, 0, kArenaTotalBytes);
     }
     else if (m_slab != nullptr)
     {
-        core::MemorySet(m_slab[0].bytes.data(), 0, kArenaTotalBytes);
+        std::memset(m_slab[0].bytes.data(), 0, kArenaTotalBytes);
     }
-    core::MemorySet(ScratchpadData(), 0, kArenaScratchpadBytes + kArenaAlign);
+    std::memset(ScratchpadData(), 0, kArenaScratchpadBytes + kArenaAlign);
 }
 
 std::span<std::uint8_t> MemoryArenas::Region(ArenaId id) noexcept
@@ -131,15 +130,6 @@ std::span<std::uint8_t> MemoryArenas::Scratchpad() noexcept
 std::span<const std::uint8_t> MemoryArenas::Scratchpad() const noexcept
 {
     return {ScratchpadData(), kArenaScratchpadBytes};
-}
-
-std::span<const std::uint8_t> MemoryArenas::ExternalScratchpad() const noexcept
-{
-    if (m_external_scratchpad == nullptr)
-    {
-        return {};
-    }
-    return {m_external_scratchpad, kArenaScratchpadBytes + kArenaAlign};
 }
 
 std::uint8_t* MemoryArenas::Resolve(std::uint32_t ps1_addr) noexcept
@@ -242,31 +232,3 @@ MemoryArenas* SetActiveArenas(MemoryArenas* arenas) noexcept
 }
 
 }
-
-// NOLINTBEGIN(readability-identifier-naming)
-extern "C"
-{
-    void* Psx_ArenaBase(std::uint32_t arena_id)
-    {
-        if (arena_id >= psx::kArenaCount)
-        {
-            return nullptr;
-        }
-        return psx::ActiveArenas()->Region(static_cast<psx::ArenaId>(arena_id)).data();
-    }
-
-    std::uint32_t Psx_ArenaSize(std::uint32_t arena_id)
-    {
-        if (arena_id >= psx::kArenaCount)
-        {
-            return 0U;
-        }
-        return psx::kArenaTable[arena_id].size;
-    }
-
-    void* Psx_ScratchpadBase(void)
-    {
-        return psx::ActiveArenas()->Scratchpad().data();
-    }
-}
-// NOLINTEND(readability-identifier-naming)

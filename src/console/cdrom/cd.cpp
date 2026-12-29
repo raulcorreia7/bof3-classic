@@ -1,6 +1,5 @@
 #include "console/cdrom/cd.h"
 
-#include "base/memory.h"
 #include "console/bus/console.h"
 #include "console/bus/event_sink.h"
 #include "console/cdrom/bcd.h"
@@ -161,12 +160,10 @@ void CdDrive::Reset()
     IDiscSource* saved_source = m_source;
     XaDecoder* saved_xa = m_xa;
     IEventSink* const saved_sink = m_event_sink;
-    const bool saved_fast = m_fast_load;
     *this = CdDrive{};
     m_source = saved_source;
     m_xa = saved_xa;
     m_event_sink = saved_sink;
-    m_fast_load = saved_fast;
     CD_debug = 0;
     SyncToPsyqGlobals();
 }
@@ -273,7 +270,7 @@ void CdDrive::CacheResult(const std::uint8_t* result, std::size_t size, int inte
 {
     m_last_result.fill(0);
     size = std::min(size, m_last_result.size());
-    core::MemoryCopy(m_last_result.data(), result, size);
+    std::memcpy(m_last_result.data(), result, size);
     m_last_result_size = size;
     m_last_interrupt = interrupt;
 }
@@ -282,7 +279,7 @@ void CdDrive::CopyLastResult(std::uint8_t* result, std::size_t size) const
 {
     if (result != nullptr)
     {
-        core::MemoryCopy(result, m_last_result.data(), std::min(size, m_last_result.size()));
+        std::memcpy(result, m_last_result.data(), std::min(size, m_last_result.size()));
     }
 }
 
@@ -293,7 +290,7 @@ void CdDrive::StatusResult(std::uint8_t* result, int interrupt)
     CacheResult(status.data(), kStatusResultBytes, interrupt);
     if (result != nullptr)
     {
-        core::MemoryCopy(result, status.data(), kStatusResultBytes);
+        std::memcpy(result, status.data(), kStatusResultBytes);
     }
 }
 
@@ -336,7 +333,7 @@ void CdDrive::SchedulePendingCommand(std::uint8_t command, std::uint64_t delay_c
     if (result_bytes != nullptr && result_size > 0U)
     {
         const std::size_t clamped = std::min(result_size, m_pending_result.size());
-        core::MemoryCopy(m_pending_result.data(), result_bytes, clamped);
+        std::memcpy(m_pending_result.data(), result_bytes, clamped);
         m_pending_result_size = clamped;
         m_pending_has_result = true;
     }
@@ -422,13 +419,6 @@ bool CdDrive::DrainReadDelay(std::uint64_t& cycles, std::uint32_t target_lba) no
 void CdDrive::FinishOrSchedule(std::uint8_t raw_command, std::uint64_t delay_cycles,
                                std::uint8_t* result)
 {
-    const bool bypass_latency = m_fast_load && (m_mode & CdlModeRT) == 0U;
-    if (bypass_latency)
-    {
-        m_status = BuildStatusByte();
-        StatusResult(result, CdlComplete);
-        return;
-    }
     SchedulePendingCommand(raw_command, delay_cycles, nullptr, 0U);
     m_status = BuildStatusByte();
     StatusResult(result, CdlNoIntr);
@@ -440,15 +430,10 @@ void CdDrive::StartReading()
     m_read_remaining = 0;
     const std::uint32_t target_lba = PosToLba(m_pos);
     const bool is_2x = (m_mode & CdlModeSpeed) != 0U;
-    const bool bypass = m_fast_load && (m_mode & CdlModeRT) == 0U;
-    const std::uint64_t delay = bypass ? 0ULL : ComputeReadStartupDelay(target_lba, is_2x);
+    const std::uint64_t delay = ComputeReadStartupDelay(target_lba, is_2x);
     m_motor = true;
     m_last_speed_2x = is_2x;
     m_lba = target_lba;
-    if (delay == 0U)
-    {
-        m_head_lba = target_lba;
-    }
     m_read_delay_cycles = delay;
     m_cycle_budget = 0;
     m_valid = false;
@@ -492,7 +477,7 @@ void CdDrive::GetLocLResult(std::uint8_t* result)
     std::array<std::uint8_t, kResultBytes> loc{};
     if (m_has_header)
     {
-        core::MemoryCopy(loc.data(), m_raw.data() + kAddressOffset, kResultBytes);
+        std::memcpy(loc.data(), m_raw.data() + kAddressOffset, kResultBytes);
     }
     else
     {
@@ -507,7 +492,7 @@ void CdDrive::GetLocLResult(std::uint8_t* result)
     CacheResult(loc.data(), kResultBytes, CdlComplete);
     if (result != nullptr)
     {
-        core::MemoryCopy(result, loc.data(), kResultBytes);
+        std::memcpy(result, loc.data(), kResultBytes);
     }
 }
 
@@ -579,7 +564,7 @@ int CdDrive::ApplyParamCommand(std::uint8_t raw_command, const std::uint8_t* par
     const auto command = static_cast<CdCommand>(raw_command);
     if (command == CdCommand::SetLoc)
     {
-        core::MemoryCopy(&m_pos, param, sizeof(m_pos));
+        std::memcpy(&m_pos, param, sizeof(m_pos));
     }
     else if (command == CdCommand::SetFilter)
     {
@@ -608,10 +593,6 @@ int CdDrive::ExecuteSeekCommand(std::uint8_t raw_command, std::uint8_t* result)
     {
         delay += kSpeedSwitchCycles;
         m_last_speed_2x = is_2x;
-    }
-    if (m_fast_load && (m_mode & CdlModeRT) == 0U)
-    {
-        m_head_lba = m_lba;
     }
     FinishOrSchedule(raw_command, delay, result);
     return 0;
@@ -719,7 +700,7 @@ int CdDrive::ControlWrite(std::uint8_t command, const std::uint8_t* param, std::
     {
         return 0;
     }
-    if (async_ack && (!m_fast_load || (m_mode & CdlModeRT) != 0U))
+    if (async_ack)
     {
         SchedulePendingCommand(command, kFirstResponseCycles, m_last_result.data(),
                                m_last_result_size);
@@ -760,7 +741,7 @@ int CdDrive::GetSector(void* destination, int words)
     {
         return -1;
     }
-    core::MemoryCopy(destination, m_raw.data() + offset, bytes);
+    std::memcpy(destination, m_raw.data() + offset, bytes);
     ++m_getsector_calls;
     if (offset == psx::kXaUserOffset)
     {
@@ -792,7 +773,7 @@ int CdDrive::ReadSectors(int sectors, std::uint32_t* buffer, int mode)
     m_mode = static_cast<std::uint8_t>(mode);
     const std::uint32_t lba = PosToLba(m_pos);
     const bool is_2x = (m_mode & CdlModeSpeed) != 0U;
-    const std::uint64_t delay = m_fast_load ? 0ULL : ComputeReadStartupDelay(lba, is_2x);
+    const std::uint64_t delay = ComputeReadStartupDelay(lba, is_2x);
     m_motor = true;
     m_last_speed_2x = is_2x;
     m_read_buffer = reinterpret_cast<std::uint8_t*>(buffer);
@@ -803,10 +784,6 @@ int CdDrive::ReadSectors(int sectors, std::uint32_t* buffer, int mode)
     m_read_sector_offset = offset;
     m_read_delay_cycles = delay;
     m_cycle_budget = 0;
-    if (m_fast_load)
-    {
-        AdvanceAsyncRead(static_cast<std::uint64_t>(sectors) * CurrentSectorCycles());
-    }
     m_status = BuildStatusByte();
     return 1;
 }
@@ -841,9 +818,7 @@ void CdDrive::AdvanceAsyncRead(std::uint64_t cycles)
         return;
     }
     const std::uint64_t sector_cycles = CurrentSectorCycles();
-    const std::uint64_t max_budget =
-        m_fast_load ? (static_cast<std::uint64_t>(m_read_remaining) * sector_cycles)
-                    : (kMaxBudgetSectors * sector_cycles);
+    const std::uint64_t max_budget = kMaxBudgetSectors * sector_cycles;
     m_cycle_budget = std::min(m_cycle_budget + cycles, max_budget);
     std::array<std::uint8_t, kRawSectorSize> scratch{};
     while (m_read_remaining > 0 && m_cycle_budget >= sector_cycles)
@@ -856,8 +831,8 @@ void CdDrive::AdvanceAsyncRead(std::uint64_t cycles)
             m_status |= CdlStatError;
             break;
         }
-        core::MemoryCopy(m_read_buffer + (m_read_written * m_read_sector_size),
-                         view.data() + m_read_sector_offset, m_read_sector_size);
+        std::memcpy(m_read_buffer + (m_read_written * m_read_sector_size),
+                    view.data() + m_read_sector_offset, m_read_sector_size);
         ++m_read_lba;
         m_head_lba = m_read_lba;
         ++m_read_written;
@@ -872,21 +847,7 @@ void CdDrive::AdvanceAsyncRead(std::uint64_t cycles)
     }
 }
 
-void CdDrive::DeliverFastSectors(std::size_t fast_cap)
-{
-    const std::uint64_t sector_cycles = CurrentSectorCycles();
-    for (std::size_t i = 0; i < fast_cap && m_reading && (m_mode & CdlModeRT) == 0U; ++i)
-    {
-        m_cycle_budget = sector_cycles;
-        if (!StepSector())
-        {
-            return;
-        }
-    }
-    m_cycle_budget = 0;
-}
-
-void CdDrive::DeliverSectors(std::size_t fast_cap, bool is_pal)
+void CdDrive::DeliverSectors(bool is_pal)
 {
     std::uint64_t cycles = CyclesPerVBlank(is_pal);
     if (m_pending_cmd_cycles > 0U)
@@ -908,11 +869,6 @@ void CdDrive::DeliverSectors(std::size_t fast_cap, bool is_pal)
     {
         m_cycle_budget = 0;
         m_read_delay_cycles = 0;
-        return;
-    }
-    if (m_fast_load && (m_mode & CdlModeRT) == 0U)
-    {
-        DeliverFastSectors(fast_cap);
         return;
     }
     if (!DrainReadDelay(cycles, m_lba))
@@ -953,22 +909,8 @@ void DeliverCdSectors()
 {
     CdDrive& drive = ActiveCd();
     drive.SyncFromPsyqGlobals();
-    const std::size_t fast_cap =
-        (drive.FastLoadEnabled() && ActiveConsole()->events.PendingVBlanks() <= 1)
-            ? CdDrive::kFastLoadSectorsPerFrame
-            : 0U;
-    drive.DeliverSectors(fast_cap, ActiveConsole()->events.IsPal());
+    drive.DeliverSectors(ActiveConsole()->events.IsPal());
     drive.SyncToPsyqGlobals();
-}
-
-void SetFastCdLoad(bool enabled)
-{
-    ActiveCd().SetFastLoad(enabled);
-}
-
-bool IsFastCdLoadEnabled()
-{
-    return ActiveCd().FastLoadEnabled();
 }
 
 }

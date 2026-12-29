@@ -15,7 +15,6 @@
 #include <cstdio>
 #include <format>
 #include <span>
-#include <string>
 
 // NOLINTBEGIN(bugprone-reserved-identifier,readability-identifier-naming)
 extern "C"
@@ -38,60 +37,11 @@ extern "C"
 namespace
 {
 constexpr short kVoiceCount = 24;
-constexpr std::size_t kMaxStubs = 32;
 constexpr int kMatrixDim = 3;
-
-std::array<psx::StubHit, kMaxStubs> s_stubs{};
-std::size_t s_stub_count = 0;
-
 }
 
 namespace psx
 {
-void Stub(const char* name)
-{
-    for (std::size_t i = 0; i < s_stub_count; ++i)
-    {
-        if (s_stubs[i].name == name)
-        {
-            ++s_stubs[i].calls;
-            return;
-        }
-    }
-    core::Log::Debug(
-        "game", "the port does not implement the SDK function \"{}\" yet; the call does nothing",
-        name);
-    if (s_stub_count < s_stubs.size())
-    {
-        s_stubs[s_stub_count++] = {name, 1};
-    }
-}
-
-std::span<const StubHit> StubHits()
-{
-    return {s_stubs.data(), s_stub_count};
-}
-
-void ReportStubs()
-{
-    if (s_stub_count == 0)
-    {
-        return;
-    }
-    std::string calls;
-    for (std::size_t i = 0; i < s_stub_count; ++i)
-    {
-        calls += std::format("{}{} x{}", i == 0 ? "" : ", ", s_stubs[i].name, s_stubs[i].calls);
-    }
-    core::Log::Warn("game", "{} unimplemented SDK functions were called: {}", s_stub_count, calls);
-}
-
-void ResetStubs() noexcept
-{
-    s_stubs.fill({});
-    s_stub_count = 0U;
-}
-
 bool IsPalVideoMode()
 {
     return GetVideoMode() != 0;
@@ -119,7 +69,8 @@ extern "C"
 
     void StCdInterrupt(void)
     {
-        psx::Stub("StCdInterrupt (video stream ring; the logo movie is played natively)");
+        core::Log::Debug("game",
+                         "StCdInterrupt (video stream ring; the logo movie is played natively)");
     }
 
     int PsxBackend_QuitRequested(void)
@@ -142,7 +93,7 @@ extern "C"
         };
         const core::LogLevel mapped =
             level < kLevels.size() ? kLevels[level] : core::LogLevel::Error;
-        if (mapped > core::Log::GetLevel())
+        if (mapped > core::LogLevel::Info)
         {
             return;
         }
@@ -158,7 +109,8 @@ extern "C"
         }
         const char* safe_file = file != nullptr ? file : "";
         const char* safe_func = func != nullptr ? func : "";
-        core::Log::Print(mapped, "psyz", "[{}:{}][{}] {}", safe_file, line, safe_func, buf.data());
+        core::Log::Write(mapped, "psyz",
+                         std::format("[{}:{}][{}] {}", safe_file, line, safe_func, buf.data()));
     }
 
     MATRIX* MulMatrix2(MATRIX* m0, MATRIX* m1)

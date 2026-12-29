@@ -1,96 +1,143 @@
 # Building Classic
 
-Build Classic from source to change the port or run its tests. Players can use the
-[releases](https://github.com/raulcorreia7/bof3-downloads/releases) instead.
+Build Classic from source to change the port, run tests, or package another platform. Players can
+download prebuilt releases from
+[GitHub Releases](https://github.com/raulcorreia7/bof3-classic/releases/latest).
 
 ## Requirements
 
-- A C and C++23 toolchain with `std::format` (64-bit); tested with
-  GCC 16.2.1 / Clang 23.1.7 locally, GCC 15.3 / Clang 22.1 on Ubuntu 26.10
-- Git, CMake 3.28 or newer, and Ninja (tested with CMake 4.5)
-- Python 3.12 or newer with PyYAML
-- `glslangValidator` to rebuild the GLSL shaders (optional; the checked-in precompiled shaders are
-  used when it is missing)
+- A 64-bit C and C++23 compiler with `std::format` (GCC 14+, Clang, or MSVC)
+- Git, CMake 3.28+, and Ninja
+- Python 3.12+ with PyYAML
+- `glslangValidator` (optional; rebuilds the six GLSL shaders, otherwise Classic uses the checked-in
+  precompiled shader header `src/platform/video/psx_spv.h`)
 
-Linux release archives keep the Ubuntu 24.04 glibc 2.39 baseline so they run on SteamOS/Steam Deck
-(Ubuntu 26.10 requires glibc 2.44 and does not start on SteamOS 3.8); newer compilers are supported
-when their runtime and sysroot remain on that baseline.
-
-On Linux, install the development packages for your window system and audio devices so SDL can build
-its drivers. On Windows, use either a Visual Studio x64 Developer shell with the MSVC presets
-(`cmake --preset windows-x64-msvc` or `windows-x64-msvc-release`) or an MSYS2 MinGW-w64 shell
-(`cmake --preset windows-x64-mingw`) with the compiler, Python, CMake, Ninja, Git and glslang on `PATH`.
-
-## Build, test and install
-
-From the source root, fetch submodules with `make setup`, check prerequisites with `make doctor`,
-and build with the presets or Make targets. `PRESET` defaults to the host OS and architecture
-(`linux-x64`, `macos-arm64`, or `windows-x64-mingw`). `make debug` builds
-`build/<preset>/bin/bof3-classic`; `make release` builds `build/<release-preset>/bin/bof3-classic`.
-The game module (`game.so`, `game.dylib` or `game.dll`) is written beside the executable, static
-archives go to `lib/`, and test binaries and modules are written under `tests/`.
+Classic needs only its three pinned submodules (`third_party/psyz`, `third_party/SDL`, and
+`third_party/bof3-decomp`) plus the vendored `third_party/minicoro` header. After fetching the
+submodules once, CMake downloads nothing during configure.
 
 ```sh
 make setup
 make doctor
-make debug
-make test
-make check
-cmake --install build/linux-x64 --prefix install
 ```
 
-On Windows with MSVC (without `make`), run `cmake -P tools/doctor.cmake` and invoke the MSVC presets
-directly:
+If you do not have `make`, run:
 
-```powershell
+```sh
+git submodule update --init third_party/psyz third_party/SDL third_party/bof3-decomp
+cmake -P tools/doctor.cmake
+```
+
+## Linux
+
+Install your distribution's window-system and audio development headers so SDL can build its
+drivers (X11, Wayland, and ALSA on typical desktops).
+
+```sh
+make dev          # Fast incremental build (linux-dev preset)
+make test-dev     # Run unit and smoke tests (offscreen/dummy drivers)
+make release      # Optimized release build (linux-x64-release preset)
+make check-fast   # Format, shader header, arch rules, and Android checks
+make preflight    # check-fast + dev build/test + changed-file clang-tidy
+make check        # Format, debug build, header checks, clang-tidy, and tests
+```
+
+Outputs land in `build/<preset>/bin/` (`bof3-classic` and `game.so`). Test binaries live in
+`build/<preset>/tests/`.
+
+To target a specific CPU with GCC or Clang, pass `CPU_ARCH` (`portable`, `x86-64-v2`, `x86-64-v3`,
+`steamdeck`, or `native`) or use a release preset:
+
+```sh
+cmake --preset linux-x64-steamdeck
+cmake --build --preset linux-x64-steamdeck --target bof3-classic bof3_game_module --parallel
+```
+
+Linux release archives are built on Ubuntu 24.04 (glibc 2.39) so they run on SteamOS and Steam Deck
+without requiring a newer system glibc.
+
+## Windows
+
+### MSYS2 (MinGW-w64)
+
+Open an MSYS2 MinGW-w64 shell with Git, CMake, Ninja, GCC, Python, and PyYAML on `PATH`:
+
+```sh
+cmake --preset windows-x64-mingw
+cmake --build --preset windows-x64-mingw --target bof3-classic bof3_game_module --parallel
+ctest --preset windows-x64-mingw --output-on-failure
+```
+
+Use `windows-x64-mingw-release` for an optimized build. If `make` is installed, `make debug`,
+`make release`, and `make test` default to the MinGW presets on Windows.
+
+### Visual Studio (MSVC)
+
+Open a **x64 Native Tools Command Prompt for VS** (no `make` needed). MSVC presets link the static
+CRT (`/MT`):
+
+```cmd
 cmake -P tools/doctor.cmake
 cmake --preset windows-x64-msvc
 cmake --build --preset windows-x64-msvc --target bof3-classic bof3_game_module --parallel
 ctest --preset windows-x64-msvc --output-on-failure
-cmake --install build/windows-x64-msvc --prefix install
 ```
 
-To use CMake directly on Linux, list available presets with `cmake --list-presets`:
+Use `windows-x64-msvc-release` for an optimized build. Outputs (`bof3-classic.exe` and `game.dll`)
+land in `build/<preset>/bin/`.
+
+## macOS
+
+On Apple Silicon (`macos-arm64`), install Xcode Command Line Tools, CMake, Ninja, and Python 3.12+
+with PyYAML:
 
 ```sh
-cmake --preset linux-x64
-cmake --build --preset linux-x64 --target bof3-classic bof3_game_module --parallel
-ctest --preset linux-x64 --output-on-failure
-cmake --install build/linux-x64 --prefix install
+make build
+make test
 ```
 
-The install copies the executable, the game module (`game.so`, `game.dylib` or `game.dll`),
-`README.md`, `CHANGELOG.md`, `LICENSE`, `NOTICE` and `NOTICE-game`.
-
-`bof3-classic --version` prints the version, short Git commit and build type. `--build-info` adds
-the full commit hash, compiler and build target. The commit is read from Git at build time and
-refreshed after new commits without reconfiguring. When building outside a Git checkout, pass
-`-DBOF3_BUILD_COMMIT=<full commit SHA>` to stamp the release commit; otherwise the commit is shown
-as `unknown`.
-
-## CMake presets
-
-Pass `PRESET=<name>` to `make` or invoke `cmake --preset <name>` directly. Run `make presets` (or
-inspect `CMakePresets.json`) for the full list of OS/arch and sanitizer presets, including
-`linux-x64-release`, `linux-x64-asan`, `linux-x64-clang` and `macos-arm64`.
-
-## Sources
-
-The game code, PsyZ and SDL3 are pinned submodules; minicoro is vendored. Fetch them once after
-cloning (a source archive of the repository does not contain them):
+Or invoke CMake directly:
 
 ```sh
-git submodule update --init
+cmake --preset macos-arm64
+cmake --build --preset macos-arm64 --target bof3-classic bof3_game_module --parallel
+ctest --preset macos-arm64 --output-on-failure
 ```
 
-Configuring then downloads nothing and generates native game sources in the build directory. The
-build compiles six GLSL shaders at build time when `glslangValidator` is available; otherwise it
-uses the checked-in precompiled shader header. Classic uses the shared `formats::memcard` leaf from
-an installed `Formats` package, a sibling `formats/` source tree, or the pinned public `bof3-core`,
-`bof3-sdk` and `bof3-formats` repositories. Set `BOF3_SHARED_ROOT`, `BOF3_FORMATS_DIR`, or
-`CMAKE_PREFIX_PATH` to choose a local package.
-`third_party/bof3-decomp` is used when initialized, falling back to a sibling `../decomp` checkout
-otherwise. To build from other source trees, pass absolute paths at configure time:
+## Android
+
+Install Android SDK 36 (`platforms;android-36`, `build-tools;36.0.0`) and NDK `30.0.16248370`. Set
+`ANDROID_HOME` (defaults to `~/Android/sdk`) and `ANDROID_NDK_HOME` if they are in non-default
+paths.
+
+```sh
+make android                     # Builds a test-signed arm64-v8a APK
+make android ANDROID_ABI=x86_64  # Builds a test-signed x86_64 APK
+make android-test                # Runs Android Python tests and Java/DEX check
+```
+
+Android compiles the game module into the app shared library and disables `BUILD_TESTING`.
+
+## Install and build info
+
+Copy the executable, game module (`game.so`, `game.dylib`, or `game.dll`), and docs into a folder:
+
+```sh
+cmake --install build/linux-x64-release --prefix install
+```
+
+`bof3-classic --version` prints the version, short Git commit, and build type. `--build-info` adds
+the full commit hash, compiler, and build target. When building outside a Git checkout, pass
+`-DBOF3_BUILD_COMMIT=<full commit SHA>`.
+
+## Presets and custom source paths
+
+Run `make presets` or `cmake --list-presets` to see presets for your host (`linux-x64`, `linux-dev`,
+`linux-x64-release`, `linux-x64-steamdeck`, `linux-x64-native`, `linux-x64-asan`, `linux-x64-clang`,
+`windows-x64-mingw`, `windows-x64-mingw-release`, `windows-x64-msvc`, `windows-x64-msvc-release`,
+`macos-arm64`, and `android-arm64`).
+
+To override any of the four bundled dependency folders at configure time, pass absolute paths:
 
 ```sh
 cmake --preset linux-x64 \

@@ -1,6 +1,5 @@
 #include "console/bus/address_space.h"
 
-#include "base/memory.h"
 #include "base/os.h"
 #include "console/bus/arena.h"
 
@@ -55,7 +54,6 @@ std::uint32_t s_resident_next_offset = 0U;
 bool s_resident_host_index_dirty = false;
 std::uintptr_t s_resident_min = std::numeric_limits<std::uintptr_t>::max();
 std::uintptr_t s_resident_max = 0U;
-bool s_gpu_tag_host_fallback = false;
 core::ProcessImageRange s_module_image{};
 
 void EnsureResidentHostIndex() noexcept
@@ -272,18 +270,7 @@ std::uint64_t EncodeGpuTagAddress(const void* host) noexcept
     {
         return static_cast<std::uint64_t>(guest);
     }
-    s_gpu_tag_host_fallback = true;
     return masked;
-}
-
-bool HasGpuTagHostFallback() noexcept
-{
-    return s_gpu_tag_host_fallback;
-}
-
-void ClearGpuTagHostFallback() noexcept
-{
-    s_gpu_tag_host_fallback = false;
 }
 
 void* DecodeGpuTagAddress(std::uint64_t addr) noexcept
@@ -308,26 +295,9 @@ void ResetGuestRam() noexcept
     s_guest_ram.fill(0U);
 }
 
-std::span<const std::uint8_t> LowGuestRam() noexcept
-{
-    constexpr std::size_t kLowGuestRamBytes = 0x10000U;
-    return {s_guest_ram.data(), kLowGuestRamBytes};
-}
-
-bool RestoreLowGuestRam(std::span<const std::uint8_t> bytes) noexcept
-{
-    constexpr std::size_t kLowGuestRamBytes = 0x10000U;
-    if (bytes.size() != kLowGuestRamBytes)
-    {
-        return false;
-    }
-    std::memcpy(s_guest_ram.data(), bytes.data(), kLowGuestRamBytes);
-    return true;
-}
-
 void SeedKernelRam()
 {
-    core::MemoryCopy(HostPointer(kTcbTablePointer), &kTcbTable, sizeof(kTcbTable));
+    std::memcpy(HostPointer(kTcbTablePointer), &kTcbTable, sizeof(kTcbTable));
 }
 
 }

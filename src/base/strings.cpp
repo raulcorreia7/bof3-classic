@@ -25,15 +25,6 @@ constexpr char ToLowerAsciiChar(char ch) noexcept
     return ch;
 }
 
-constexpr char ToUpperAsciiChar(char ch) noexcept
-{
-    if (ch >= 'a' && ch <= 'z')
-    {
-        return static_cast<char>(ch - ('a' - 'A'));
-    }
-    return ch;
-}
-
 }
 
 std::string_view TrimAscii(std::string_view text) noexcept
@@ -55,16 +46,6 @@ std::string LowerAscii(std::string_view text)
     for (char& ch : out)
     {
         ch = ToLowerAsciiChar(ch);
-    }
-    return out;
-}
-
-std::string UpperAscii(std::string_view text)
-{
-    std::string out(text);
-    for (char& ch : out)
-    {
-        ch = ToUpperAsciiChar(ch);
     }
     return out;
 }

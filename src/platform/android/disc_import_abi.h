@@ -16,8 +16,6 @@ extern "C"
         int redump_exact;
         int present_tracks;
         int total_tracks;
-        int save_count;
-        int mod_count;
         uint64_t installed_bytes;
         uint64_t expected_bytes;
         char format_label[32];

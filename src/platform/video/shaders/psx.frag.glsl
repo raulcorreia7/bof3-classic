@@ -15,7 +15,6 @@ layout(location = 11) flat in uvec4 texWindow;
 layout(location = 12) flat in ivec4 uvBounds;
 
 layout(set = 2, binding = 0) uniform sampler2D texVram;
-layout(set = 2, binding = 1) uniform sampler2D texDst;
 
 layout(set = 3, binding = 0) uniform FragUbo
 {
@@ -106,7 +105,7 @@ void main()
 
     if (fragCtrl.y != 0u || doBlend)
     {
-        vec4 dst = texelFetch(texDst, ivec2(gl_FragCoord.xy), 0);
+        vec4 dst = texelFetch(texVram, ivec2(gl_FragCoord.xy), 0);
         if (fragCtrl.y != 0u && dst.a >= 0.5)
         {
             discard;

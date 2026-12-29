@@ -82,7 +82,7 @@ jobject MakeStatusObject(JNIEnv* env, const bof3_android_disc_status& s)
         return nullptr;
     }
     jmethodID ctor = env->GetMethodID(
-        cls, "<init>", "(ZZIIIIIJJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+        cls, "<init>", "(ZZIIJJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
     if (ctor == nullptr)
     {
         return nullptr;
@@ -93,8 +93,7 @@ jobject MakeStatusObject(JNIEnv* env, const bof3_android_disc_status& s)
     jobject obj = env->NewObject(
         cls, ctor, s.installed != 0 ? JNI_TRUE : JNI_FALSE,
         s.redump_exact != 0 ? JNI_TRUE : JNI_FALSE, static_cast<jint>(s.present_tracks),
-        static_cast<jint>(s.total_tracks), static_cast<jint>(s.save_count),
-        static_cast<jint>(s.mod_count), static_cast<jlong>(s.installed_bytes),
+        static_cast<jint>(s.total_tracks), static_cast<jlong>(s.installed_bytes),
         static_cast<jlong>(s.expected_bytes), jfmt, jprimary, jsummary);
     env->DeleteLocalRef(jfmt);
     env->DeleteLocalRef(jprimary);

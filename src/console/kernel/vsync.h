@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include <vector>
 
 namespace psx
 {
@@ -34,11 +33,7 @@ public:
 
     [[nodiscard]] int PendingVBlanks() const noexcept { return m_pending_vblanks; }
 
-    [[nodiscard]] int LastYieldMode() const noexcept { return m_last_yield_mode; }
-
     void SetPendingVBlanks(int pending) noexcept { m_pending_vblanks = pending; }
-
-    void SetLastYieldMode(int mode) noexcept { m_last_yield_mode = mode; }
 
     void ConsumeOneVBlank() noexcept;
     void NoteGpuCycles(std::uint32_t cycles) noexcept;
@@ -85,8 +80,6 @@ public:
     int StopCallback();
     int RestartCallback();
 
-    [[nodiscard]] std::uint32_t RandSeed() const noexcept { return m_rand_seed; }
-
     void SetRandSeed(std::uint32_t seed) noexcept { m_rand_seed = seed; }
 
     int NextRand() noexcept;
@@ -94,10 +87,6 @@ public:
     [[nodiscard]] int CheckCallback() const noexcept { return m_in_interrupt ? 1 : 0; }
 
     [[nodiscard]] bool IsPal() const noexcept;
-
-    [[nodiscard]] static bool ValidateVSyncSnapshot(std::span<const std::uint8_t> data) noexcept;
-    [[nodiscard]] bool CaptureVSyncSnapshot(std::vector<std::uint8_t>& out) const;
-    [[nodiscard]] bool RestoreVSyncSnapshot(std::span<const std::uint8_t> data);
 
 private:
     struct EventSlot
@@ -117,8 +106,6 @@ private:
         std::uint32_t period_frac = 0;
         std::uint32_t frac_acc = 0;
         std::uint32_t clock_hz = 0;
-        std::uint32_t ticks_per_us_q15 = 0;
-        std::uint32_t target = 0;
         bool irq = false;
     };
 
@@ -160,7 +147,6 @@ private:
     std::uint64_t m_gpu_cycles_in_vblank = 0;
     int m_pending_vblanks = 0;
     int m_hblank_queries = 0;
-    int m_last_yield_mode = 0;
     std::array<char*, kPadPortCount> m_pad_buffers{};
     std::array<int, kPadPortCount> m_pad_lens{};
     std::uint32_t m_rand_seed = 0U;
@@ -174,12 +160,8 @@ void ResetVSyncState();
 
 [[nodiscard]] int PendingVBlanks();
 
-[[nodiscard]] int LastYieldMode();
-
 void ConsumeOneVBlank();
 void NoteGpuCycles(std::uint32_t cycles) noexcept;
-
-[[nodiscard]] int SyntheticHBlank();
 
 void RefreshPadBuffers();
 
@@ -194,11 +176,5 @@ inline constexpr std::uint64_t kPalRateDen = 314ULL * 3406ULL;
 
 [[nodiscard]] bool IsPalVideoMode();
 void SetPadBuffer(int port, std::span<const char> buffer);
-
-[[nodiscard]] bool ValidateVSyncSnapshot(std::span<const std::uint8_t> data) noexcept;
-
-[[nodiscard]] bool CaptureVSyncSnapshot(std::vector<std::uint8_t>& out);
-
-[[nodiscard]] bool RestoreVSyncSnapshot(std::span<const std::uint8_t> data);
 
 }

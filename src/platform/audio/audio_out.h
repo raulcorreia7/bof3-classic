@@ -2,7 +2,6 @@
 
 #include "base/raii.h"
 #include "console/spu/audio.h"
-#include "console/spu/resampler.h"
 
 #include <atomic>
 #include <cstdint>
@@ -20,52 +19,54 @@ struct AudioStreamDeleter
 
 using UniqueAudioStream = core::UniqueHandle<SDL_AudioStream, AudioStreamDeleter>;
 
-class AudioOut final
+[[nodiscard]] float ComputeAudioRateRatio(float queued_ms, float target_ms) noexcept;
+
+class IAudioOut
+{
+public:
+    virtual ~IAudioOut() = default;
+
+    virtual bool Open() = 0;
+    virtual void Close() = 0;
+    virtual void PushVBlank(std::span<const std::int16_t> stereo_samples, unsigned speed = 1U) = 0;
+    virtual void SetPaused(bool paused) = 0;
+    [[nodiscard]] virtual psx::AudioStats Stats() const = 0;
+};
+
+class AudioOut final : public IAudioOut
 {
 public:
     AudioOut() = default;
-    ~AudioOut();
+    ~AudioOut() override;
 
     AudioOut(const AudioOut&) = delete;
     AudioOut& operator=(const AudioOut&) = delete;
 
-    bool Open();
-    void Close();
-    void PushVBlank(std::span<const std::int16_t> stereo_samples, unsigned ff_substeps = 1U);
-    // 0 = pitch-preserving time stretch, 1 = pitch-shifted decimation, 2 = mute.
-    void SetFastForwardAudio(int mode) noexcept;
-
-    [[nodiscard]] bool IsOutputMuted() const noexcept { return false; }
-
-    [[nodiscard]] bool IsLowPassEnabled() const noexcept { return false; }
-
-    [[nodiscard]] psx::AudioStats Stats() const;
+    bool Open() override;
+    void Close() override;
+    void PushVBlank(std::span<const std::int16_t> stereo_samples, unsigned speed = 1U) override;
+    void SetPaused(bool paused) override;
+    [[nodiscard]] psx::AudioStats Stats() const override;
 
     static bool OnAppEventWatch(void* userdata, void* event_ptr);
 
 private:
-    bool OpenStream();
-    void SetPaused(bool paused);
-    void PullIntoStream(SDL_AudioStream* stream, int additional_amount);
-    template <typename Sample, typename PullFn>
-    void PullTypedIntoStream(SDL_AudioStream* stream, int additional_amount, int frame_bytes,
-                             PullFn pull);
     bool HandleAppEvent(std::uint32_t event_type);
-    static void OnPullCallback(void* userdata, SDL_AudioStream* stream, int additional_amount,
-                               int total_amount);
 
     UniqueAudioStream m_stream;
-    bool m_use_float = false;
     bool m_event_watch_installed = false;
     bool m_initialized = false;
+    bool m_playback_started = false;
+    bool m_speed_muted = false;
+
+    float m_last_queued_ms = 0.0F;
+    float m_last_drc_ratio = 1.0F;
+    std::uint32_t m_underruns = 0U;
+    std::uint32_t m_overflows = 0U;
 
     std::atomic<bool> m_paused{false};
-    std::atomic<bool> m_speed_muted{false};
-    std::atomic<int> m_ff_audio_mode{0};
     std::atomic<bool> m_in_background{false};
     std::atomic<bool> m_resume_after_background{false};
-
-    psx::AudioRingResampler m_resampler;
 };
 
 }

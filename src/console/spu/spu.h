@@ -15,7 +15,6 @@ inline constexpr std::size_t kSpuRegHalfwords = 0x100U;
 inline constexpr std::size_t kSpuRegBytes = kSpuRegHalfwords * sizeof(std::uint16_t);
 
 using SpuCdPullFn = std::size_t (*)(std::int16_t* out, std::size_t frames);
-using SpuWriteObserver = void (*)(std::uint32_t reg_offset, std::uint16_t value, void* user);
 
 enum class AdsrPhase : std::uint8_t
 {
@@ -41,17 +40,12 @@ struct alignas(64) SpuVoice
     std::int64_t env_wait = 0;
     VolumeSweep vol_l{};
     VolumeSweep vol_r{};
-    std::array<std::int16_t, 28> samples{};
-    std::array<std::int16_t, 4> history{};
     std::int16_t adpcm_prev1 = 0;
     std::int16_t adpcm_prev2 = 0;
     std::uint8_t block_flags = 0U;
-    std::uint8_t pushed = 0U;
     AdsrPhase env_phase = AdsrPhase::Off;
     bool loop_addr_written = false;
     bool ended = false;
-    bool key_off_pending = false;
-    std::array<std::byte, alignof(std::int64_t) == 8 ? 62 : 6> padding{};
 };
 
 struct SpuReverbState
@@ -81,22 +75,9 @@ public:
 
     void PullSamples(std::int16_t* out, int frames, SpuCdPullFn cd_pull);
 
-    void SetMusicVolume(float volume) noexcept;
-    void SetSfxVolume(float volume) noexcept;
-    void SetMusicVoiceMask(std::uint32_t mask) noexcept;
-    void MarkNextKeyOnMusic(std::size_t voice) noexcept;
-
     [[nodiscard]] std::uint8_t* Ram() { return m_ram.data(); }
 
     [[nodiscard]] const std::uint8_t* Ram() const { return m_ram.data(); }
-
-    [[nodiscard]] std::uint32_t ActiveVoiceCount() const;
-
-    [[nodiscard]] bool Initialized() const { return m_initialized; }
-
-    [[nodiscard]] static std::size_t SnapshotSize();
-    [[nodiscard]] bool CaptureSnapshot(void* dst, std::size_t size) const;
-    [[nodiscard]] bool RestoreSnapshot(const void* src, std::size_t size);
 
 private:
     void SetRegRaw(std::size_t index, std::uint16_t value);
@@ -108,7 +89,6 @@ private:
     void KeyOffVoice(std::size_t voice);
     void DecodeBlock(std::size_t voice);
     void NextBlock(std::size_t voice);
-    void RebuildVoiceWindow(std::size_t voice) noexcept;
     void StepEnvelopeSlow(std::size_t voice);
     void AdvanceNoiseSilent(int block);
     [[nodiscard]] std::int16_t StepNoise();
@@ -172,14 +152,9 @@ private:
     VolumeSweep m_main_vol_l{};
     VolumeSweep m_main_vol_r{};
     SpuReverbState m_reverb{};
-    std::int32_t m_music_gain_q8 = 256;
-    std::int32_t m_sfx_gain_q8 = 256;
-    std::uint32_t m_music_voice_mask = 0U;
-    std::uint32_t m_next_keyon_music_mask = 0U;
     bool m_initialized = false;
 };
 
 Spu& GlobalSpu();
-void SetGlobalSpuWriteObserver(SpuWriteObserver observer, void* user = nullptr);
 
 }

@@ -22,7 +22,6 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
-#include <optional>
 #include <span>
 #include <vector>
 
@@ -33,23 +32,6 @@ namespace
 constexpr std::size_t kPort1HighButtonsByte = 3;
 
 Machine* s_active_machine = nullptr;
-
-class ScopedExecGuard
-{
-public:
-    ScopedExecGuard(OverlayRegistry& registry, std::uint32_t image_index) : m_registry(registry)
-    {
-        m_registry.SetActiveExecImage(image_index);
-    }
-
-    ~ScopedExecGuard() { m_registry.SetActiveExecImage(std::nullopt); }
-
-    ScopedExecGuard(const ScopedExecGuard&) = delete;
-    ScopedExecGuard& operator=(const ScopedExecGuard&) = delete;
-
-private:
-    OverlayRegistry& m_registry;
-};
 
 std::int32_t RunProgram(const psx::ExecHeader& header)
 {
@@ -76,8 +58,6 @@ void ResetMachineSubsystems(psx::Console& console, psx::IVideo& video, const Gam
     psx::ResetGuestRam();
     video.HardReset();
     psx::ResetGpuGlobals();
-    psx::ClearGpuTagHostFallback();
-    psx::ResetStubs();
     psx::SetPalVideoMode(game.is_pal);
     psx::InitSpu();
     psx::ResetAudioClock();
@@ -122,11 +102,6 @@ Machine::~Machine()
     }
     psx::SetActiveVideo(m_prev_video);
     psx::SetActiveConsole(m_prev_console);
-}
-
-void Machine::SetOnImagesChanged(OverlayRegistry::OnChangeFn fn, void* user)
-{
-    m_overlays.SetOnChange(fn, user);
 }
 
 void Machine::RunGameTrampoline()
@@ -222,15 +197,10 @@ Machine::FrameInfo Machine::Frame() const
 
 bool Machine::PlayLogoMovieImpl()
 {
-    if (m_skip_logo)
-    {
-        return true;
-    }
     if (m_game.logo_movie_path.empty() || psx::AttachedDisc() == nullptr)
     {
         return false;
     }
-    const ScopedExecGuard exec_guard(m_overlays, OverlayRegistry::kNoExecImage);
     const psx::LogoMovieSpec spec{
         .exe_path = m_game.logo_exe_path,
         .path = m_game.logo_movie_path,

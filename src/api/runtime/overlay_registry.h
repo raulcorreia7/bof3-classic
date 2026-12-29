@@ -2,9 +2,7 @@
 
 #include "runtime/images.h"
 
-#include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -15,16 +13,12 @@ namespace machine
 class OverlayRegistry
 {
 public:
-    using OnChangeFn = void (*)(const OverlayRegistry&, void*);
-
     struct SlotHooks
     {
         void (*on_activate)(std::uint32_t image_index, bool reset_mutable) = nullptr;
         void (*on_forget)(std::uint32_t image_index) = nullptr;
         void (*on_forget_all)() = nullptr;
     };
-
-    static constexpr std::uint32_t kNoExecImage = std::numeric_limits<std::uint32_t>::max();
 
     explicit OverlayRegistry(std::span<const ProgramImage> images);
     ~OverlayRegistry();
@@ -45,41 +39,13 @@ public:
     [[nodiscard]] const ProgramImage* Named(const char* name) const;
     void Activate(const ProgramImage& image, bool reset_mutable = true);
     void ForgetOverlapping(std::uint32_t begin, std::uint32_t end);
-    void ForgetAll();
-    [[nodiscard]] bool IsInstalled(const ProgramImage& image) const;
 
     [[nodiscard]] std::span<const ProgramImage* const> Installed() const { return m_installed; }
 
-    void SetActiveExecImage(std::optional<std::uint32_t> index) { m_active_exec_image = index; }
+    // No-op shims kept until src/game/emi.cpp drops these calls.
+    void SetPendingTransferImage(std::optional<std::uint32_t> /*index*/) noexcept {}
 
-    [[nodiscard]] std::optional<std::uint32_t> ActiveExecImage() const
-    {
-        return m_active_exec_image;
-    }
-
-    void SetPendingTransferImage(std::optional<std::uint32_t> index)
-    {
-        m_pending_transfer_image = index;
-    }
-
-    [[nodiscard]] std::optional<std::uint32_t> PendingTransferImage() const
-    {
-        return m_pending_transfer_image;
-    }
-
-    void SetOnChange(OnChangeFn on_change, void* user = nullptr)
-    {
-        m_on_change = on_change;
-        m_on_change_user = user;
-    }
-
-    void NotifyChanged() const
-    {
-        if (m_on_change != nullptr)
-        {
-            m_on_change(*this, m_on_change_user);
-        }
-    }
+    void NotifyChanged() const noexcept {}
 
     void SetSlotHooks(SlotHooks hooks) { m_slot_hooks = hooks; }
 
@@ -100,10 +66,6 @@ private:
 
     std::vector<ProgramImage> m_images;
     std::vector<const ProgramImage*> m_installed;
-    std::optional<std::uint32_t> m_active_exec_image;
-    std::optional<std::uint32_t> m_pending_transfer_image;
-    OnChangeFn m_on_change = nullptr;
-    void* m_on_change_user = nullptr;
     SlotHooks m_slot_hooks{};
     const OverlayRegistry* m_prev_active = nullptr;
 };
@@ -111,4 +73,4 @@ private:
 [[nodiscard]] std::string FormatUnboundCall(const OverlayRegistry* registry, std::uint32_t address,
                                             const char* name);
 
-}
+} // namespace machine

@@ -18,7 +18,6 @@ bool DummyIsLoadingTitle() noexcept
 
 const machine::Game kFixtureGame{
     .title = "Fixture Classic",
-    .short_name = "FIX",
     .serial = "SLUS-00422",
     .region = "USA",
     .boot_exe = "SLUS_004.22",

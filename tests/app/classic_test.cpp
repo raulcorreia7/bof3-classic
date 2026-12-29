@@ -1,9 +1,7 @@
 #include "app/classic/build_info.h"
 #include "app/classic/config.h"
 #include "base/bits.h"
-#include "base/clock.h"
 #include "base/endian.h"
-#include "base/hash.h"
 #include "console/bus/arena.h"
 #include "console/bus/event_sink.h"
 #include "console/cdrom/cd.h"
@@ -16,15 +14,16 @@
 #include "console/psyq/kernel.h"
 #include "console/psyq/libetc.h"
 #include "console/psyq/libgte.h"
-#include "console/spu/resampler.h"
 #include "console/spu/spu.h"
 
 #include "platform/audio/audio_out.h"
 #include "platform/input/pad_input.h"
+#include "platform/video/psx_raster.h"
 #include "platform/video/video.h"
 #include "platform/window/host.h"
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_joystick.h>
 
@@ -35,8 +34,8 @@
 #include <cstdio>
 #include <filesystem>
 #include <memory>
-#include <numbers>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -64,24 +63,29 @@ void TestPlainConfigAndStrictCli()
     Config cfg{};
     ParsePlainConfig("# comment\n"
                      "disc = \"/games/bof3.cue\" # inline\n"
+                     "renderer = opengles\n"
+                     "save_dir = /saves/dir\n"
                      "card1 = '/saves/slot1.mcr'\n"
                      "card2 = /saves/slot2.mcr\n"
                      "fullscreen = true\n"
-                     "integer_scale = yes\n"
+                     "retail_timing = yes\n"
                      "unknown_key = ignored\n",
                      cfg);
     CHECK(cfg.disc == std::filesystem::path("/games/bof3.cue"));
+    CHECK(cfg.renderer == host::RendererMode::OpenGLES);
+    CHECK(cfg.save_dir == std::filesystem::path("/saves/dir"));
     CHECK(cfg.card1 == std::filesystem::path("/saves/slot1.mcr"));
     CHECK(cfg.card2 == std::filesystem::path("/saves/slot2.mcr"));
     CHECK(cfg.fullscreen);
+    CHECK(cfg.retail_timing);
 
-    Config audio_cfg{};
-    ParsePlainConfig("fast_forward_audio = pitch_shift\n", audio_cfg);
-    CHECK(audio_cfg.fast_forward_audio == 1);
-    ParsePlainConfig("fast_forward_audio = mute\n", audio_cfg);
-    CHECK(audio_cfg.fast_forward_audio == 2);
-    ParsePlainConfig("fast_forward_audio = time_stretch\n", audio_cfg);
-    CHECK(audio_cfg.fast_forward_audio == 0);
+    Config ren_cfg{};
+    ParsePlainConfig("renderer = auto\n", ren_cfg);
+    CHECK(ren_cfg.renderer == host::RendererMode::Auto);
+    ParsePlainConfig("renderer = vulkan\n", ren_cfg);
+    CHECK(ren_cfg.renderer == host::RendererMode::Vulkan);
+    ParsePlainConfig("renderer = software\n", ren_cfg);
+    CHECK(ren_cfg.renderer == host::RendererMode::Software);
 
     char arg0[] = "bof3-classic";
     char arg1[] = "/tmp/disc.cue";
@@ -97,12 +101,53 @@ void TestPlainConfigAndStrictCli()
     char* argv_empty[] = {arg0, empty};
     CHECK(ParseOptions(2, argv_empty).invalid);
 
+    char arg_disc_flag[] = "--disc";
+    char arg_disc_val[] = "/games/bof3.cue";
+    char arg_f[] = "-f";
+    char arg_cfg[] = "--config";
+    char arg_cfg_val[] = "/etc/classic.cfg";
+    char arg_save[] = "--save-dir";
+    char arg_save_val[] = "/saves";
+    char arg_c1[] = "--card1";
+    char arg_c1_val[] = "/saves/1.mcr";
+    char arg_c2[] = "--card2";
+    char arg_c2_val[] = "/saves/2.mcr";
+    char arg_retail[] = "--retail-timing";
+    char arg_mod[] = "--game-module";
+    char arg_mod_val[] = "/lib/game.so";
+    char arg_trace[] = "--trace";
+    char arg_trace_val[] = "/tmp/trace.log";
+    char arg_gpu_dbg[] = "--gpu-debug";
+    char* argv_all[] = {arg0,        arg_disc_flag, arg_disc_val, arg_f,   arg_cfg,
+                        arg_cfg_val, arg_save,      arg_save_val, arg_c1,  arg_c1_val,
+                        arg_c2,      arg_c2_val,    arg_retail,   arg_mod, arg_mod_val,
+                        arg_trace,   arg_trace_val, arg_gpu_dbg};
+    const Options all = ParseOptions(static_cast<int>(std::size(argv_all)), argv_all);
+    CHECK(!all.invalid);
+    CHECK(all.disc == std::filesystem::path("/games/bof3.cue"));
+    CHECK(all.fullscreen);
+    CHECK(all.config_path == std::filesystem::path("/etc/classic.cfg"));
+    CHECK(all.save_dir == std::filesystem::path("/saves"));
+    CHECK(all.card1 == std::filesystem::path("/saves/1.mcr"));
+    CHECK(all.card2 == std::filesystem::path("/saves/2.mcr"));
+    CHECK(all.retail_timing);
+    CHECK(all.game_module == std::filesystem::path("/lib/game.so"));
+    CHECK(all.trace_path == std::filesystem::path("/tmp/trace.log"));
+    CHECK(all.gpu_debug);
+
+    char arg_v[] = "-v";
+    char* argv_v[] = {arg0, arg_v};
+    CHECK(ParseOptions(2, argv_v).version);
     char arg_ver[] = "--version";
     char* argv_ver[] = {arg0, arg_ver};
     CHECK(ParseOptions(2, argv_ver).version);
     char arg_build[] = "--build-info";
     char* argv_build[] = {arg0, arg_build};
     CHECK(ParseOptions(2, argv_build).build_info);
+    char arg_h[] = "-h";
+    char* argv_h[] = {arg0, arg_h};
+    CHECK(ParseOptions(2, argv_h).help);
+
     const BuildInfo& build = GetBuildInfo();
     CHECK(VersionText().starts_with("bof3-classic "));
     CHECK(VersionText().find(build.git_commit) != std::string::npos);
@@ -110,42 +155,49 @@ void TestPlainConfigAndStrictCli()
     CHECK(BuildInfoText().find(build.git_commit_full) != std::string::npos);
     CHECK(BuildInfoText().find(build.compiler) != std::string::npos);
     CHECK(BuildInfoText().find(build.target) != std::string::npos);
-    CHECK(HelpText("bof3-classic").find("--build-info") != std::string::npos);
-    CHECK(HelpText("bof3-classic").find("--renderer") != std::string::npos);
-    CHECK(HelpText("bof3-classic").find("vulkan") != std::string::npos);
-    CHECK(HelpText("bof3-classic").find("software") != std::string::npos);
-    CHECK(HelpText("bof3-classic").find("opengles") == std::string::npos);
+
+    const std::string help = HelpText("bof3-classic");
+    CHECK(help.find("--build-info") != std::string::npos);
+    CHECK(help.find("--renderer") != std::string::npos);
+    CHECK(help.find("vulkan") != std::string::npos);
+    CHECK(help.find("opengles") != std::string::npos);
+    CHECK(help.find("software") != std::string::npos);
+    CHECK(help.find("--disc") != std::string::npos);
+    CHECK(help.find("--save-dir") != std::string::npos);
+    CHECK(help.find("--fullscreen") != std::string::npos);
+    CHECK(help.find("BOF3_RENDERER") == std::string::npos);
 
     host::RendererMode parsed_mode = host::RendererMode::Auto;
     CHECK(host::ParseRendererMode("auto", parsed_mode) && parsed_mode == host::RendererMode::Auto);
     CHECK(host::ParseRendererMode("Vulkan", parsed_mode) &&
           parsed_mode == host::RendererMode::Vulkan);
-    CHECK(!host::ParseRendererMode("opengles", parsed_mode));
-    CHECK(!host::ParseRendererMode("gles", parsed_mode));
-    CHECK(!host::ParseRendererMode("OpenGL", parsed_mode));
+    CHECK(host::ParseRendererMode("opengles", parsed_mode) &&
+          parsed_mode == host::RendererMode::OpenGLES);
+    CHECK(host::ParseRendererMode("gles", parsed_mode) &&
+          parsed_mode == host::RendererMode::OpenGLES);
+    CHECK(host::ParseRendererMode("OpenGL", parsed_mode) &&
+          parsed_mode == host::RendererMode::OpenGLES);
     CHECK(host::ParseRendererMode("software", parsed_mode) &&
           parsed_mode == host::RendererMode::Software);
     CHECK(!host::ParseRendererMode("bogus", parsed_mode));
     CHECK(!host::ParseRendererMode("", parsed_mode));
 
-    const auto desktop_auto = host::ResolveRendererFallbackPlan(host::RendererMode::Auto, false);
-    CHECK(desktop_auto.count == 2U);
-    CHECK(desktop_auto.steps[0] == host::RendererFallbackStep::Vulkan);
-    CHECK(desktop_auto.steps[1] == host::RendererFallbackStep::Software);
-    const auto mobile_auto = host::ResolveRendererFallbackPlan(host::RendererMode::Auto, true);
-    CHECK(mobile_auto.count == 3U);
-    CHECK(mobile_auto.steps[0] == host::RendererFallbackStep::Vulkan);
-    CHECK(mobile_auto.steps[1] == host::RendererFallbackStep::HardwareGles);
-    CHECK(mobile_auto.steps[2] == host::RendererFallbackStep::Software);
-    const auto only_vk = host::ResolveRendererFallbackPlan(host::RendererMode::Vulkan, true);
+    const auto auto_plan = host::ResolveRendererFallbackPlan(host::RendererMode::Auto);
+    CHECK(auto_plan.count == 3U);
+    CHECK(auto_plan.steps[0] == host::RendererFallbackStep::Vulkan);
+    CHECK(auto_plan.steps[1] == host::RendererFallbackStep::OpenGLES);
+    CHECK(auto_plan.steps[2] == host::RendererFallbackStep::Software);
+    const auto only_vk = host::ResolveRendererFallbackPlan(host::RendererMode::Vulkan);
     CHECK(only_vk.count == 1U && only_vk.steps[0] == host::RendererFallbackStep::Vulkan);
-    const auto only_sw = host::ResolveRendererFallbackPlan(host::RendererMode::Software, true);
+    const auto only_gles = host::ResolveRendererFallbackPlan(host::RendererMode::OpenGLES);
+    CHECK(only_gles.count == 1U && only_gles.steps[0] == host::RendererFallbackStep::OpenGLES);
+    const auto only_sw = host::ResolveRendererFallbackPlan(host::RendererMode::Software);
     CHECK(only_sw.count == 1U && only_sw.steps[0] == host::RendererFallbackStep::Software);
 
-    char arg_ren_eq[] = "--renderer=vulkan";
+    char arg_ren_eq[] = "--renderer=opengles";
     char* argv_ren_eq[] = {arg0, arg_ren_eq};
     const Options ren_eq = ParseOptions(2, argv_ren_eq);
-    CHECK(!ren_eq.invalid && ren_eq.renderer == host::RendererMode::Vulkan);
+    CHECK(!ren_eq.invalid && ren_eq.renderer == host::RendererMode::OpenGLES);
 
     char arg_ren[] = "--renderer";
     char arg_ren_val[] = "software";
@@ -165,7 +217,7 @@ void TestPlainConfigAndStrictCli()
     CHECK(ParseOptions(2, argv_help).help);
 
     for (const char* bad_flag :
-         {"--integer-scale", "--headless", "--frames", "--shot", "--config", "--vanilla", "--disc"})
+         {"--integer-scale", "--headless", "--frames", "--shot", "--vanilla"})
     {
         std::string copy(bad_flag);
         char* argv_bad[] = {arg0, copy.data()};
@@ -176,19 +228,11 @@ void TestPlainConfigAndStrictCli()
 void TestFaithfulHardwareDefaults()
 {
     ApplyFaithfulDefaults(false, "Breath of Fire III (Classic)");
-    CHECK(!host::IsDriverVsyncActive());
-    CHECK(!psx::IsFastCdLoadEnabled());
 
     const float ntsc_aspect = host::ConsoleDisplayAspect(256, 240, false);
     CHECK(std::fabs(ntsc_aspect - (128.0F / 105.0F)) < 1e-4F);
 
-    const core::TickRate ntsc = core::TickRateFor(core::VideoStandard::Ntsc);
-    CHECK(ntsc.num == 29913 && ntsc.den == 500);
-
     CHECK(psx::kSpuSampleRate == 44100U);
-    host::AudioOut audio;
-    CHECK(!audio.IsLowPassEnabled());
-    CHECK(!audio.IsOutputMuted());
 
     CHECK(psx::kMemCardSize == std::size_t{128U} * 1024U);
     CHECK(psx::kMemCardReadFrameVBlanks == 1 && psx::kMemCardWriteFrameVBlanks == 2);
@@ -218,14 +262,6 @@ void TestDeterministicHBlankGpuModel()
     psx::NoteGpuCycles(800'000U);
     const int heavy_line = VSync(1);
     CHECK(heavy_line >= 0xF1 && heavy_line <= 262);
-
-    psx::ConsumeOneVBlank();
-    psx::NoteGpuCycles(750'000U);
-    std::vector<std::uint8_t> snap;
-    CHECK(psx::CaptureVSyncSnapshot(snap));
-    psx::ConsumeOneVBlank();
-    CHECK(psx::RestoreVSyncSnapshot(snap));
-    CHECK(VSync(1) >= 0xF1);
 }
 
 void TestSpuHardwareAccuracy()
@@ -234,20 +270,42 @@ void TestSpuHardwareAccuracy()
     psx::Spu& spu = *spu_ptr;
     spu.Init();
 
-    // 1. Noise LFSR runs continuously at 44.1 kHz even with no noise voices active.
-    spu.WriteReg(0x1AAU, 0xC000U | (15U << 10U)); // SPU enable, unmute, max noise shift
-    std::array<std::int16_t, 64> pcm{};
-    spu.PullSamples(pcm.data(), 32, nullptr);
-    std::vector<std::uint8_t> s1(psx::Spu::SnapshotSize());
-    CHECK(spu.CaptureSnapshot(s1.data(), s1.size()));
-    spu.PullSamples(pcm.data(), 32, nullptr);
-    std::vector<std::uint8_t> s2(psx::Spu::SnapshotSize());
-    CHECK(spu.CaptureSnapshot(s2.data(), s2.size()));
-    CHECK(s1 != s2);
+    // 1. Noise LFSR runs continuously at 44.1 kHz and advances even with no noise voices active.
+    auto enable_noise_voice = [](psx::Spu& s)
+    {
+        s.WriteReg(0x180U, 0x3FFFU); // main vol L
+        s.WriteReg(0x182U, 0x3FFFU); // main vol R
+        s.WriteReg(0x000U, 0x3FFFU); // voice 0 vol L
+        s.WriteReg(0x002U, 0x3FFFU); // voice 0 vol R
+        s.WriteReg(0x004U, 0x1000U); // voice 0 pitch
+        s.WriteReg(0x006U, 0x0200U); // voice 0 start addr
+        s.WriteReg(0x008U, 0x00FFU); // fast attack
+        s.WriteReg(0x00AU, 0x0000U); // sustain
+        s.WriteReg(0x194U, 0x0001U); // noise enable voice 0
+        s.WriteReg(0x188U, 0x0001U); // key on voice 0
+        s.WriteReg(0x1AAU, 0xC000U | (15U << 10U)); // SPU enable, unmute, max noise shift
+    };
+    enable_noise_voice(spu);
+    std::array<std::int16_t, 64> pcm_first{};
+    std::array<std::int16_t, 64> pcm_second{};
+    spu.PullSamples(pcm_first.data(), 32, nullptr);
+    spu.PullSamples(pcm_second.data(), 32, nullptr);
+    CHECK(pcm_first != pcm_second);
+
+    // Silent advance with no noise voice active must still shift the LFSR output.
+    spu.Reset(false);
+    spu.Init();
+    spu.WriteReg(0x1AAU, 0xC000U | (15U << 10U));
+    std::array<std::int16_t, 64> pcm_after_silent{};
+    spu.PullSamples(pcm_after_silent.data(), 32, nullptr);
+    enable_noise_voice(spu);
+    spu.PullSamples(pcm_after_silent.data(), 32, nullptr);
+    CHECK(pcm_after_silent != pcm_first);
 
     // 2. Volume sweep: negative phase increase uses (-8 + bits) and reads back at 0x200..0x25E.
     spu.Reset(false);
     spu.Init();
+    std::array<std::int16_t, 64> pcm{};
     // Voice 0 left: sweep mode (bit 15), linear (0), increase (0), negative phase (bit 12), shift
     // 0, step 0 -> step = -8 * 2048 = -16384 per tick.
     spu.WriteReg(0x000U, 0x9000U);
@@ -272,6 +330,68 @@ void TestSpuHardwareAccuracy()
     CHECK((spu.ReadReg(0x1AEU) & (1U << 11U)) == 0U);
 }
 
+void TestPsxRasterizerStandalone()
+{
+    host::PsxRasterizer raster;
+    raster.HardReset();
+    const auto pixel = [&raster](std::int16_t x, std::int16_t y)
+    {
+        std::uint32_t pair{};
+        raster.StoreImage({x, y, 1, 1}, &pair);
+        return core::ReadLe16(reinterpret_cast<const std::uint8_t*>(&pair));
+    };
+
+    // Translucent quad shared diagonal must be blended exactly once.
+    constexpr std::uint32_t kQuad[] = {0x2A0000F8, 0, 4, 0x40000, 0x40004};
+    CHECK(raster.PushPrim(kQuad, 5) == 5);
+    CHECK(pixel(0, 0) == 15 && pixel(2, 2) == 15 && pixel(3, 3) == 15);
+    CHECK(pixel(4, 4) == 0);
+
+    // Textured sprite + mask bit set/check.
+    raster.ClearImage({64, 0, 1, 1}, 8, 0, 0);
+    raster.ClearImage({1, 8, 1, 1}, 0, 248, 0);
+    raster.SetTexpageMode({.tex_x = 1});
+    raster.SetMask(1, 0);
+    constexpr std::uint32_t kSprite[] = {0x6D000000, 0x100010, 0x02000000};
+    CHECK(raster.PushPrim(kSprite, 3) == 3);
+    CHECK(pixel(16, 16) == 0x83E0);
+    raster.SetMask(0, 1);
+    constexpr std::uint32_t kPoint[] = {0x68FF0000, 0x100010};
+    CHECK(raster.PushPrim(kPoint, 2) == 2);
+    CHECK(pixel(16, 16) == 0x83E0);
+
+    // MoveImage + clipping/offset.
+    raster.Reset();
+    raster.MoveImage({16, 16, 1, 1}, 17, 16);
+    CHECK(pixel(17, 16) == 0x83E0);
+    raster.SetAreaEnd(3, 3);
+    raster.SetOffset(16, 16);
+    CHECK(raster.PushPrim(kQuad, 5) == 5);
+    CHECK(pixel(16, 16) == 0x83E0);
+    CHECK(raster.PushPrim(kQuad, 3) == 3);
+
+    // 15-bit and 24-bit scanout without SDL.
+    raster.DisplayArea(0U, 0U);
+    raster.SetDisplayMode({.horizontal_resolution = 1});
+    raster.DisplayEnable(true);
+    const psx::FrameInfo info15 = raster.GetFrameInfo();
+    CHECK(info15.display_w == 320 && info15.display_h == 240 && !info15.color_24bit);
+    std::vector<std::uint32_t> xrgb(static_cast<std::size_t>(info15.display_w) *
+                                        static_cast<std::size_t>(info15.display_h),
+                                    0U);
+    const int pitch = info15.display_w * static_cast<int>(sizeof(std::uint32_t));
+    raster.ScanoutXrgb8888(xrgb.data(), pitch);
+    CHECK(xrgb[0] != 0U);
+    CHECK(xrgb[(16U * static_cast<std::size_t>(info15.display_w)) + 16U] != 0U);
+
+    raster.SetDisplayMode({.horizontal_resolution = 1, .rgb24 = 1});
+    const psx::FrameInfo info24 = raster.GetFrameInfo();
+    CHECK(info24.color_24bit);
+    std::fill(xrgb.begin(), xrgb.end(), 0U);
+    raster.ScanoutXrgb8888(xrgb.data(), pitch);
+    CHECK(xrgb[0] != 0U);
+}
+
 void TestSoftwareVideo()
 {
     host::SetRendererPreference(host::RendererMode::Software);
@@ -286,8 +406,9 @@ void TestSoftwareVideo()
     }
     CHECK(host::ActiveRendererName() == "software");
     auto& video = host::HostVideo();
-    CHECK(&video != &host::DefaultVideo());
+    CHECK(video.RendererName() == "software");
     CHECK(psx::ActiveVideo() == &video);
+    CHECK(!video.NeedsQuit());
     video.HardReset();
     const auto pixel = [&video](std::int16_t x, std::int16_t y)
     {
@@ -328,6 +449,7 @@ void TestSoftwareVideo()
     video.Present(true);
     video.SetDisplayMode({.horizontal_resolution = 1, .rgb24 = 1});
     video.Present(true);
+    CHECK(!video.NeedsQuit());
     CHECK(!host::QuitRequested());
     host::ClearRendererPreference();
     host::ShutdownHostPlatform();
@@ -347,15 +469,6 @@ void TestMemCardExplicitPathAndSerial()
     CHECK(psx::SerialInSystemCnf("BOOT = cdrom:\\SLUS_004.22;1\r\nTCB = 4\r\n") == "SLUS-00422");
     CHECK(psx::SerialInSystemCnf("BOOT = cdrom:\\SCES_012.34;1") == "SCES-01234");
     CHECK(!psx::SerialInSystemCnf("BOOT = cdrom:\\GAME.EXE;1").has_value());
-
-    const std::array<std::uint8_t, 4> le_bytes = {0x34U, 0x12U, 0xFEU, 0xCAU};
-    std::array<std::uint16_t, 2> words{};
-    core::CopyLe16ToNative(le_bytes, words);
-    CHECK(words[0] == 0x1234U && words[1] == 0xCAFEU);
-    CHECK(core::Fnv1a64Le16(std::span<const std::uint16_t>(words)) == core::Fnv1a64(le_bytes));
-    const std::array<std::int16_t, 2> s16_words = {static_cast<std::int16_t>(0x1234),
-                                                   static_cast<std::int16_t>(0xCAFE)};
-    CHECK(core::Fnv1a64Le16(std::span<const std::int16_t>(s16_words)) == core::Fnv1a64(le_bytes));
 }
 
 class CFailingCardStore final : public psx::ICardStore
@@ -487,638 +600,32 @@ void TestSpuDmaTailRounding()
     psx::SetActiveArenas(prev);
 }
 
-void TestResamplerDrcCallbackFreeze()
+void TestAudioRateControlAndStream()
 {
-    constexpr std::uint32_t kRate = 48000U;
-    constexpr std::uint32_t kSubChunk = 256U;
-    constexpr std::array<std::uint32_t, 3> kPeriods{256U, 1024U, 2048U};
-    std::vector<std::int16_t> in(4096U * 2U, 12000);
-    std::vector<std::int16_t> out(kSubChunk * 2U, 0);
+    CHECK(host::ComputeAudioRateRatio(40.0F, 40.0F) == 1.0F);
+    CHECK(host::ComputeAudioRateRatio(10.0F, 40.0F) < 1.0F);
+    CHECK(host::ComputeAudioRateRatio(70.0F, 40.0F) > 1.0F);
+    CHECK(host::ComputeAudioRateRatio(0.0F, 40.0F) >= 0.995F);
+    CHECK(host::ComputeAudioRateRatio(1000.0F, 40.0F) <= 1.005F);
+    CHECK(host::ComputeAudioRateRatio(40.0F, 0.0F) == 1.0F);
 
-    for (const std::uint32_t period : kPeriods)
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    host::AudioOut audio;
+    if (audio.Open())
     {
-        psx::AudioRingResampler resampler;
-        resampler.Configure(kRate, period);
-        const std::uint32_t prefill = resampler.TargetFillFrames();
-        for (std::uint32_t pushed = 0U; pushed < prefill;)
-        {
-            const std::uint32_t n = std::min<std::uint32_t>(2048U, prefill - pushed);
-            CHECK(resampler.Push(in.data(), n) == n);
-            pushed += n;
-        }
-        // Latch the callback step once and verify it stays frozen across chunk pulls.
-        resampler.ReserveCallbackFrames(period);
-        resampler.Pull(out.data(), kSubChunk, false, 1.0F);
-        const float latched_ratio = resampler.Stats().drc_ratio;
-        CHECK(std::fabs(latched_ratio - 1.0F) <= 0.005F);
-        CHECK(resampler.Stats().underruns == 0U);
-        for (std::uint32_t done = kSubChunk; done < period; done += kSubChunk)
-        {
-            resampler.Pull(out.data(), std::min(kSubChunk, period - done), false, 1.0F);
-            CHECK(resampler.Stats().drc_ratio == latched_ratio);
-            CHECK(resampler.Stats().underruns == 0U);
-        }
+        std::vector<std::int16_t> samples(735U * 2U, 1000);
+        audio.PushVBlank(samples, 1U);
+        const psx::AudioStats after_1x = audio.Stats();
+        CHECK(after_1x.device_sample_rate == psx::kSpuSampleRate);
+        CHECK(after_1x.ring_fill_ms > 0.0F);
+        CHECK(after_1x.drc_ratio >= 0.995F && after_1x.drc_ratio <= 1.005F);
+
+        audio.PushVBlank(samples, 8U);
+        const psx::AudioStats after_8x = audio.Stats();
+        CHECK(after_8x.ring_fill_ms == after_1x.ring_fill_ms);
+
+        audio.Close();
     }
-}
-
-void TestResamplerUnderrunFadeOutAndRecovery()
-{
-    constexpr std::uint32_t kRate = 44100U;
-    constexpr std::uint32_t kPeriod = 512U;
-    constexpr std::int16_t kAmplitude = 16000;
-    constexpr int kMaxAllowedStep = 600;
-    psx::AudioRingResampler resampler;
-    resampler.Configure(kRate, kPeriod);
-
-    const std::uint32_t prefill = resampler.TargetFillFrames();
-    std::vector<std::int16_t> tone(static_cast<std::size_t>(prefill) * 2U, kAmplitude);
-    CHECK(resampler.Push(tone.data(), prefill) == prefill);
-
-    // Pull past the initial 64-frame fade-in so output reaches steady full amplitude.
-    std::vector<std::int16_t> out(static_cast<std::size_t>(kPeriod) * 2U, 0);
-    resampler.ReserveCallbackFrames(kPeriod);
-    resampler.Pull(out.data(), kPeriod, false, 1.0F);
-    CHECK(resampler.Stats().underruns == 0U);
-    CHECK(std::abs(out[(static_cast<std::size_t>(kPeriod) - 1U) * 2U] - kAmplitude) <= 16);
-
-    // Drain the ring without pushing to trigger an underrun and verify smooth fade-out.
-    std::vector<std::int16_t> drain(static_cast<std::size_t>(prefill + kPeriod) * 2U, 0);
-    std::int16_t prev_sample = out[(static_cast<std::size_t>(kPeriod) - 1U) * 2U];
-    std::uint32_t offset = 0U;
-    while (offset < prefill + kPeriod)
-    {
-        const std::uint32_t chunk = std::min(kPeriod, (prefill + kPeriod) - offset);
-        resampler.ReserveCallbackFrames(chunk);
-        resampler.Pull(drain.data() + (static_cast<std::size_t>(offset) * 2U), chunk, false, 1.0F);
-        offset += chunk;
-    }
-    CHECK(resampler.Stats().underruns == 1U);
-    for (std::uint32_t i = 0U; i < prefill + kPeriod; ++i)
-    {
-        const std::int16_t cur = drain[static_cast<std::size_t>(i) * 2U];
-        CHECK(std::abs(static_cast<int>(cur) - static_cast<int>(prev_sample)) <= kMaxAllowedStep);
-        prev_sample = cur;
-    }
-    // Tail of underrun must be silent.
-    CHECK(drain[(static_cast<std::size_t>(prefill + kPeriod) - 1U) * 2U] == 0);
-
-    // Refill above threshold and verify click-free fade-in recovery.
-    CHECK(resampler.Push(tone.data(), prefill) == prefill);
-    resampler.ReserveCallbackFrames(kPeriod);
-    resampler.Pull(out.data(), kPeriod, false, 1.0F);
-    CHECK(out[0] > 0 && out[0] < kAmplitude / 4);
-    prev_sample = 0;
-    for (std::uint32_t i = 0U; i < kPeriod; ++i)
-    {
-        const std::int16_t cur = out[static_cast<std::size_t>(i) * 2U];
-        CHECK(std::abs(static_cast<int>(cur) - static_cast<int>(prev_sample)) <= kMaxAllowedStep);
-        prev_sample = cur;
-    }
-    CHECK(std::abs(out[(static_cast<std::size_t>(kPeriod) - 1U) * 2U] - kAmplitude) <= 16);
-}
-
-void TestResamplerOverrunDropsOldestAndBoundsLatency()
-{
-    constexpr std::uint32_t kRate = 44100U;
-    constexpr std::uint32_t kPeriod = 512U;
-    constexpr std::int16_t kOldSample = 2000;
-    constexpr std::int16_t kNewSample = 20000;
-    psx::AudioRingResampler resampler;
-    resampler.Configure(kRate, kPeriod);
-
-    const std::uint32_t target = resampler.TargetFillFrames();
-    const std::uint32_t high_water = resampler.HighWaterFrames();
-    std::vector<std::int16_t> old_buf(static_cast<std::size_t>(high_water) * 2U, kOldSample);
-    std::vector<std::int16_t> new_buf(static_cast<std::size_t>(target) * 2U, kNewSample);
-    CHECK(resampler.Push(old_buf.data(), high_water) == high_water);
-    CHECK(resampler.Push(new_buf.data(), target) == target);
-    CHECK(resampler.FillFrames() > high_water);
-
-    std::vector<std::int16_t> out(static_cast<std::size_t>(kPeriod) * 2U, 0);
-    resampler.ReserveCallbackFrames(kPeriod);
-    resampler.Pull(out.data(), kPeriod, false, 1.0F);
-
-    CHECK(resampler.Stats().overflows >= 1U);
-    CHECK(resampler.FillFrames() <= target);
-    // After dropping oldest frames and completing the 64-frame crossfade, output is the new tone.
-    CHECK(std::abs(out[(static_cast<std::size_t>(kPeriod) - 1U) * 2U] - kNewSample) <= 16);
-}
-
-void TestResamplerDrcDriftConvergenceAndSmoothing()
-{
-    constexpr std::uint32_t kRate = 48000U;
-    constexpr std::uint32_t kPeriod = 512U;
-    constexpr float kMaxSlewPerCallback = 0.00005F;
-    std::vector<std::int16_t> in(2048U * 2U, 8000);
-    std::vector<std::int16_t> out(static_cast<std::size_t>(kPeriod) * 2U, 0);
-
-    for (const double drift : {1.0001, 0.9999, 1.0025, 0.9975})
-    {
-        psx::AudioRingResampler resampler;
-        resampler.Configure(kRate, kPeriod);
-        const std::uint32_t target = resampler.TargetFillFrames();
-        CHECK(resampler.Push(in.data(), target) == target);
-
-        const double nominal_push =
-            (static_cast<double>(kPeriod) * psx::AudioRingResampler::kSourceRate) / kRate;
-        const int callbacks = std::fabs(drift - 1.0) > 0.001 ? 800 : 300;
-        double push_accum = 0.0;
-        float prev_ratio = 1.0F;
-        for (int cb = 0; cb < callbacks; ++cb)
-        {
-            resampler.ReserveCallbackFrames(kPeriod);
-            resampler.Pull(out.data(), kPeriod, false, 1.0F);
-            const float ratio = resampler.Stats().drc_ratio;
-            CHECK(std::fabs(ratio - prev_ratio) <= kMaxSlewPerCallback);
-            CHECK(ratio >= 0.994F && ratio <= 1.006F);
-            prev_ratio = ratio;
-
-            push_accum += nominal_push * drift;
-            const auto to_push = static_cast<std::uint32_t>(push_accum);
-            push_accum -= static_cast<double>(to_push);
-            CHECK(resampler.Push(in.data(), to_push) == to_push);
-        }
-        CHECK(resampler.Stats().underruns == 0U);
-        CHECK(resampler.Stats().overflows == 0U);
-        if (drift > 1.001)
-        {
-            CHECK(resampler.Stats().drc_ratio > 1.0005F);
-        }
-        else if (drift < 0.999)
-        {
-            CHECK(resampler.Stats().drc_ratio < 0.9995F);
-        }
-    }
-}
-
-void TestResamplerFlushAndReconfigureReset()
-{
-    constexpr std::uint32_t kRate = 44100U;
-    constexpr std::uint32_t kPeriod = 512U;
-    psx::AudioRingResampler resampler;
-    resampler.Configure(kRate, kPeriod);
-    const std::uint32_t target = resampler.TargetFillFrames();
-    std::vector<std::int16_t> tone(static_cast<std::size_t>(target) * 2U, 10000);
-    std::vector<std::int16_t> out(static_cast<std::size_t>(kPeriod) * 2U, 0);
-
-    CHECK(resampler.Push(tone.data(), target) == target);
-    resampler.Flush();
-    // Reconfigure before any Pull consumes the flush epoch: stale flush must not drop fresh audio.
-    resampler.Configure(kRate, kPeriod);
-    CHECK(resampler.Push(tone.data(), target) == target);
-    resampler.ReserveCallbackFrames(kPeriod);
-    resampler.Pull(out.data(), kPeriod, false, 1.0F);
-    CHECK(resampler.Stats().underruns == 0U);
-    CHECK(std::abs(out[(static_cast<std::size_t>(kPeriod) - 1U) * 2U] - 10000) <= 16);
-    CHECK(resampler.Push(nullptr, 64U) == 0U);
-    CHECK(resampler.PushDecimated(nullptr, 64U, 2U) == 0U);
-}
-
-struct ResamplerTone
-{
-    double snr_db = 0.0;
-    double gain = 0.0;
-};
-
-ResamplerTone MeasureResamplerTone(std::uint32_t rate, double freq)
-{
-    psx::AudioRingResampler r;
-    r.Configure(rate, 512U);
-    std::uint64_t src = 0U;
-    std::vector<std::int16_t> in(4096U * 2U);
-    auto push = [&](std::uint32_t n)
-    {
-        for (std::uint32_t i = 0U; i < n; ++i)
-        {
-            const double v = 12000.0 * std::sin(2.0 * std::numbers::pi * freq *
-                                                (static_cast<double>(src + i) / 44100.0));
-            in[static_cast<std::size_t>(i) * 2U] = static_cast<std::int16_t>(std::llround(v));
-            in[(static_cast<std::size_t>(i) * 2U) + 1U] = in[static_cast<std::size_t>(i) * 2U];
-        }
-        CHECK(r.Push(in.data(), n) == n);
-        src += n;
-    };
-    push(r.TargetFillFrames());
-    std::vector<float> out(512U * 2U, 0.0F);
-    std::vector<double> captured;
-    captured.reserve(4096U * 2U);
-    double acc = 0.0;
-    while (captured.size() < 4096U * 2U)
-    {
-        r.ReserveCallbackFrames(512U);
-        r.PullFloat(out.data(), 512U, false, 1.0F);
-        for (std::size_t i = 0U; i < 512U * 2U; ++i)
-        {
-            captured.push_back(static_cast<double>(out[i]) * 32768.0);
-        }
-        acc += (44100.0 / static_cast<double>(rate)) * 512.0;
-        const auto n = static_cast<std::uint32_t>(acc);
-        acc -= static_cast<double>(n);
-        push(n);
-    }
-    constexpr std::size_t kSkip = 256U;
-    constexpr std::size_t kWindow = 2048U;
-    double sum_s = 0.0;
-    double sum_c = 0.0;
-    double sum_ss = 0.0;
-    double sum_cc = 0.0;
-    double sum_sc = 0.0;
-    for (std::size_t i = 0U; i < kWindow; ++i)
-    {
-        const double angle = 2.0 * std::numbers::pi * freq * static_cast<double>(kSkip + i) /
-                             static_cast<double>(rate);
-        const double s = std::sin(angle);
-        const double c = std::cos(angle);
-        const double y = captured[((kSkip + i) * 2U)];
-        sum_s += y * s;
-        sum_c += y * c;
-        sum_ss += s * s;
-        sum_cc += c * c;
-        sum_sc += s * c;
-    }
-    const double det = std::max(1e-12, (sum_ss * sum_cc) - (sum_sc * sum_sc));
-    const double a = ((sum_s * sum_cc) - (sum_c * sum_sc)) / det;
-    const double b = ((sum_c * sum_ss) - (sum_s * sum_sc)) / det;
-    double sig = 0.0;
-    double err = 0.0;
-    for (std::size_t i = 0U; i < kWindow; ++i)
-    {
-        const double angle = 2.0 * std::numbers::pi * freq * static_cast<double>(kSkip + i) /
-                             static_cast<double>(rate);
-        const double fit = (a * std::sin(angle)) + (b * std::cos(angle));
-        const double y = captured[((kSkip + i) * 2U)];
-        sig += fit * fit;
-        err += (y - fit) * (y - fit);
-    }
-    return {.snr_db = 10.0 * std::log10(sig / std::max(err, 1e-9)),
-            .gain = std::hypot(a, b) / 12000.0};
-}
-
-void TestResamplerSincQuality()
-{
-    for (const double freq : {1000.0, 8000.0, 16000.0})
-    {
-        const ResamplerTone tone = MeasureResamplerTone(48000U, freq);
-        CHECK(tone.snr_db > 70.0);
-        CHECK(std::fabs(tone.gain - 1.0) < 0.01);
-    }
-}
-
-void TestResamplerSteadyStartupNoPitchGlide()
-{
-    constexpr std::array kPeriods{512U, 2048U};
-    const std::array<double, 2> hz = {
-        static_cast<double>(psx::kPalRateNum) / static_cast<double>(psx::kPalRateDen),
-        static_cast<double>(psx::kNtscRateNum) / static_cast<double>(psx::kNtscRateDen)};
-    std::vector<std::int16_t> in(2048U * 2U, 12000);
-    std::vector<std::int16_t> out(2048U * 2U, 0);
-    for (const std::uint32_t period : kPeriods)
-    {
-        for (const double rate_hz : hz)
-        {
-            psx::AudioRingResampler r;
-            r.Configure(48000U, period);
-            double t = 0.0;
-            double next_tick = 0.0;
-            double next_pull = static_cast<double>(period) / 48000.0;
-            double remaining = 0.0;
-            double max_skew = 0.0;
-            while (t < 2.5)
-            {
-                if (next_tick <= next_pull)
-                {
-                    t = next_tick;
-                    remaining += 44100.0 / rate_hz;
-                    const auto frames = static_cast<std::uint32_t>(remaining);
-                    remaining -= static_cast<double>(frames);
-                    CHECK(r.Push(in.data(), frames) == frames);
-                    next_tick += 1.0 / rate_hz;
-                }
-                else
-                {
-                    t = next_pull;
-                    r.ReserveCallbackFrames(period);
-                    r.Pull(out.data(), period, false, 1.0F);
-                    max_skew = std::max(max_skew,
-                                        std::fabs(static_cast<double>(r.Stats().drc_ratio) - 1.0));
-                    next_pull += static_cast<double>(period) / 48000.0;
-                }
-            }
-            const psx::ResamplerStats st = r.Stats();
-            CHECK(st.underruns == 0U);
-            CHECK(st.overflows == 0U);
-            CHECK(max_skew <= 0.0005);
-            CHECK(st.target_fill_ms > 20.0F);
-        }
-    }
-}
-
-void TestResamplerFastForwardDecimator()
-{
-    constexpr std::uint32_t kPeriod = 512U;
-    constexpr std::array kSpeeds{2U, 4U, 16U, 32U};
-    constexpr double kPal =
-        static_cast<double>(psx::kPalRateNum) / static_cast<double>(psx::kPalRateDen);
-    std::vector<std::int16_t> in(2048U * 2U, 12000);
-    std::vector<std::int16_t> out(kPeriod * 2U, 0);
-
-    for (const unsigned speed : kSpeeds)
-    {
-        psx::AudioRingResampler r;
-        r.Configure(48000U, kPeriod);
-        double t = 0.0;
-        double next_tick = 0.0;
-        double next_pull = static_cast<double>(kPeriod) / 48000.0;
-        double remaining = 0.0;
-        double max_skew = 0.0;
-        while (t < 1.5)
-        {
-            if (next_tick <= next_pull)
-            {
-                t = next_tick;
-                for (unsigned v = 0U; v < speed; ++v)
-                {
-                    remaining += 44100.0 / kPal;
-                    const auto frames = static_cast<std::uint32_t>(remaining);
-                    remaining -= static_cast<double>(frames);
-                    (void)r.PushDecimated(in.data(), frames, speed);
-                }
-                next_tick += 1.0 / kPal;
-            }
-            else
-            {
-                t = next_pull;
-                r.ReserveCallbackFrames(kPeriod);
-                r.Pull(out.data(), kPeriod, false, 1.0F);
-                max_skew =
-                    std::max(max_skew, std::fabs(static_cast<double>(r.Stats().drc_ratio) - 1.0));
-                next_pull += static_cast<double>(kPeriod) / 48000.0;
-            }
-        }
-        CHECK(r.Stats().underruns == 0U);
-        CHECK(r.Stats().overflows == 0U);
-        CHECK(max_skew <= 0.0005);
-    }
-
-    std::vector<std::int16_t> decim_in(8192U * 2U);
-    for (const double freq : {1000.0, 12000.0})
-    {
-        for (std::size_t i = 0U; i < 8192U; ++i)
-        {
-            const double v = 12000.0 * std::sin(2.0 * std::numbers::pi * freq *
-                                                (static_cast<double>(i) / 44100.0));
-            decim_in[i * 2U] = static_cast<std::int16_t>(std::llround(v));
-            decim_in[(i * 2U) + 1U] = decim_in[i * 2U];
-        }
-        psx::AudioRingResampler r;
-        r.Configure(44100U, kPeriod);
-        const std::uint32_t accepted = r.PushDecimated(decim_in.data(), 8192U, 4U);
-        CHECK(accepted > 1500U);
-        std::vector<std::int16_t> decim_out(1024U * 2U, 0);
-        r.ReserveCallbackFrames(512U);
-        r.Pull(decim_out.data(), 1024U, false, 1.0F);
-        double sum_sq = 0.0;
-        std::size_t count = 0U;
-        for (std::size_t i = 256U; i < 1024U; ++i)
-        {
-            const double s = static_cast<double>(decim_out[i * 2U]);
-            sum_sq += s * s;
-            ++count;
-        }
-        const double rms = std::sqrt(sum_sq / static_cast<double>(count));
-        if (freq < 2000.0)
-        {
-            CHECK(rms > 6000.0);
-        }
-        else
-        {
-            CHECK(rms < 300.0);
-        }
-    }
-
-    // Mode changes 1x -> 4x -> 1x must not underrun or click at the boundary.
-    psx::AudioRingResampler r;
-    r.Configure(48000U, kPeriod);
-    double t = 0.0;
-    double next_tick = 0.0;
-    double next_pull = static_cast<double>(kPeriod) / 48000.0;
-    double remaining = 0.0;
-    while (t < 4.0)
-    {
-        const unsigned speed = (t >= 1.0 && t < 2.0) || (t >= 3.0) ? 4U : 1U;
-        if (next_tick <= next_pull)
-        {
-            t = next_tick;
-            for (unsigned v = 0U; v < speed; ++v)
-            {
-                remaining += 44100.0 / kPal;
-                const auto frames = static_cast<std::uint32_t>(remaining);
-                remaining -= static_cast<double>(frames);
-                if (speed > 1U)
-                {
-                    (void)r.PushDecimated(in.data(), frames, speed);
-                }
-                else
-                {
-                    CHECK(r.Push(in.data(), frames) == frames);
-                }
-            }
-            next_tick += 1.0 / kPal;
-        }
-        else
-        {
-            t = next_pull;
-            r.ReserveCallbackFrames(kPeriod);
-            r.Pull(out.data(), kPeriod, false, 1.0F);
-            next_pull += static_cast<double>(kPeriod) / 48000.0;
-        }
-    }
-    CHECK(r.Stats().underruns == 0U);
-    CHECK(r.Stats().overflows == 0U);
-}
-
-void TestResamplerLatencyTargetChanges()
-{
-    psx::AudioRingResampler r;
-    r.Configure(48000U, 512U);
-    const std::uint32_t configured = r.TargetFillFrames();
-    CHECK(configured > 0U);
-    CHECK(r.Stats().target_fill_ms > 20.0F);
-    r.SetLatencyTargetMs(75);
-    const std::uint32_t high = r.TargetFillFrames();
-    CHECK(high > configured);
-    CHECK(r.Stats().target_fill_ms > 60.0F);
-    r.SetLatencyTargetMs(55);
-    const std::uint32_t mid = r.TargetFillFrames();
-    CHECK(mid < high);
-    r.SetLatencyTargetMs(10);
-    CHECK(r.TargetFillFrames() == configured);
-
-    std::vector<std::int16_t> in(static_cast<std::size_t>(high) * 2U, 12000);
-    CHECK(r.Push(in.data(), high) == high);
-    std::vector<std::int16_t> out(512U * 2U, 0);
-    r.SetLatencyTargetMs(75);
-    r.ReserveCallbackFrames(512U);
-    r.Pull(out.data(), 512U, false, 1.0F);
-    CHECK(r.Stats().underruns == 0U);
-    r.SetLatencyTargetMs(10);
-    CHECK(r.TargetFillFrames() == configured);
-    r.ReserveCallbackFrames(512U);
-    r.Pull(out.data(), 512U, false, 1.0F);
-    CHECK(r.Stats().underruns == 0U);
-}
-
-// NOLINTNEXTLINE(readability-function-cognitive-complexity, readability-function-size)
-void TestResamplerTimeStretch()
-{
-    constexpr std::uint32_t kRate = 44100U;
-    constexpr std::uint32_t kPeriod = 512U;
-    constexpr double kPal =
-        static_cast<double>(psx::kPalRateNum) / static_cast<double>(psx::kPalRateDen);
-    std::vector<std::int16_t> in(std::size_t{2048U} * 2U);
-    std::vector<std::int16_t> out(std::size_t{kPeriod} * 2U);
-    for (const unsigned speed : {2U, 4U, 8U, 16U, 32U})
-    {
-        psx::AudioRingResampler r;
-        r.Configure(kRate, kPeriod);
-        std::uint64_t src = 0U;
-        std::vector<double> captured;
-        double t = 0.0;
-        double next_tick = 0.0;
-        double next_pull = static_cast<double>(kPeriod) / static_cast<double>(kRate);
-        double remaining = 0.0;
-        auto push_chunk = [&](std::uint32_t frames)
-        {
-            for (std::uint32_t i = 0U; i < frames; ++i)
-            {
-                const double v = 12000.0 * std::sin(2.0 * std::numbers::pi * 440.0 *
-                                                    (static_cast<double>(src + i) / 44100.0));
-                in[static_cast<std::size_t>(i) * 2U] = static_cast<std::int16_t>(std::llround(v));
-                in[(static_cast<std::size_t>(i) * 2U) + 1U] = in[static_cast<std::size_t>(i) * 2U];
-            }
-            src += frames;
-            if (speed > 1U)
-            {
-                (void)r.PushTimeStretched(in.data(), frames, speed);
-            }
-            else
-            {
-                CHECK(r.Push(in.data(), frames) == frames);
-            }
-        };
-        while (t < 3.0)
-        {
-            if (next_tick <= next_pull)
-            {
-                t = next_tick;
-                for (unsigned v = 0U; v < speed; ++v)
-                {
-                    remaining += 44100.0 / kPal;
-                    const auto frames = static_cast<std::uint32_t>(remaining);
-                    remaining -= static_cast<double>(frames);
-                    push_chunk(frames);
-                }
-                next_tick += 1.0 / kPal;
-            }
-            else
-            {
-                t = next_pull;
-                r.ReserveCallbackFrames(kPeriod);
-                r.Pull(out.data(), kPeriod, false, 1.0F);
-                if (t > 0.8)
-                {
-                    for (std::uint32_t i = 0U; i < kPeriod; ++i)
-                    {
-                        captured.push_back(
-                            static_cast<double>(out[static_cast<std::size_t>(i) * 2U]));
-                    }
-                }
-                next_pull += static_cast<double>(kPeriod) / static_cast<double>(kRate);
-            }
-        }
-        const psx::ResamplerStats st = r.Stats();
-        CHECK(st.underruns == 0U);
-        CHECK(st.overflows == 0U);
-        CHECK(std::fabs(static_cast<double>(st.drc_ratio) - 1.0) <= 0.0005);
-        const std::size_t n = std::min<std::size_t>(8192U, captured.size());
-        CHECK(n >= 4096U);
-        const std::size_t start = (captured.size() - n) / 2U;
-        double a440 = 0.0;
-        double b440 = 0.0;
-        double a1760 = 0.0;
-        double b1760 = 0.0;
-        for (std::size_t i = 0U; i < n; ++i)
-        {
-            const double w440 = 2.0 * std::numbers::pi * 440.0 * static_cast<double>(i) / 44100.0;
-            const double w1760 = 2.0 * std::numbers::pi * 1760.0 * static_cast<double>(i) / 44100.0;
-            a440 += captured[start + i] * std::cos(w440);
-            b440 += captured[start + i] * std::sin(w440);
-            a1760 += captured[start + i] * std::cos(w1760);
-            b1760 += captured[start + i] * std::sin(w1760);
-        }
-        const double amp440 = 2.0 * std::hypot(a440, b440) / static_cast<double>(n);
-        const double amp1760 = 2.0 * std::hypot(a1760, b1760) / static_cast<double>(n);
-        CHECK(amp440 > 6000.0);
-        CHECK(amp1760 < 200.0);
-    }
-
-    // Mode changes between realtime, time-stretched, and pitch-shifted feeds stay click-free.
-    psx::AudioRingResampler r;
-    r.Configure(kRate, kPeriod);
-    std::uint64_t src = 0U;
-    double t = 0.0;
-    double next_tick = 0.0;
-    double next_pull = static_cast<double>(kPeriod) / static_cast<double>(kRate);
-    double remaining = 0.0;
-    while (t < 4.0)
-    {
-        const bool stretch = t >= 1.0 && t < 2.0;
-        const bool pitch = t >= 2.0 && t < 3.0;
-        const unsigned speed = stretch || pitch ? 4U : 1U;
-        if (next_tick <= next_pull)
-        {
-            t = next_tick;
-            for (unsigned v = 0U; v < speed; ++v)
-            {
-                remaining += 44100.0 / kPal;
-                const auto frames = static_cast<std::uint32_t>(remaining);
-                remaining -= static_cast<double>(frames);
-                for (std::uint32_t i = 0U; i < frames; ++i)
-                {
-                    const double sample =
-                        12000.0 * std::sin(2.0 * std::numbers::pi * 440.0 *
-                                           (static_cast<double>(src + i) / 44100.0));
-                    in[static_cast<std::size_t>(i) * 2U] =
-                        static_cast<std::int16_t>(std::llround(sample));
-                    in[(static_cast<std::size_t>(i) * 2U) + 1U] =
-                        in[static_cast<std::size_t>(i) * 2U];
-                }
-                src += frames;
-                if (stretch)
-                {
-                    (void)r.PushTimeStretched(in.data(), frames, speed);
-                }
-                else if (pitch)
-                {
-                    (void)r.PushDecimated(in.data(), frames, speed);
-                }
-                else
-                {
-                    CHECK(r.Push(in.data(), frames) == frames);
-                }
-            }
-            next_tick += 1.0 / kPal;
-        }
-        else
-        {
-            t = next_pull;
-            r.ReserveCallbackFrames(kPeriod);
-            r.Pull(out.data(), kPeriod, false, 1.0F);
-            next_pull += static_cast<double>(kPeriod) / static_cast<double>(kRate);
-        }
-    }
-    CHECK(r.Stats().underruns == 0U);
-    CHECK(r.Stats().overflows == 0U);
 }
 
 void TestMathAndEndianBitExact()
@@ -1194,16 +701,8 @@ int main(int argc, char** argv)
     classic::test::TestDeterministicHBlankGpuModel();
     classic::test::TestSpuHardwareAccuracy();
     classic::test::TestSpuDmaTailRounding();
-    classic::test::TestResamplerDrcCallbackFreeze();
-    classic::test::TestResamplerUnderrunFadeOutAndRecovery();
-    classic::test::TestResamplerOverrunDropsOldestAndBoundsLatency();
-    classic::test::TestResamplerDrcDriftConvergenceAndSmoothing();
-    classic::test::TestResamplerFlushAndReconfigureReset();
-    classic::test::TestResamplerSincQuality();
-    classic::test::TestResamplerSteadyStartupNoPitchGlide();
-    classic::test::TestResamplerFastForwardDecimator();
-    classic::test::TestResamplerLatencyTargetChanges();
-    classic::test::TestResamplerTimeStretch();
+    classic::test::TestPsxRasterizerStandalone();
+    classic::test::TestAudioRateControlAndStream();
     classic::test::TestMathAndEndianBitExact();
     classic::test::TestMemCardExplicitPathAndSerial();
     classic::test::TestHotAddedPadsOpenOnePerPoll();

@@ -2,7 +2,6 @@
 
 #include "base/fs.h"
 #include "base/strings.h"
-#include "console/cdrom/cd.h"
 
 #include "platform/window/host.h"
 
@@ -45,6 +44,10 @@ void ApplyConfigEntry(std::string_view key, std::string_view val, Config& out)
     {
         out.disc = Unquote(val);
     }
+    else if (key == "save_dir")
+    {
+        out.save_dir = Unquote(val);
+    }
     else if (key == "card1")
     {
         out.card1 = Unquote(val);
@@ -53,25 +56,21 @@ void ApplyConfigEntry(std::string_view key, std::string_view val, Config& out)
     {
         out.card2 = Unquote(val);
     }
+    else if (key == "renderer")
+    {
+        host::RendererMode mode = host::RendererMode::Auto;
+        if (host::ParseRendererMode(Unquote(val), mode))
+        {
+            out.renderer = mode;
+        }
+    }
     else if (key == "fullscreen")
     {
         ApplyBool(val, out.fullscreen);
     }
-    else if (key == "fast_forward_audio")
+    else if (key == "retail_timing")
     {
-        const std::string v = core::LowerAscii(Unquote(val));
-        if (v == "pitch_shift")
-        {
-            out.fast_forward_audio = 1;
-        }
-        else if (v == "mute")
-        {
-            out.fast_forward_audio = 2;
-        }
-        else
-        {
-            out.fast_forward_audio = 0;
-        }
+        ApplyBool(val, out.retail_timing);
     }
 }
 
@@ -84,11 +83,36 @@ Options ParseOptions(int argc, char** argv)
     for (std::size_t i = 1U; i < args.size(); ++i)
     {
         const std::string_view arg(args[i]);
+        std::string_view value;
+        auto match_value = [&](std::string_view flag) -> bool
+        {
+            if (arg == flag)
+            {
+                if (i + 1U >= args.size() || args[i + 1U][0] == '\0')
+                {
+                    opt.invalid = true;
+                    return true;
+                }
+                value = args[++i];
+                return true;
+            }
+            if (arg.size() > flag.size() && arg.starts_with(flag) && arg[flag.size()] == '=')
+            {
+                value = arg.substr(flag.size() + 1U);
+                if (value.empty())
+                {
+                    opt.invalid = true;
+                }
+                return true;
+            }
+            return false;
+        };
+
         if (arg == "-h" || arg == "--help")
         {
             opt.help = true;
         }
-        else if (arg == "--version")
+        else if (arg == "-v" || arg == "--version")
         {
             opt.version = true;
         }
@@ -96,14 +120,29 @@ Options ParseOptions(int argc, char** argv)
         {
             opt.build_info = true;
         }
-        else if (arg == "--fullscreen")
+        else if (arg == "-f" || arg == "--fullscreen")
         {
             opt.fullscreen = true;
         }
-        else if (arg.starts_with("--renderer="))
+        else if (arg == "--retail-timing")
+        {
+            opt.retail_timing = true;
+        }
+        else if (arg == "--gpu-debug")
+        {
+            opt.gpu_debug = true;
+        }
+        else if (match_value("--disc"))
+        {
+            if (!value.empty())
+            {
+                opt.disc = value;
+            }
+        }
+        else if (match_value("--renderer"))
         {
             host::RendererMode mode = host::RendererMode::Auto;
-            if (host::ParseRendererMode(arg.substr(std::string_view("--renderer=").size()), mode))
+            if (!value.empty() && host::ParseRendererMode(value, mode))
             {
                 opt.renderer = mode;
             }
@@ -112,24 +151,46 @@ Options ParseOptions(int argc, char** argv)
                 opt.invalid = true;
             }
         }
-        else if (arg == "--renderer")
+        else if (match_value("--config"))
         {
-            host::RendererMode mode = host::RendererMode::Auto;
-            if (i + 1U < args.size())
+            if (!value.empty())
             {
-                ++i;
-                if (host::ParseRendererMode(args[i], mode))
-                {
-                    opt.renderer = mode;
-                }
-                else
-                {
-                    opt.invalid = true;
-                }
+                opt.config_path = value;
             }
-            else
+        }
+        else if (match_value("--save-dir"))
+        {
+            if (!value.empty())
             {
-                opt.invalid = true;
+                opt.save_dir = value;
+            }
+        }
+        else if (match_value("--card1"))
+        {
+            if (!value.empty())
+            {
+                opt.card1 = value;
+            }
+        }
+        else if (match_value("--card2"))
+        {
+            if (!value.empty())
+            {
+                opt.card2 = value;
+            }
+        }
+        else if (match_value("--game-module"))
+        {
+            if (!value.empty())
+            {
+                opt.game_module = value;
+            }
+        }
+        else if (match_value("--trace"))
+        {
+            if (!value.empty())
+            {
+                opt.trace_path = value;
             }
         }
         else if (!arg.empty() && !arg.starts_with('-') && opt.disc.empty())
@@ -147,18 +208,29 @@ Options ParseOptions(int argc, char** argv)
 std::string HelpText(std::string_view exe_name)
 {
     return std::format(
-        "Usage: {} [DISC] [--fullscreen] [--renderer=MODE] [--version] [--build-info] [--help]\n\n"
-        "Faithful PlayStation 1 port of Breath of Fire III.\n\n"
-        "Arguments:\n"
-        "  DISC             .cue, raw .bin data track or extracted disc folder\n"
-        "  --fullscreen     Start in fullscreen (toggle: F11 / Alt+Enter)\n"
-        "  --renderer=MODE  Video backend: auto, vulkan or software\n"
-        "  --version        Print version, commit and build type\n"
-        "  --build-info     Print version, full commit, build type, compiler and target\n"
-        "  -h, --help       Show this help\n\n"
-        "Environment:\n"
-        "  BOF3_RENDERER    auto (Vulkan -> software), vulkan or software\n",
-        exe_name);
+        "Usage: {} [OPTIONS] [DISC]\n\n"
+        "Breath of Fire III Classic: faithful native port of the PlayStation original.\n\n"
+        "Options:\n"
+        "  --disc PATH          Path to your .cue file, .bin track, or extracted disc folder\n"
+        "  --config PATH        Load settings from a specific classic.cfg file\n"
+        "  --save-dir PATH      Folder where memory card files are stored\n"
+        "  --card1 PATH         Path to memory card 1 file (.mcr)\n"
+        "  --card2 PATH         Path to memory card 2 file (.mcr)\n"
+        "  --game-module PATH   Path to the compiled game module library\n"
+        "  --renderer MODE      Graphics mode: auto, vulkan, opengles, or software\n"
+        "  -f, --fullscreen     Start in fullscreen mode (press F11 or Alt+Enter to toggle)\n"
+        "  --retail-timing      Keep original PlayStation title-screen loading speed\n"
+        "  --gpu-debug          Turn on extra graphics diagnostics for troubleshooting\n"
+        "  --trace PATH         Write a frame and audio timing log to PATH\n"
+        "  -v, --version        Show version, commit, and build type\n"
+        "  --build-info         Show full build and compiler details\n"
+        "  -h, --help           Show this help message\n\n"
+        "Examples:\n"
+        "  {} \"disc/Breath of Fire III (USA).cue\"\n"
+        "  {} --disc \"C:\\Games\\BOF3\\Breath of Fire III (USA).cue\" --fullscreen\n\n"
+        "If no disc path is given, the game looks in classic.cfg, the disc folder beside\n"
+        "the executable, and the current folder, then opens a file picker on desktop.\n",
+        exe_name, exe_name, exe_name);
 }
 
 void ParsePlainConfig(std::string_view text, Config& out)
@@ -181,19 +253,25 @@ void ParsePlainConfig(std::string_view text, Config& out)
 std::string_view FindConfigName(const std::filesystem::path& dir)
 {
     std::error_code ec;
-    for (const auto* name : {"classic.cfg", "chocolate.cfg"})
+    if (!dir.empty() && std::filesystem::is_regular_file(dir / "classic.cfg", ec))
     {
-        if (!dir.empty() && std::filesystem::is_regular_file(dir / name, ec))
-        {
-            return name;
-        }
+        return "classic.cfg";
     }
     return {};
 }
 
-Config LoadConfig(const std::filesystem::path& exe_dir, const std::filesystem::path& cfg_dir)
+Config LoadConfig(const std::filesystem::path& exe_dir, const std::filesystem::path& cfg_dir,
+                  const std::filesystem::path& explicit_path)
 {
     Config cfg;
+    if (!explicit_path.empty())
+    {
+        if (const auto bytes = core::ReadFileBytes(explicit_path))
+        {
+            ParsePlainConfig({reinterpret_cast<const char*>(bytes->data()), bytes->size()}, cfg);
+        }
+        return cfg;
+    }
     for (const auto& dir : {exe_dir, cfg_dir})
     {
         if (const auto name = FindConfigName(dir); !name.empty())
@@ -214,7 +292,6 @@ void ApplyFaithfulDefaults(bool fullscreen, std::string_view title)
     const std::string title_str(title);
     host::SetHeadlessMode(false);
     host::SetWindowTitle(title_str.c_str());
-    psx::SetFastCdLoad(false);
     if (fullscreen)
     {
         host::SetFullscreen(true);

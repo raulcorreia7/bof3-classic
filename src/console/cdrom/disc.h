@@ -1,9 +1,6 @@
 #pragma once
 
-#include <array>
-#include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -12,54 +9,16 @@
 #include <string_view>
 #include <vector>
 
-namespace core
-{
-class Arena;
-}
-
 namespace psx
 {
 inline constexpr std::uint32_t kRawSectorSize = 2352;
 inline constexpr std::uint32_t kSectorSize = 2048;
 inline constexpr std::uint32_t kXaSectorSize = 2336;
 
-struct DiscCacheStats
-{
-    std::uint64_t hits = 0;
-    std::uint64_t misses = 0;
-
-    [[nodiscard]] double HitRatePct() const noexcept
-    {
-        const std::uint64_t total = hits + misses;
-        if (total == 0U)
-        {
-            return 0.0;
-        }
-        return (static_cast<double>(hits) * 100.0) / static_cast<double>(total);
-    }
-};
-
 struct DiscFile
 {
     std::uint32_t lba;
     std::uint32_t size;
-};
-
-struct DiscFileEntry
-{
-    std::string path;
-    std::uint32_t size;
-};
-
-class IDiscFileSystem
-{
-public:
-    virtual ~IDiscFileSystem() = default;
-
-    [[nodiscard]] virtual std::vector<DiscFileEntry> Files() const = 0;
-    virtual std::size_t ReadAt(std::string_view path, std::uint64_t offset,
-                               std::span<std::uint8_t> out) = 0;
-    [[nodiscard]] virtual std::string Describe() const = 0;
 };
 
 class IDiscSource
@@ -87,8 +46,6 @@ public:
 
     [[nodiscard]] virtual std::uint32_t TotalSectors() const { return 0U; }
 
-    [[nodiscard]] virtual DiscCacheStats CacheStats() const { return {}; }
-
     [[nodiscard]] virtual std::string Describe() const = 0;
 
     std::optional<std::vector<std::uint8_t>> ReadFile(std::string_view path);
@@ -100,9 +57,6 @@ std::unique_ptr<IDiscSource> OpenBinImage(const std::filesystem::path& bin);
 
 bool HoldsExtractedDisc(const std::filesystem::path& folder, std::string_view boot_exe);
 
-std::unique_ptr<IDiscSource> OpenFileDisc(std::unique_ptr<IDiscFileSystem> files,
-                                          std::string_view boot_exe);
-
 std::unique_ptr<IDiscSource> OpenExtractedTree(const std::filesystem::path& root,
                                                std::string_view boot_exe);
 
@@ -112,7 +66,6 @@ std::unique_ptr<IDiscSource> LocateDisc(std::span<const std::filesystem::path> c
 void ComposeSector(std::uint32_t lba, std::span<const std::uint8_t> payload, std::uint8_t* raw);
 
 std::string NormalizeDiscPath(std::string_view path);
-std::string_view NormalizeDiscPathInto(std::string_view path, core::Arena& arena) noexcept;
 [[nodiscard]] std::optional<std::string> SerialInSystemCnf(std::string_view text);
 
 struct DiscVerifyResult

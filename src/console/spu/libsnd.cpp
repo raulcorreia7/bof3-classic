@@ -1,4 +1,3 @@
-#include "../../base/memory.h"
 #define _Static_assert static_assert
 #include "libsnd_private.h"
 #undef _Static_assert
@@ -17,8 +16,6 @@
 extern "C"
 {
     void Psyz_SpuBindExternalRegs(unsigned short* regs);
-    void Psx_SpuSetMusicVoiceMask(unsigned int mask);
-    void Psx_SpuMarkNextKeyOnMusic(int voice);
 
     extern short _snd_seq_s_max;
     extern short _snd_seq_t_max;
@@ -499,7 +496,6 @@ extern "C"
     {
         _svm_sreg = reinterpret_cast<SPU_RXX*>(_spu_RXX);
         Psyz_SpuBindExternalRegs(reinterpret_cast<unsigned short*>(_spu_RXX));
-        Psx_SpuSetMusicVoiceMask(0);
         for (int i = 0; i < NUM_VOICES; ++i)
         {
             WriteSpuWords(static_cast<unsigned int>(i) * kSpuVoiceStrideBytes, kDefaultVoiceRegs);
@@ -507,7 +503,7 @@ extern "C"
         WriteSpuWords(kSpuCommonBaseOffset, kDefaultStateRegs);
         std::memset(_ss_spu_vm_rec, 0, sizeof(_ss_spu_vm_rec));
         _SsVmInit(NUM_VOICES);
-        CoreMemorySet(_SsMarkCallback, 0, sizeof(_SsMarkCallback));
+        std::memset(_SsMarkCallback, 0, sizeof(_SsMarkCallback));
         s_nrpn.fill({});
         s_damper_mask.fill({});
         s_voice_damper_deferred.fill(0);
@@ -602,7 +598,6 @@ extern "C"
             _svm_voice[voice].unk1b = kDefaultVoiceFlags;
             s_voice_damper_deferred[static_cast<size_t>(voice)] = 0;
             _SsVmDoAllocate();
-            Psx_SpuMarkNextKeyOnMusic(voice);
             if (_svm_cur.tone_vag_idx == kNoiseVagIndex)
             {
                 vmNoiseOn(static_cast<char>(voice));
