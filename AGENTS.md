@@ -32,3 +32,24 @@ shared `main` or `enhanced` checkout.
   [bof3-downloads](https://github.com/raulcorreia7/bof3-downloads).
 - **Limits:** Linux ARM64 and macOS x64 are not published. The `software` and `opengles` CPU
   rasterizer modes are slower than Vulkan and may differ in shading or timing.
+
+## Parity, zero sprawl, and verification
+
+- **Parity:** Preserve 0-LSB retail parity with `bof3-decomp` `main` (428/428 PS1 SHA-1) and clean
+  scene transitions with no enhancement toggles or mod loader.
+- **Separation of concerns and library-first zero sprawl:** `bof3-status` owns status only;
+  `bof3-previews` owns visual previews. Prefer existing `Makefile`/`CMake`, native tools (`rg`,
+  `fd`, `ast-grep`), and vendored libraries over custom wrappers; delete dead wrappers, duplicate
+  tests, and bloat when touching an area.
+- **Shift-left verification:** Turn every escaped bug or regression into a permanent automated test
+  or check rule. Verify empirically (`make check-fast`, `make preflight`, `-Werror`, CTest,
+  real-disc checks) and report caveats honestly. Omit AI co-author trailers, em/en dashes, spaced
+  double-hyphen separators, and private runner names.
+- **Visual, asset, and UI PR evidence:** Every PR touching visuals, shaders, lighting, shadows,
+  water, particles, assets, or native UI must use `## Summary` / `## Visual Proof` /
+  `## Verification`, publish allowlisted visual proof to `raulcorreia7/bof3-previews` (never
+  `bof3-status`) with HTTP-200 verified raw URLs in the PR body, include before/after lossless WebP
+  comparisons (with 2x crops and shareable track links), cover setting/aspect/quality permutations
+  (`4:3`, `16:10`, `16:9`, `21:9`/`4:1`, presets, Vanilla 0-LSB control checks), and include
+  silent looping MP4/GIF shorts (`<= 1.5 MB`, `-an -movflags +faststart`) for animated, motion,
+  water, battle, or UI-feel changes.
