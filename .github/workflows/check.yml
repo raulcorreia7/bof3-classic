@@ -39,15 +39,19 @@ jobs:
       - name: Resolve decomp submodule SHA
         id: decomp
         run: echo "sha=$(git -C third_party/bof3-decomp rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Configure ccache
+      - name: Configure ccache and shared self-hosted caches
         run: |
+          echo "CCACHE_COMPRESS=1" >> "$GITHUB_ENV"
           echo "CCACHE_DEPEND=1" >> "$GITHUB_ENV"
           echo "CCACHE_COMPRESSLEVEL=1" >> "$GITHUB_ENV"
           echo "CCACHE_NOHASHDIR=1" >> "$GITHUB_ENV"
           echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
           echo "CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime" >> "$GITHUB_ENV"
-          if [ "${{ runner.environment }}" = "self-hosted" ] && [ -d /cache/ccache ]; then
+          if [ "${{ runner.environment }}" = "self-hosted" ] && [ -d /cache ]; then
+            echo "CCACHE_MAXSIZE=16G" >> "$GITHUB_ENV"
+            mkdir -p /cache/ccache /cache/native-emit
             echo "CCACHE_DIR=/cache/ccache" >> "$GITHUB_ENV"
+            echo "BOF3_DECOMP_NATIVE_CACHE=/cache/native-emit" >> "$GITHUB_ENV"
           else
             echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
           fi
@@ -60,8 +64,9 @@ jobs:
           restore-keys: |
             ccache-classic-${{ runner.os }}-${{ steps.decomp.outputs.sha }}-
             ccache-classic-${{ runner.os }}-
-      - name: Cache native-emit output
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5
+      - name: Cache native-emit output (GitHub-hosted fallback)
+        if: runner.environment != 'self-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/.cache/native-emit
           key: native-emit-archive-${{ runner.os }}-${{ steps.decomp.outputs.sha }}
@@ -86,6 +91,5 @@ jobs:
           fi
       - name: Build, verify headers and test
         run: |
-          make build PRESET=linux-x64 JOBS="$(nproc)" LOAD_LIMIT="$(nproc)"
           make headers PRESET=linux-x64 JOBS="$(nproc)" LOAD_LIMIT="$(nproc)"
           make test PRESET=linux-x64 JOBS="$(nproc)" LOAD_LIMIT="$(nproc)"

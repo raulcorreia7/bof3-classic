@@ -90,6 +90,18 @@
             "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "BOF3_LTO": "OFF" }
         },
         {
+            "name": "windows-x64-mingw-linux",
+            "displayName": "Windows x64 (Linux MinGW-w64 cross compile, Release)",
+            "inherits": "base",
+            "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+            "toolchainFile": "${sourceDir}/cmake/toolchains/mingw-w64-x86_64.cmake",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "CMAKE_C_FLAGS": "-march=x86-64 -mtune=generic",
+                "CMAKE_CXX_FLAGS": "-march=x86-64 -mtune=generic"
+            }
+        },
+        {
             "name": "windows-x64-msvc",
             "displayName": "Windows x64 (MSVC RelWithDebInfo, static CRT)",
             "generator": "Ninja",
@@ -154,6 +166,7 @@
         { "name": "linux-x64-asan", "configurePreset": "linux-x64-asan" },
         { "name": "linux-x64-clang", "configurePreset": "linux-x64-clang" },
         { "name": "windows-x64-mingw", "configurePreset": "windows-x64-mingw" },
+        { "name": "windows-x64-mingw-linux", "configurePreset": "windows-x64-mingw-linux" },
         { "name": "windows-x64-mingw-release", "configurePreset": "windows-x64-mingw-release" },
         { "name": "windows-x64-msvc", "configurePreset": "windows-x64-msvc" },
         { "name": "windows-x64-msvc-release", "configurePreset": "windows-x64-msvc-release" },
@@ -170,6 +183,7 @@
         { "name": "linux-x64-asan", "inherits": "test-base", "configurePreset": "linux-x64-asan", "environment": { "ASAN_OPTIONS": "halt_on_error=1:abort_on_error=1", "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1" } },
         { "name": "linux-x64-clang", "inherits": "test-base", "configurePreset": "linux-x64-clang" },
         { "name": "windows-x64-mingw", "inherits": "test-base", "configurePreset": "windows-x64-mingw" },
+        { "name": "windows-x64-mingw-linux", "inherits": "test-base", "configurePreset": "windows-x64-mingw-linux" },
         { "name": "windows-x64-mingw-release", "inherits": "test-base", "configurePreset": "windows-x64-mingw-release" },
         { "name": "windows-x64-msvc", "inherits": "test-base", "configurePreset": "windows-x64-msvc" },
         { "name": "windows-x64-msvc-release", "inherits": "test-base", "configurePreset": "windows-x64-msvc-release" },

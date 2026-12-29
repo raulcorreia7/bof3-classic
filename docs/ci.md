@@ -10,12 +10,15 @@ self-hosted runner variable when set and falls back to a GitHub-hosted runner wh
 | ---------------------------- | --------------------------- | --------------- | ------------------------ |
 | `SELF_HOSTED_LINUX_RUNNER`   | `linux-x64` release build   | `ubuntu-24.04`  | `build` (`classic.yml`)  |
 | `SELF_HOSTED_LINUX_RUNNER`   | PR checks, `plan`, `publish`| `ubuntu-26.04`  | `check.yml`, `plan`, `publish` |
-| `SELF_HOSTED_WINDOWS_RUNNER` | `windows-x64` (MinGW64)     | `windows-2025`  | `build` (`classic.yml`)  |
+| `SELF_HOSTED_LINUX_RUNNER`   | `windows-x64` (MinGW cross) | `ubuntu-26.04`  | `build` (`classic.yml`)  |
 | `SELF_HOSTED_MACOS_RUNNER`   | `macos-arm64`               | `macos-latest`  | `build` (`classic.yml`)  |
 | `SELF_HOSTED_ANDROID_RUNNER` | Android `arm64-v8a` APK     | `ubuntu-26.04`  | `android` (`classic.yml`)|
 
 - Only the portable `linux-x64` release build stays on Ubuntu 24.04 (glibc 2.39) for SteamOS and
   Steam Deck compatibility.
+- The `windows-x64` release build cross-compiles with MinGW-w64 on Linux (`x86_64-w64-mingw32-g++`,
+  preset `windows-x64-mingw-linux`). Native Windows presets (`windows-x64-mingw`,
+  `windows-x64-msvc`, and `windows-x64-msvc-release`) remain available for local MSVC/MinGW builds.
 - Pull-request checks run `make format-check`, shader header verification
   (`tools/build_shaders.py --check`), `make android-test`, `ripwire . --arch=arch_rules.txt` (when
   installed), `make build`, `make headers`, and `make test`. Run `make check-fast` locally for the
@@ -33,6 +36,9 @@ skipped. It checks that the tag, CMake version, and `CHANGELOG.md` entry match, 
 are not published.
 
 ## Known limits
+
+The `windows-x64` Linux cross-build builds the Windows tests but only runs them when Wine is
+available; otherwise static PE architecture, DLL-import, and archive checks still gate the package.
 
 The `macos-arm64` preset requires a macOS host. If `SELF_HOSTED_MACOS_RUNNER` points at a Linux host
 (for example with `osxcross`), the job prints a warning and skips native build and test steps.

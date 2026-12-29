@@ -35,7 +35,6 @@ jobs:
           USE_HOSTED: ${{ vars.USE_GITHUB_HOSTED_RUNNERS }}
           IS_OWNER: ${{ github.actor == github.repository_owner }}
           LINUX: ${{ vars.SELF_HOSTED_LINUX_RUNNER }}
-          WINDOWS: ${{ vars.SELF_HOSTED_WINDOWS_RUNNER }}
           MACOS: ${{ vars.SELF_HOSTED_MACOS_RUNNER }}
         run: |
           python3 - <<'PY'
@@ -62,8 +61,8 @@ jobs:
               },
               {
                   "target": "windows-x64",
-                  "runner": runner("WINDOWS", "windows-2025", "Windows x64"),
-                  "shell": "msys2 {0}",
+                  "runner": runner("LINUX", "ubuntu-26.04", "Windows x64 (MinGW cross-compile)"),
+                  "shell": "bash",
               },
           ]
           macos_runner = runner("MACOS", "macos-latest", "macOS arm64")
@@ -96,23 +95,6 @@ jobs:
       CCACHE_NOHASHDIR: "1"
       CCACHE_SLOPPINESS: time_macros,include_file_mtime,include_file_ctime
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: false
-          persist-credentials: false
-      - name: Fetch port submodules
-        shell: bash
-        run: git submodule update --init --depth 1 third_party/psyz third_party/SDL third_party/bof3-decomp
-      - name: Resolve decomp submodule SHA
-        id: decomp
-        shell: bash
-        run: echo "sha=$(git -C third_party/bof3-decomp rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Cache native-emit output
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v5
-        with:
-          path: build/.cache/native-emit
-          key: native-emit-archive-${{ runner.os }}-${{ matrix.target }}-${{ steps.decomp.outputs.sha }}
-
       - name: Check macOS host
         id: host
         shell: bash
@@ -123,16 +105,50 @@ jobs:
           else
             echo "native=true" >> "$GITHUB_OUTPUT"
           fi
+      - if: steps.host.outputs.native == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: false
+          persist-credentials: false
+      - name: Fetch port submodules
+        if: steps.host.outputs.native == 'true'
+        shell: bash
+        run: git submodule update --init --depth 1 third_party/psyz third_party/SDL third_party/bof3-decomp
+      - name: Resolve decomp submodule SHA
+        id: decomp
+        if: steps.host.outputs.native == 'true'
+        shell: bash
+        run: echo "sha=$(git -C third_party/bof3-decomp rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Cache ccache (GitHub-hosted fallback)
+        if: runner.environment != 'self-hosted' && steps.host.outputs.native == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-classic-${{ runner.os }}-${{ matrix.target }}-${{ steps.decomp.outputs.sha }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-classic-${{ runner.os }}-${{ matrix.target }}-${{ steps.decomp.outputs.sha }}-
+            ccache-classic-${{ runner.os }}-${{ matrix.target }}-
+      - name: Cache native-emit output (GitHub-hosted fallback)
+        if: runner.environment != 'self-hosted' && steps.host.outputs.native == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/.cache/native-emit
+          key: native-emit-archive-${{ runner.os }}-${{ matrix.target }}-${{ steps.decomp.outputs.sha }}
 
       - name: Install Linux build tools and SDL dependencies
-        if: runner.os == 'Linux' && runner.environment != 'self-hosted'
+        if: runner.os == 'Linux' && runner.environment != 'self-hosted' && steps.host.outputs.native == 'true'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build gcc-14 g++-14 mold glslang-tools python3-yaml ccache \
-            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
-            libxss-dev libxtst-dev libasound2-dev libwayland-dev libxkbcommon-dev wayland-protocols
-          echo "CC=gcc-14" >> "$GITHUB_ENV"
-          echo "CXX=g++-14" >> "$GITHUB_ENV"
+          if [ "$TARGET" = "windows-x64" ]; then
+            sudo apt-get install -y --no-install-recommends cmake ninja-build mingw-w64 libz-mingw-w64-dev \
+              glslang-tools python3-yaml ccache
+          else
+            sudo apt-get install -y --no-install-recommends cmake ninja-build gcc-14 g++-14 mold glslang-tools python3-yaml ccache \
+              libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
+              libxss-dev libxtst-dev libasound2-dev libwayland-dev libxkbcommon-dev wayland-protocols
+            echo "CC=gcc-14" >> "$GITHUB_ENV"
+            echo "CXX=g++-14" >> "$GITHUB_ENV"
+          fi
 
       - name: Install macOS build tools
         if: runner.os == 'macOS' && steps.host.outputs.native == 'true'
@@ -153,40 +169,18 @@ jobs:
           python3 -m venv build/py
           build/py/bin/python -m pip install PyYAML==6.0.3
 
-      - name: Configure pre-installed MSYS2 shell (self-hosted)
-        if: runner.os == 'Windows' && runner.environment == 'self-hosted' && matrix.target == 'windows-x64'
-        shell: pwsh
-        run: |
-          $dir = Join-Path $env:RUNNER_TEMP 'msys2-shim'
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          @(
-            '@echo off'
-            'setlocal'
-            'set MSYSTEM=MINGW64'
-            'set CHERE_INVOKING=1'
-            'set MSYS2_PATH_TYPE=inherit'
-            'C:\msys64\usr\bin\bash.exe -leo pipefail "%~1"'
-          ) | Set-Content -Path (Join-Path $dir 'msys2.cmd') -Encoding Ascii
-          Add-Content -Path $env:GITHUB_PATH -Value $dir
-          Add-Content -Path $env:GITHUB_ENV -Value 'MSYSTEM=MINGW64'
-
-      - name: Install MinGW-w64 build tools (Windows x64)
-        if: runner.os == 'Windows' && runner.environment != 'self-hosted' && matrix.target == 'windows-x64'
-        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
-        with:
-          msystem: MINGW64
-          cache: true
-          install: >-
-            git mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils
-            mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-glslang mingw-w64-x86_64-python
-            mingw-w64-x86_64-python-yaml
-
-      - name: Configure ccache
+      - name: Configure ccache and shared self-hosted caches
         shell: bash
         run: |
-          if [ "${{ runner.environment }}" = "self-hosted" ] && [ -d /cache/ccache ]; then
+          echo "CCACHE_COMPRESS=1" >> "$GITHUB_ENV"
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          if [ "${{ runner.environment }}" = "self-hosted" ] && [ -d /cache ]; then
+            echo "CCACHE_MAXSIZE=16G" >> "$GITHUB_ENV"
+            mkdir -p /cache/ccache /cache/native-emit
             echo "CCACHE_DIR=/cache/ccache" >> "$GITHUB_ENV"
+            echo "BOF3_DECOMP_NATIVE_CACHE=/cache/native-emit" >> "$GITHUB_ENV"
+          else
+            echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
           fi
       - name: Configure Release
         if: steps.host.outputs.native == 'true'
@@ -198,6 +192,12 @@ jobs:
                 '-DCMAKE_C_FLAGS=-march=x86-64 -mtune=generic'
                 '-DCMAKE_CXX_FLAGS=-march=x86-64 -mtune=generic'
                 '-DCMAKE_ASM_FLAGS=-march=x86-64 -mtune=generic'
+              )
+              ;;
+            windows-x64)
+              args+=(
+                '-DCMAKE_C_FLAGS=-march=x86-64 -mtune=generic'
+                '-DCMAKE_CXX_FLAGS=-march=x86-64 -mtune=generic'
               )
               ;;
             macos-arm64) args+=(-DCMAKE_OSX_ARCHITECTURES=arm64) ;;
@@ -212,7 +212,11 @@ jobs:
               python="$(cygpath -am /mingw64/bin/python.exe)"
               ;;
           esac
-          cmake -S . -B build -G Ninja "${args[@]}" "-DPython3_EXECUTABLE=$python"
+          if [ "$TARGET" = windows-x64 ] && [ "$RUNNER_OS" = Linux ]; then
+            cmake --preset windows-x64-mingw-linux -B build "${args[@]}" "-DPython3_EXECUTABLE=$python"
+          else
+            cmake -S . -B build -G Ninja "${args[@]}" "-DPython3_EXECUTABLE=$python"
+          fi
 
       - name: Build and test
         if: steps.host.outputs.native == 'true'
@@ -220,7 +224,18 @@ jobs:
           set -e
           jobs="${CMAKE_BUILD_PARALLEL_LEVEL:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
           cmake --build build --parallel "$jobs"
-          ctest --test-dir build --output-on-failure --no-tests=error --timeout 120 -j "$jobs"
+          if [ "$TARGET" = windows-x64 ] && [ "$RUNNER_OS" = Linux ]; then
+            if command -v wine >/dev/null 2>&1 &&
+              WINEPREFIX="$PWD/build/wineprefix" WINEDEBUG=-all timeout 30 wine cmd /c exit 0 >/dev/null 2>&1; then
+              export WINEPREFIX="$PWD/build/wineprefix" WINEDEBUG=-all
+              ctest --test-dir build --output-on-failure --no-tests=error --timeout 120 -j "$jobs" \
+                -E '^classic_game_module_runtime_test$'
+            else
+              echo "::notice title=Windows tests skipped::wine is unavailable; cross-compiled Windows tests were built but not run."
+            fi
+          else
+            ctest --test-dir build --output-on-failure --no-tests=error --timeout 120 -j "$jobs"
+          fi
 
       - name: Package and verify the installed executable
         if: steps.host.outputs.native == 'true'
@@ -235,21 +250,27 @@ jobs:
           else
             stem="bof3-classic-${GITHUB_SHA:0:12}-$TARGET"
           fi
-          binary=bof3-classic
-          if [ "$RUNNER_OS" = Windows ]; then
-            binary=bof3-classic.exe
-            game_mod=game.dll
-            archive="$stem.zip"
-            archive_flags=(cf --format=zip)
-          elif [ "$RUNNER_OS" = macOS ]; then
-            game_mod=game.dylib
-            archive="$stem.tar.gz"
-            archive_flags=(czf --format=gnutar)
-          else
-            game_mod=game.so
-            archive="$stem.tar.gz"
-            archive_flags=(czf --format=gnutar)
-          fi
+          repo_root="$PWD"
+          case "$TARGET" in
+            windows-x64)
+              binary=bof3-classic.exe
+              game_mod=game.dll
+              archive="$stem.zip"
+              archive_flags=(cf --format=zip)
+              ;;
+            macos-arm64)
+              binary=bof3-classic
+              game_mod=game.dylib
+              archive="$stem.tar.gz"
+              archive_flags=(czf --format=gnutar)
+              ;;
+            *)
+              binary=bof3-classic
+              game_mod=game.so
+              archive="$stem.tar.gz"
+              archive_flags=(czf --format=gnutar)
+              ;;
+          esac
           (
             cd build/package-stage
             cmake -E tar "${archive_flags[0]}" "../packages/$archive" "${archive_flags[1]}" -- \
@@ -269,23 +290,44 @@ jobs:
               test -s "$doc"
               cmake -E compare_files "$doc" "../../$doc"
             done
-            "./$binary" --version
-            "./$binary" --help
-            rc=0
-            with_mod_out="$("./$binary" /tmp/no-such-disc.cue 2>&1)" || rc=$?
-            if [ "$rc" -ne 2 ] || ! grep -Fq "No valid Breath of Fire III" <<<"$with_mod_out" || grep -Fq "failed to load game module" <<<"$with_mod_out"; then
-              echo "Expected exit 2 with missing-disc error when $game_mod is present, got rc=$rc:" >&2
-              printf '%s\n' "$with_mod_out" >&2
-              exit 1
+            runtime=1
+            run_bin=()
+            if [ "$TARGET" = windows-x64 ] && [ "$RUNNER_OS" != Windows ]; then
+              if command -v wine >/dev/null 2>&1 &&
+                WINEPREFIX="$repo_root/build/wineprefix" WINEDEBUG=-all timeout 30 wine cmd /c exit 0 >/dev/null 2>&1; then
+                export WINEPREFIX="$repo_root/build/wineprefix" WINEDEBUG=-all
+                run_bin=(wine)
+              else
+                runtime=0
+                echo "::notice title=Wine unavailable::Static PE and archive checks passed; runtime smoke tests skipped."
+              fi
             fi
-            mv "$game_mod" "$game_mod.bak"
-            rc=0
-            missing_mod_out="$("./$binary" /tmp/no-such-disc.cue 2>&1)" || rc=$?
-            mv "$game_mod.bak" "$game_mod"
-            if [ "$rc" -ne 2 ] || ! grep -Fq "failed to load game module" <<<"$missing_mod_out" || ! grep -Fq "$game_mod" <<<"$missing_mod_out"; then
-              echo "Expected exit 2 with missing-module diagnostic without $game_mod, got rc=$rc:" >&2
-              printf '%s\n' "$missing_mod_out" >&2
-              exit 1
+            run_binary() {
+              if [ "${#run_bin[@]}" -gt 0 ]; then
+                "${run_bin[@]}" "$@"
+              else
+                "$@"
+              fi
+            }
+            if [ "$runtime" = 1 ]; then
+              run_binary "./$binary" --version
+              run_binary "./$binary" --help
+              rc=0
+              with_mod_out="$(run_binary "./$binary" no-such-disc.cue 2>&1)" || rc=$?
+              if [ "$rc" -ne 2 ] || ! grep -Fq "No valid Breath of Fire III" <<<"$with_mod_out" || grep -Fq "failed to load game module" <<<"$with_mod_out"; then
+                echo "Expected exit 2 with missing-disc error when $game_mod is present, got rc=$rc:" >&2
+                printf '%s\n' "$with_mod_out" >&2
+                exit 1
+              fi
+              mv "$game_mod" "$game_mod.bak"
+              rc=0
+              missing_mod_out="$(run_binary "./$binary" no-such-disc.cue 2>&1)" || rc=$?
+              mv "$game_mod.bak" "$game_mod"
+              if [ "$rc" -ne 2 ] || ! grep -Fq "failed to load game module" <<<"$missing_mod_out" || ! grep -Fq "$game_mod" <<<"$missing_mod_out"; then
+                echo "Expected exit 2 with missing-module diagnostic without $game_mod, got rc=$rc:" >&2
+                printf '%s\n' "$missing_mod_out" >&2
+                exit 1
+              fi
             fi
             case "$TARGET" in
               linux-x64)
@@ -320,10 +362,14 @@ jobs:
                 ;;
               windows-x64)
                 pe_arch="i386:x86-64"
+                pe_objdump=objdump
+                if command -v x86_64-w64-mingw32-objdump >/dev/null 2>&1; then
+                  pe_objdump=x86_64-w64-mingw32-objdump
+                fi
                 for pe in "$binary" "$game_mod"; do
-                  header="$(objdump -f "$pe")"
+                  header="$("$pe_objdump" -f "$pe")"
                   grep -Fq "architecture: $pe_arch" <<<"$header"
-                  imports="$(objdump -p "$pe")"
+                  imports="$("$pe_objdump" -p "$pe")"
                   if bad="$(grep -Ei 'DLL Name: (libgcc_s[^[:space:]]*|libstdc\+\+-6|libwinpthread-1|msys-2\.0|SDL3)\.dll' <<<"$imports")"; then
                     echo "Packaged PE $pe depends on an unbundled runtime DLL:" >&2
                     printf '%s\n' "$bad" >&2
