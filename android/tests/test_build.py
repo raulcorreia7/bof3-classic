@@ -20,6 +20,95 @@ android_build = importlib.util.module_from_spec(SPEC)
 sys.modules["android_build"] = android_build
 SPEC.loader.exec_module(android_build)
 
+_JNI_TYPES = {
+    "boolean": "Z",
+    "byte": "B",
+    "char": "C",
+    "short": "S",
+    "int": "I",
+    "long": "J",
+    "float": "F",
+    "double": "D",
+    "void": "V",
+    "String": "Ljava/lang/String;",
+}
+
+
+def _java_type_to_jni(java_type: str) -> str:
+    java_type = java_type.strip()
+    dims = 0
+    while java_type.endswith("[]"):
+        dims += 1
+        java_type = java_type[:-2].strip()
+    if java_type not in _JNI_TYPES:
+        raise AssertionError(f"Unsupported Java type for JNI descriptor: {java_type!r}")
+    return "[" * dims + _JNI_TYPES[java_type]
+
+
+def _parse_java_method_descriptor(
+    source: str, pattern: str, *, is_ctor: bool = False
+) -> str:
+    match = re.search(pattern, source, re.DOTALL)
+    if match is None:
+        raise AssertionError(f"Java signature not found for pattern: {pattern!r}")
+    params_raw = match.group("params").strip()
+    params = []
+    if params_raw:
+        for param in params_raw.split(","):
+            tokens = [t for t in param.strip().split() if t != "final"]
+            if len(tokens) < 2:
+                raise AssertionError(f"Malformed Java parameter: {param!r}")
+            params.append(_java_type_to_jni(" ".join(tokens[:-1])))
+    ret = "V" if is_ctor else _java_type_to_jni(match.group("ret"))
+    return f"({''.join(params)}){ret}"
+
+
+def _extract_jni_bridge_descriptors(bridge_source: str) -> dict[str, str]:
+    return {
+        m.group("name"): m.group("desc")
+        for m in re.finditer(
+            r'GetMethodID\s*\(\s*\w+\s*,\s*"(?P<name>[^"]+)"\s*,\s*"(?P<desc>[^"]+)"\s*\)',
+            bridge_source,
+        )
+    }
+
+
+def _extract_native_disc_descriptors(java_source: str) -> tuple[str, dict[str, str]]:
+    pkg_match = re.search(r"^\s*package\s+([\w.]+)\s*;", java_source, re.MULTILINE)
+    if pkg_match is None:
+        raise AssertionError("Package declaration not found in NativeDisc.java")
+    status_cls = f"{pkg_match.group(1).replace('.', '/')}/NativeDisc$Status"
+
+    progress_body = re.search(
+        r"interface\s+Progress\s*\{(?P<body>[^}]*)\}", java_source
+    )
+    if progress_body is None:
+        raise AssertionError("interface Progress not found in NativeDisc.java")
+    status_body = re.search(
+        r"static\s+final\s+class\s+Status\s*\{(?P<body>.*?)\n    \}",
+        java_source,
+        re.DOTALL,
+    )
+    if status_body is None:
+        raise AssertionError("static final class Status not found in NativeDisc.java")
+
+    descriptors = {
+        "<init>": _parse_java_method_descriptor(
+            status_body.group("body"),
+            r"\bStatus\s*\((?P<params>[^)]*)\)\s*\{",
+            is_ctor=True,
+        ),
+        "onProgress": _parse_java_method_descriptor(
+            progress_body.group("body"),
+            r"\b(?P<ret>[\w\[\]]+)\s+onProgress\s*\((?P<params>[^)]*)\)\s*;",
+        ),
+        "isCancelled": _parse_java_method_descriptor(
+            progress_body.group("body"),
+            r"\b(?P<ret>[\w\[\]]+)\s+isCancelled\s*\((?P<params>[^)]*)\)\s*;",
+        ),
+    }
+    return status_cls, descriptors
+
 
 class AndroidBuildTest(unittest.TestCase):
     def test_find_ndk_strip_across_host_layouts(self) -> None:
@@ -223,12 +312,33 @@ class AndroidBuildTest(unittest.TestCase):
     def test_android_cmake_enables_sdl_opengles(self) -> None:
         cmake = (ANDROID_DIR.parent / "CMakeLists.txt").read_text(encoding="utf-8")
         self.assertIn('set(SDL_OPENGLES ON CACHE BOOL "" FORCE)', cmake)
+        self.assertIn(
+            "target_link_options(SDL3-shared PRIVATE -Wl,-z,max-page-size=16384)", cmake
+        )
         self.assertNotIn("../decomp/cmake/native.cmake", cmake)
+
+        app_cmake = (ANDROID_DIR.parent / "src/app/classic/CMakeLists.txt").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(
+            "target_link_options(bof3-classic PRIVATE -Wl,-z,max-page-size=16384)",
+            app_cmake,
+        )
 
         launcher = (ANDROID_DIR / "Launcher.java").read_text(encoding="utf-8")
         self.assertIn('"opengles"', launcher)
         self.assertIn("R.id.btn_renderer_opengles", launcher)
         self.assertIn("R.string.hint_opengles", launcher)
+
+    def test_jni_descriptors_match_native_disc_java(self) -> None:
+        java = (ANDROID_DIR / "NativeDisc.java").read_text(encoding="utf-8")
+        bridge = (
+            ANDROID_DIR.parent / "src/platform/android/jni_disc_bridge.cpp"
+        ).read_text(encoding="utf-8")
+
+        status_cls, expected = _extract_native_disc_descriptors(java)
+        self.assertIn(f'FindClass("{status_cls}")', bridge)
+        self.assertEqual(_extract_jni_bridge_descriptors(bridge), expected)
 
     def test_cli_help_succeeds(self) -> None:
         proc = subprocess.run(
