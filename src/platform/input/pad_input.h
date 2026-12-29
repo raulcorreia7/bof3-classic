@@ -1,41 +1,33 @@
 #pragma once
 
-#include "platform/window/host_events.h"
-
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <vector>
+
+union SDL_Event;
 
 namespace host
 {
 
 class GamepadPool;
 
-[[nodiscard]] std::uint16_t TouchPointToPadBit(float x, float y) noexcept;
+[[nodiscard]] std::uint16_t TouchPointToPadBit(float norm_x, float norm_y) noexcept;
+[[nodiscard]] std::uint16_t MapAnalogStickToDpad(std::int16_t lx, std::int16_t ly) noexcept;
 
-class IPadInput
-{
-public:
-    virtual ~IPadInput() = default;
-
-    [[nodiscard]] virtual std::uint16_t PollPort1() const = 0;
-};
-
-class DefaultPadHost final : public IPadInput, public IEventListener
+class PadInput
 {
 public:
     static constexpr std::size_t kMaxTouchFingers = 8U;
 
-    DefaultPadHost();
-    ~DefaultPadHost() override;
+    PadInput();
+    ~PadInput();
 
-    DefaultPadHost(const DefaultPadHost&) = delete;
-    DefaultPadHost& operator=(const DefaultPadHost&) = delete;
+    PadInput(const PadInput&) = delete;
+    PadInput& operator=(const PadInput&) = delete;
 
-    void OnEvent(const SDL_Event& event) override;
-    [[nodiscard]] std::uint16_t PollPort1() const override;
+    void OnEvent(const SDL_Event& event);
+    [[nodiscard]] std::uint16_t PollPort1();
 
 private:
     struct TouchFinger
@@ -50,7 +42,6 @@ private:
     [[nodiscard]] std::uint16_t PollTouch() const noexcept;
 
     std::unique_ptr<GamepadPool> m_pads;
-    mutable std::vector<std::uint32_t> m_pending_pads;
     std::array<TouchFinger, kMaxTouchFingers> m_fingers{};
     std::size_t m_finger_count = 0U;
 };

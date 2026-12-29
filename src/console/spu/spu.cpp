@@ -2,7 +2,6 @@
 
 #include "base/bits.h"
 #include "base/endian.h"
-#include "base/math.h"
 #include "console/bus/arena.h"
 #include "console/bus/console.h"
 #include "console/cdrom/disc.h"
@@ -61,6 +60,42 @@ constexpr std::size_t kRegCdVolR = 0x1B2U >> 1U;
 constexpr std::size_t kRegMainVolCurL = 0x1B8U >> 1U;
 constexpr std::size_t kRegMainVolCurR = 0x1BAU >> 1U;
 constexpr std::size_t kRegRevBaseIdx = 0x1C0U >> 1U;
+
+enum ReverbReg : std::uint8_t
+{
+    kRevDApf1 = 0U,
+    kRevDApf2,
+    kRevVIir,
+    kRevVComb1,
+    kRevVComb2,
+    kRevVComb3,
+    kRevVComb4,
+    kRevVWall,
+    kRevVApf1,
+    kRevVApf2,
+    kRevMLSame,
+    kRevMRSame,
+    kRevMLComb1,
+    kRevMRComb1,
+    kRevMLComb2,
+    kRevMRComb2,
+    kRevDLSame,
+    kRevDRSame,
+    kRevMLDiff,
+    kRevMRDiff,
+    kRevMLComb3,
+    kRevMRComb3,
+    kRevMLComb4,
+    kRevMRComb4,
+    kRevDLDiff,
+    kRevDRDiff,
+    kRevMLApf1,
+    kRevMRApf1,
+    kRevMLApf2,
+    kRevMRApf2,
+    kRevVLIn,
+    kRevVRIn,
+};
 
 constexpr std::size_t kVoiceVolL = 0U;
 constexpr std::size_t kVoiceVolR = 1U;
@@ -247,7 +282,7 @@ RateParams DecodeAdsrRate(AdsrPhase phase, std::uint16_t adsr1, std::uint16_t ad
 std::pair<std::int64_t, std::int32_t> ComputeEnvelopeStep(const RateParams& rate,
                                                           std::int32_t level) noexcept
 {
-    std::int64_t cycles = std::int64_t{1} << core::Clamp(rate.shift - 11, 0, 40);
+    std::int64_t cycles = std::int64_t{1} << std::clamp(rate.shift - 11, 0, 40);
     std::int32_t step = rate.step * (1 << std::max(11 - rate.shift, 0));
     if (rate.exponential && !rate.decrease && level > 0x6000)
     {
@@ -288,7 +323,7 @@ std::int32_t StepSweepAndCurrent(VolumeSweep& sweep, std::uint16_t reg, bool fix
         const std::int32_t lo = neg ? std::numeric_limits<std::int16_t>::min() : 0;
         const std::int32_t hi = neg ? 0 : kLevelMax;
         sweep.current = static_cast<std::int16_t>(
-            core::Clamp<std::int32_t>(sweep.current + signed_step, lo, hi));
+            std::clamp<std::int32_t>(sweep.current + signed_step, lo, hi));
         sweep.wait = cycles;
     }
     return sweep.current;
@@ -477,7 +512,7 @@ void Spu::WriteVoiceReg(std::size_t voice, std::size_t field, std::size_t idx, s
     }
     else if (field == kVoiceEnvX)
     {
-        v.env_level = core::Clamp<std::int32_t>(static_cast<std::int16_t>(value), 0, kLevelMax);
+        v.env_level = std::clamp<std::int32_t>(static_cast<std::int16_t>(value), 0, kLevelMax);
         SetRegRaw(idx, static_cast<std::uint16_t>(v.env_level));
     }
     else if (field == kVoiceLoopAddr)
@@ -655,8 +690,8 @@ void Spu::StepEnvelopeSlow(std::size_t voice)
     const AdsrPhase old_phase = v.env_phase;
     const std::int32_t old_level = v.env_level;
     const RateParams rate = DecodeAdsrRate(old_phase, adsr1, adsr2);
-    v.env_level = core::Clamp<std::int32_t>(old_level + ComputeEnvelopeStep(rate, old_level).second,
-                                            0, kLevelMax);
+    v.env_level = std::clamp<std::int32_t>(old_level + ComputeEnvelopeStep(rate, old_level).second,
+                                           0, kLevelMax);
 
     if (old_phase == AdsrPhase::Attack && v.env_level >= kLevelMax)
     {
@@ -763,9 +798,9 @@ std::int16_t Spu::ReverbNetwork(int ch, std::int32_t input, const ReverbBlockPar
         }
     };
 
-    const std::int32_t v_in = Mul15(input, r[30U + c]);
-    const std::uint16_t v_wall = r[7U];
-    const std::uint16_t v_iir = r[2U];
+    const std::int32_t v_in = Mul15(input, r[kRevVLIn + c]);
+    const std::uint16_t v_wall = r[kRevVWall];
+    const std::uint16_t v_iir = r[kRevVIir];
     {
         const std::int32_t prev = rd(rp.m_same_prev[c]);
         wr(rp.m_same[c], Mul15(v_in + Mul15(rd(rp.d_same[c]), v_wall) - prev, v_iir) + prev);
@@ -777,17 +812,17 @@ std::int16_t Spu::ReverbNetwork(int ch, std::int32_t input, const ReverbBlockPar
     std::int32_t comb = 0;
     for (std::size_t k = 0U; k < 4U; ++k)
     {
-        comb += Mul15(rd(rp.m_comb[c][k]), r[3U + k]);
+        comb += Mul15(rd(rp.m_comb[c][k]), r[kRevVComb1 + k]);
     }
     const std::int32_t delayed1 = rd(rp.d_apf1[c]);
-    const std::int32_t next1 = comb - Mul15(delayed1, r[8U]);
+    const std::int32_t next1 = comb - Mul15(delayed1, r[kRevVApf1]);
     wr(rp.m_apf1[c], next1);
-    const std::int32_t apf1 = Mul15(next1, r[8U]) + delayed1;
+    const std::int32_t apf1 = Mul15(next1, r[kRevVApf1]) + delayed1;
 
     const std::int32_t delayed2 = rd(rp.d_apf2[c]);
-    const std::int32_t next2 = apf1 - Mul15(delayed2, r[9U]);
+    const std::int32_t next2 = apf1 - Mul15(delayed2, r[kRevVApf2]);
     wr(rp.m_apf2[c], next2);
-    return core::Clamp16(Mul15(next2, r[9U]) + delayed2);
+    return core::Clamp16(Mul15(next2, r[kRevVApf2]) + delayed2);
 }
 
 std::int32_t Spu::ReverbDownsample(int ch, std::uint32_t centre) const
@@ -1011,28 +1046,28 @@ void Spu::MixBlockOutput(std::int16_t* out, int block, const std::int32_t* dry_l
         rp.base = ReverbBase();
         rp.span = static_cast<std::int32_t>(kSpuRamSize - rp.base);
         rp.write_enabled = (spucnt & kCntRevMasterEnable) != 0U;
-        const auto d_apf1 = static_cast<std::int32_t>(r[0U]);
-        const auto d_apf2 = static_cast<std::int32_t>(r[1U]);
+        const auto d_apf1 = static_cast<std::int32_t>(r[kRevDApf1]);
+        const auto d_apf2 = static_cast<std::int32_t>(r[kRevDApf2]);
         for (std::size_t c = 0U; c < 2U; ++c)
         {
-            const std::int32_t ms = RegBytes(r[10U + c]);
-            const std::int32_t md = RegBytes(r[18U + c]);
+            const std::int32_t ms = RegBytes(r[kRevMLSame + c]);
+            const std::int32_t md = RegBytes(r[kRevMLDiff + c]);
             rp.m_same[c] = NormReverbOffset(ms, rp.span);
             rp.m_same_prev[c] = NormReverbOffset(ms - 2, rp.span);
-            rp.d_same[c] = NormReverbOffset(RegBytes(r[16U + c]), rp.span);
+            rp.d_same[c] = NormReverbOffset(RegBytes(r[kRevDLSame + c]), rp.span);
             rp.m_diff[c] = NormReverbOffset(md, rp.span);
             rp.m_diff_prev[c] = NormReverbOffset(md - 2, rp.span);
-            rp.d_diff_other[c] = NormReverbOffset(RegBytes(r[24U + (c ^ 1U)]), rp.span);
-            rp.m_comb[c] = {NormReverbOffset(RegBytes(r[12U + c]), rp.span),
-                            NormReverbOffset(RegBytes(r[14U + c]), rp.span),
-                            NormReverbOffset(RegBytes(r[20U + c]), rp.span),
-                            NormReverbOffset(RegBytes(r[22U + c]), rp.span)};
-            rp.m_apf1[c] = NormReverbOffset(RegBytes(r[26U + c]), rp.span);
+            rp.d_diff_other[c] = NormReverbOffset(RegBytes(r[kRevDLDiff + (c ^ 1U)]), rp.span);
+            rp.m_comb[c] = {NormReverbOffset(RegBytes(r[kRevMLComb1 + c]), rp.span),
+                            NormReverbOffset(RegBytes(r[kRevMLComb2 + c]), rp.span),
+                            NormReverbOffset(RegBytes(r[kRevMLComb3 + c]), rp.span),
+                            NormReverbOffset(RegBytes(r[kRevMLComb4 + c]), rp.span)};
+            rp.m_apf1[c] = NormReverbOffset(RegBytes(r[kRevMLApf1 + c]), rp.span);
             rp.d_apf1[c] = NormReverbOffset(
-                (static_cast<std::int32_t>(r[26U + c]) - d_apf1) << kAddrShift, rp.span);
-            rp.m_apf2[c] = NormReverbOffset(RegBytes(r[28U + c]), rp.span);
+                (static_cast<std::int32_t>(r[kRevMLApf1 + c]) - d_apf1) << kAddrShift, rp.span);
+            rp.m_apf2[c] = NormReverbOffset(RegBytes(r[kRevMLApf2 + c]), rp.span);
             rp.d_apf2[c] = NormReverbOffset(
-                (static_cast<std::int32_t>(r[28U + c]) - d_apf2) << kAddrShift, rp.span);
+                (static_cast<std::int32_t>(r[kRevMLApf2 + c]) - d_apf2) << kAddrShift, rp.span);
         }
     }
 
@@ -1317,7 +1352,7 @@ extern "C"
                 slot_offset <= kAreaWork.size - psx::kSectorSize &&
                 slot_offset % psx::kSectorSize == 0U)
             {
-                size = core::AlignUp(size, psx::kDmaBlockBytes);
+                size = (size + psx::kDmaBlockBytes - 1U) & ~(psx::kDmaBlockBytes - 1U);
             }
         }
         psx::GlobalSpu().MemWrite(offset, src, size);

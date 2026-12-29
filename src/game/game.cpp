@@ -7,7 +7,6 @@
 #include "game/emi.h"
 #include "game/native_runtime.h"
 
-#include "runtime/images.h"
 #include "runtime/overlay_registry.h"
 
 #include <array>
@@ -44,7 +43,6 @@ alignas(psx::kArenaAlign) std::array<std::uint8_t, kScratchpadBackingBytes> s_ps
 bool OnBoot(psx::IDiscSource& disc, machine::OverlayRegistry& overlays)
 {
     s_psx_scratchpad.fill(0U);
-    psx::ResetGuestRam();
     psx::BindDefaultArenas(s_psx_arenas.data(), s_psx_scratchpad.data());
     psx::ActiveArenas()->Reset();
     psx::ClearResidentRegions();
@@ -83,7 +81,6 @@ const machine::Game& GameDescriptor()
     static const machine::Game kGame{
         .title = "Breath of Fire III",
         .serial = "SLUS-00422",
-        .region = "USA",
         .boot_exe = "SLUS_004.22",
         .config_name = "bof3",
         .is_pal = false,
@@ -91,7 +88,6 @@ const machine::Game& GameDescriptor()
         .logo_movie_path = "LOGO/CAPCOM30.STR",
         .logo_movie_sectors = kLogoMovieSectors,
         .overlays = NativeProgramImages(),
-        .resident_state = NativeStateRegions(),
         .on_boot = &OnBoot,
         .main = &RunMain,
     };

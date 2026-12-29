@@ -1,29 +1,11 @@
 #pragma once
 
-#include "base/math.h"
-
-#include <bit>
-#include <concepts>
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 
 namespace core
 {
-
-template <std::unsigned_integral T> [[nodiscard]] constexpr T AlignUp(T value, T alignment) noexcept
-{
-    if (alignment == 0)
-    {
-        return value;
-    }
-    if (std::has_single_bit(alignment))
-    {
-        const T mask = static_cast<T>(alignment - 1);
-        return static_cast<T>((value + mask) & static_cast<T>(~mask));
-    }
-    const T remainder = static_cast<T>(value % alignment);
-    return remainder == 0 ? value : static_cast<T>(value + (alignment - remainder));
-}
 
 template <unsigned Bits>
 [[nodiscard]] constexpr std::int32_t SignExtend(std::uint32_t value) noexcept
@@ -45,7 +27,7 @@ template <unsigned Bits>
 
 [[nodiscard]] constexpr std::int16_t Clamp16(std::int32_t value) noexcept
 {
-    return static_cast<std::int16_t>(Clamp<std::int32_t>(
+    return static_cast<std::int16_t>(std::clamp<std::int32_t>(
         value, std::numeric_limits<std::int16_t>::min(), std::numeric_limits<std::int16_t>::max()));
 }
 

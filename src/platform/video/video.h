@@ -5,11 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
-#include <string>
 #include <string_view>
-
-struct SDL_Window;
 
 namespace host
 {
@@ -40,78 +36,59 @@ enum class RendererMode : std::uint8_t
     Software,
 };
 
-enum class RendererFallbackStep : std::uint8_t
-{
-    Vulkan,
-    OpenGLES,
-    Software,
-};
-
 struct RendererFallbackPlan
 {
-    std::array<RendererFallbackStep, 3> steps{};
+    std::array<RendererMode, 3> steps{};
     std::size_t count = 0U;
 };
 
 [[nodiscard]] constexpr RendererFallbackPlan ResolveRendererFallbackPlan(RendererMode mode) noexcept
 {
-    RendererFallbackPlan plan{};
-    auto push = [&plan](RendererFallbackStep step) noexcept { plan.steps[plan.count++] = step; };
-    switch (mode)
+    if (mode == RendererMode::Auto)
     {
-    case RendererMode::Auto:
-        push(RendererFallbackStep::Vulkan);
-        push(RendererFallbackStep::OpenGLES);
-        push(RendererFallbackStep::Software);
-        break;
-    case RendererMode::Vulkan:
-        push(RendererFallbackStep::Vulkan);
-        break;
-    case RendererMode::OpenGLES:
-        push(RendererFallbackStep::OpenGLES);
-        break;
-    case RendererMode::Software:
-        push(RendererFallbackStep::Software);
-        break;
+        return {{{RendererMode::Vulkan, RendererMode::OpenGLES, RendererMode::Software}}, 3U};
     }
+    RendererFallbackPlan plan{};
+    plan.steps[0] = mode;
+    plan.count = 1U;
     return plan;
 }
 
-[[nodiscard]] bool ParseRendererMode(std::string_view value, RendererMode& out) noexcept;
+[[nodiscard]] constexpr std::string_view RendererModeName(RendererMode mode) noexcept
+{
+    switch (mode)
+    {
+    case RendererMode::Auto:
+        return "auto";
+    case RendererMode::Vulkan:
+        return "vulkan";
+    case RendererMode::OpenGLES:
+        return "opengles";
+    case RendererMode::Software:
+        return "software";
+    }
+    return "auto";
+}
+
+[[nodiscard]] bool ParseRendererMode(std::string_view text, RendererMode& out) noexcept;
 [[nodiscard]] PresentLayout ComputePresentLayout(int win_w, int win_h, PresentRect full_src,
                                                  float display_aspect) noexcept;
-[[nodiscard]] float ConsoleDisplayAspect(int disp_horiz, int disp_v_lines, bool is_pal) noexcept;
+[[nodiscard]] float ConsoleDisplayAspect(int width, int height, bool is_pal) noexcept;
 
 class IHostVideo : public psx::IVideo
 {
 public:
-    virtual void Present(bool flush_pending = true) = 0;
-    [[nodiscard]] virtual std::string_view RendererName() const noexcept = 0;
-
-    virtual void OnResize(int /*width*/, int /*height*/) {}
-
-    virtual void OnDisplayChanged() {}
-
-    virtual void OnBeforeSurfaceChange() {}
-
-    virtual void OnLifecycle(bool /*in_background*/) noexcept {}
+    virtual void Present(bool flush = true) = 0;
 
     [[nodiscard]] virtual bool NeedsQuit() const noexcept { return false; }
-};
 
-struct VideoInitOptions
-{
-    SDL_Window* window = nullptr;
-    bool headless = false;
-    bool gpu_debug = false;
-    RendererMode mode = RendererMode::Auto;
-};
+    [[nodiscard]] virtual std::string_view RendererName() const noexcept = 0;
 
-[[nodiscard]] std::unique_ptr<IHostVideo> CreateVideoBackend(const VideoInitOptions& options,
-                                                             std::string& error_out);
-[[nodiscard]] std::unique_ptr<IHostVideo> CreateVulkanVideo(const VideoInitOptions& options,
-                                                            std::string& error_out);
-[[nodiscard]] std::unique_ptr<IHostVideo>
-CreateSdlRendererVideo(SDL_Window* window, const char* renderer_driver, std::string& error_out);
+    [[nodiscard]] virtual bool IsDriverVsyncActive() const noexcept { return false; }
+
+    virtual void OnSurfaceLost() {}
+
+    virtual void OnSurfaceRestored() {}
+};
 
 }

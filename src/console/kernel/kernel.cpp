@@ -1,7 +1,6 @@
 #include "console/kernel/kernel.h"
 
 #include "base/log.h"
-#include "base/raii.h"
 #include "console/bus/console.h"
 #include "console/kernel/vsync.h"
 
@@ -9,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 
 #if defined(__SANITIZE_ADDRESS__)
   #define PSX_KERNEL_ASAN 1
@@ -69,7 +69,7 @@ struct McoCoroDeleter
     }
 };
 
-using UniqueCoro = core::UniqueHandle<mco_coro, McoCoroDeleter>;
+using UniqueCoro = std::unique_ptr<mco_coro, McoCoroDeleter>;
 #endif
 
 struct KernelState

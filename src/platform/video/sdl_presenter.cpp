@@ -2,6 +2,7 @@
 #include "base/strings.h"
 
 #include "platform/video/psx_raster.h"
+#include "platform/video/sdl_video_internal.h"
 #include "platform/video/video.h"
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_pixels.h>
@@ -32,6 +33,11 @@ constexpr int kMaxPresentFailures = 30;
 constexpr int kMaxPresentFailures = 1;
 #endif
 
+bool IsOpenGlDriver(std::string_view driver) noexcept
+{
+    return driver == "opengles2" || driver == "opengl";
+}
+
 class SdlRendererVideo final : public PsxRasterizer
 {
 public:
@@ -41,16 +47,23 @@ public:
     }
 
     bool RecreateRenderer();
-    void Present(bool flush_pending = true) override;
+    void Present(bool flush = true) override;
 
     [[nodiscard]] std::string_view RendererName() const noexcept override
     {
-        return m_driver_name == "opengles2" ? "opengles" : "software";
+        return IsOpenGlDriver(m_driver_name) ? "opengles" : "software";
     }
 
-    void OnLifecycle(bool in_background) noexcept override
+    [[nodiscard]] bool IsDriverVsyncActive() const noexcept override { return m_vsync_active; }
+
+    void OnSurfaceLost() noexcept override
     {
-        m_in_background.store(in_background, std::memory_order_release);
+        m_surface_lost.store(true, std::memory_order_release);
+    }
+
+    void OnSurfaceRestored() noexcept override
+    {
+        m_surface_lost.store(false, std::memory_order_release);
     }
 
     [[nodiscard]] bool NeedsQuit() const noexcept override { return m_needs_quit; }
@@ -65,7 +78,8 @@ private:
                                                                           SDL_DestroyTexture};
     SDL_Window* m_window = nullptr;
     std::string m_driver_name;
-    std::atomic<bool> m_in_background{false};
+    std::atomic<bool> m_surface_lost{false};
+    bool m_vsync_active = false;
     bool m_needs_quit = false;
     bool m_present_warned = false;
     int m_consecutive_failures = 0;
@@ -91,6 +105,7 @@ bool SdlRendererVideo::RecreateRenderer()
 {
     m_texture.reset();
     m_renderer.reset();
+    m_vsync_active = false;
     if (m_window == nullptr)
     {
         return false;
@@ -101,12 +116,20 @@ bool SdlRendererVideo::RecreateRenderer()
         return false;
     }
     const char* actual = SDL_GetRendererName(m_renderer.get());
-    if (m_driver_name == "opengles2" && actual != nullptr && std::string_view(actual) == "software")
+    if (IsOpenGlDriver(m_driver_name) && actual != nullptr &&
+        std::string_view(actual) == "software")
     {
         m_renderer.reset();
-        return SDL_SetError("SDL opengles2 renderer fell back to software");
+        return SDL_SetError("SDL %s renderer fell back to software", m_driver_name.c_str());
     }
-    return RecreateTexture();
+    m_vsync_active = SDL_SetRenderVSync(m_renderer.get(), 1);
+    if (!RecreateTexture())
+    {
+        m_vsync_active = false;
+        m_renderer.reset();
+        return false;
+    }
+    return true;
 }
 
 bool SdlRendererVideo::RenderFrame()
@@ -150,9 +173,9 @@ bool SdlRendererVideo::RenderFrame()
     return SDL_RenderPresent(m_renderer.get());
 }
 
-void SdlRendererVideo::Present(bool /*flush_pending*/)
+void SdlRendererVideo::Present(bool /*flush*/)
 {
-    if (!m_renderer || m_in_background.load(std::memory_order_acquire) ||
+    if (!m_renderer || m_surface_lost.load(std::memory_order_acquire) ||
         (m_window != nullptr &&
          (SDL_GetWindowFlags(m_window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0U))
     {
@@ -184,7 +207,7 @@ void SdlRendererVideo::Present(bool /*flush_pending*/)
 }
 }
 
-bool ParseRendererMode(std::string_view value, RendererMode& out) noexcept
+bool ParseRendererMode(std::string_view text, RendererMode& out) noexcept
 {
     static constexpr std::array<std::pair<std::string_view, RendererMode>, 6> kAliases = {{
         {"auto", RendererMode::Auto},
@@ -194,7 +217,7 @@ bool ParseRendererMode(std::string_view value, RendererMode& out) noexcept
         {"opengl", RendererMode::OpenGLES},
         {"software", RendererMode::Software},
     }};
-    const std::string_view trimmed = core::TrimAscii(value);
+    const std::string_view trimmed = core::TrimAscii(text);
     for (const auto& [name, mode] : kAliases)
     {
         if (core::EqualsIgnoreCaseAscii(trimmed, name))
@@ -206,12 +229,17 @@ bool ParseRendererMode(std::string_view value, RendererMode& out) noexcept
     return false;
 }
 
-std::unique_ptr<IHostVideo> CreateSdlRendererVideo(SDL_Window* window, const char* renderer_driver,
+std::unique_ptr<IHostVideo> CreateSdlRendererVideo(SDL_Window* window, const char* driver_name,
                                                    std::string& error_out)
 {
     error_out.clear();
     const char* driver =
-        (renderer_driver != nullptr && renderer_driver[0] != '\0') ? renderer_driver : "software";
+        (driver_name != nullptr && driver_name[0] != '\0') ? driver_name : "software";
+    if (window == nullptr && std::string_view(driver) != "software")
+    {
+        error_out = std::format("SDL renderer ({}) requires a window.", driver);
+        return nullptr;
+    }
     auto video = std::make_unique<sdl_presenter_detail::SdlRendererVideo>(window, driver);
     if (window != nullptr && !video->RecreateRenderer())
     {
@@ -221,37 +249,47 @@ std::unique_ptr<IHostVideo> CreateSdlRendererVideo(SDL_Window* window, const cha
     return video;
 }
 
-std::unique_ptr<IHostVideo> CreateVideoBackend(const VideoInitOptions& options,
+std::unique_ptr<IHostVideo> CreateSdlHostVideo(const SdlVideoInitOptions& opts,
                                                std::string& error_out)
 {
     error_out.clear();
-    const RendererFallbackPlan plan = ResolveRendererFallbackPlan(options.mode);
+    const RendererFallbackPlan plan = ResolveRendererFallbackPlan(opts.requested);
     std::string combined;
-    SDL_Window* const sdl_window = options.headless ? nullptr : options.window;
 
     for (std::size_t i = 0U; i < plan.count; ++i)
     {
         std::string step_error;
         std::unique_ptr<IHostVideo> video;
-        std::string_view name = "software";
-        switch (plan.steps[i])
+        const RendererMode step = plan.steps[i];
+        switch (step)
         {
-        case RendererFallbackStep::Vulkan:
-            name = "vulkan";
-            video = CreateVulkanVideo(options, step_error);
+        case RendererMode::Vulkan:
+            video = CreateVulkanVideo(opts.window, opts.gpu_debug, step_error);
             break;
-        case RendererFallbackStep::OpenGLES:
-            name = "opengles";
-            video = CreateSdlRendererVideo(sdl_window, "opengles2", step_error);
+        case RendererMode::OpenGLES:
+            video = CreateSdlRendererVideo(opts.window, "opengles2", step_error);
+#ifndef __ANDROID__
+            if (!video && opts.window != nullptr)
+            {
+                std::string gl_error;
+                video = CreateSdlRendererVideo(opts.window, "opengl", gl_error);
+                if (!video)
+                {
+                    step_error = std::format("{}; {}", step_error, gl_error);
+                }
+            }
+#endif
             break;
-        case RendererFallbackStep::Software:
-            video = CreateSdlRendererVideo(sdl_window, "software", step_error);
+        case RendererMode::Software:
+        case RendererMode::Auto:
+            video = CreateSdlRendererVideo(opts.window, "software", step_error);
             break;
         }
         if (video)
         {
             return video;
         }
+        const std::string_view name = RendererModeName(step);
         if (i + 1U < plan.count)
         {
             core::Log::Warn("video", "Renderer {} unavailable ({}); falling back", name,

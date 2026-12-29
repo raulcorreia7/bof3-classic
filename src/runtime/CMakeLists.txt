@@ -5,12 +5,11 @@ set(_machine_sources
 )
 
 set(_machine_headers
-    ../api/runtime/game.h
-    ../api/runtime/game_module.h
+    game.h
+    game_module.h
     game_module_loader.h
-    ../api/runtime/images.h
     machine.h
-    ../api/runtime/overlay_registry.h
+    overlay_registry.h
 )
 
 add_library(bof3_machine STATIC ${_machine_sources})
@@ -26,6 +25,9 @@ target_link_libraries(
     PUBLIC bof3_psx bof3_core
     PRIVATE bof3_warnings
 )
-target_include_directories(bof3_machine PUBLIC "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}/src/api")
+if(UNIX)
+    target_link_libraries(bof3_machine PRIVATE ${CMAKE_DL_LIBS})
+endif()
+target_include_directories(bof3_machine PUBLIC "${PROJECT_SOURCE_DIR}/src")
 bof3_enable_stl_pch(bof3_machine)
 bof3_enable_release_lto(bof3_machine)

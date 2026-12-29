@@ -67,11 +67,7 @@ extern "C"
     void __main(void) {}
 #endif
 
-    void StCdInterrupt(void)
-    {
-        core::Log::Debug("game",
-                         "StCdInterrupt (video stream ring; the logo movie is played natively)");
-    }
+    void StCdInterrupt(void) {}
 
     int PsxBackend_QuitRequested(void)
     {
@@ -85,18 +81,17 @@ extern "C"
     void PsxBackend_Log(unsigned int level, const char* file, unsigned int line, const char* func,
                         const char* fmt, ...)
     {
-        constexpr std::array<core::LogLevel, 4> kLevels = {
-            core::LogLevel::Debug,
+        if (level == 0U)
+        {
+            return;
+        }
+        constexpr std::array<core::LogLevel, 3> kLevels = {
             core::LogLevel::Info,
             core::LogLevel::Warn,
             core::LogLevel::Error,
         };
         const core::LogLevel mapped =
-            level < kLevels.size() ? kLevels[level] : core::LogLevel::Error;
-        if (mapped > core::LogLevel::Info)
-        {
-            return;
-        }
+            (level - 1U) < kLevels.size() ? kLevels[level - 1U] : core::LogLevel::Error;
         constexpr std::size_t kLogBufSize = 1024U;
         std::array<char, kLogBufSize> buf{};
         va_list args;

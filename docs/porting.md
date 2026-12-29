@@ -1,7 +1,7 @@
 # Porting Classic
 
-This guide maps Classic's layers and host seams so you can port it to a new OS or handheld, or swap a
-single subsystem without touching game code.
+This guide maps Classic's layers and platform seams so you can port it to a new OS or handheld, or
+swap a single subsystem without touching game code.
 
 ## Layers
 
@@ -10,7 +10,7 @@ Dependencies flow strictly downward. The console and core layers never include S
 
 ```mermaid
 flowchart LR
-    app["app (src/app/classic)"] --> runtime["runtime (src/runtime, src/api/runtime)"]
+    app["app (src/app/classic)"] --> runtime["runtime (src/runtime)"]
     app --> platform["platform (src/platform)"]
     runtime --> console["console (src/console)"]
     platform --> console
@@ -20,37 +20,48 @@ flowchart LR
     game --> base
 ```
 
-- `base` (`src/base/`): OS wrappers, files, logging, math, RAII helpers, strings, and tracing.
+- `base` (`src/base/`): OS wrappers, files, logging, endianness, bit helpers, and strings.
 - `console` (`src/console/`): PlayStation bus, CD-ROM, GPU interface, kernel, PsyQ ABI headers,
   memory cards, and SPU audio.
-- `runtime` (`src/runtime/`, `src/api/runtime/`): game-module loader and `Machine` loop.
+- `runtime` (`src/runtime/`): game-module loader and `Machine` loop.
 - `game` (`src/game/`): native game module built from `third_party/bof3-decomp`. On desktop it loads
   as `game.so`, `game.dylib`, or `game.dll`; on Android it links directly into the app library.
-- `platform` (`src/platform/`): SDL3 window, input, audio, video renderers, and Android disc bridge.
+- `platform` (`src/platform/`): `IPlatform` entry point, SDL3 backend, input, audio, video
+  renderers, and Android disc bridge.
 - `app` (`src/app/classic/`): CLI flags, `classic.cfg`, disc selection, and the main paced loop.
 
-## Host seams
+## Platform seam
 
-To bring Classic up on a new platform, implement or adapt these five small interfaces:
+Classic uses a small DOOM-style platform interface, `host::IPlatform`, defined in
+`src/platform/platform.h`. On desktop and Android, `host::CreateSdlPlatform(const PlatformConfig&,
+std::string&)` constructs the SDL3 implementation.
 
-| Seam                       | File path                       | Responsibility                                                 |
-| -------------------------- | ------------------------------- | -------------------------------------------------------------- |
-| `IHostVideo`               | `src/platform/video/video.h`    | Extends `psx::IVideo` with `Present`, resize, and lifecycle    |
-| `IAudioOut`                | `src/platform/audio/audio_out.h`| Opens device, pushes per-VBlank stereo PCM, handles pause      |
-| `IPadInput`                | `src/platform/input/pad_input.h`| Returns the digital PlayStation button bitmask for port 1      |
-| `Host` functions           | `src/platform/window/host.h`    | Window lifecycle, event pump, dialogs, config dir, frame pacer |
-| `IDiscSource`/`ICardStore` | `src/console/cdrom/disc.h`, `src/console/memcard.h` | Disc sector reads and 128 KiB memory card storage |
+The five core loop methods mirror a classic console port loop:
 
-All game state and timing live inside `console` and `runtime`. Replacing any seam keeps the game
-module untouched.
+| Method        | Role                                                                |
+| ------------- | ------------------------------------------------------------------- |
+| `Video()`     | Returns the `host::IHostVideo` (`psx::IVideo`) implementation       |
+| `PumpFrame()` | Polls window, OS, and hotplug input events for the current frame    |
+| `PollPad1()`  | Returns the 16-bit digital PlayStation button mask for port 1       |
+| `PushAudio()` | Submits per-VBlank 44.1 kHz stereo S16 PCM samples to audio output  |
+| `Present()`   | Presents the completed frame to the display                         |
+
+Five lightweight helper methods support pacing and lifecycle: `RendererName()`,
+`IsDriverVsyncActive()`, `IsPaused()`, `ConsumeClockReset()`, and `SleepNs()`.
+
+For storage outside standard POSIX/Win32 file paths, implement `psx::IDiscSource`
+(`src/console/cdrom/disc.h`) and `psx::ICardStore` (`src/console/memcard.h`).
+
+All game state and authentic 1x PlayStation timing live inside `console` and `runtime`. Replacing
+the platform seam keeps the game module untouched.
 
 ## Pure C++23 software rasterizer
 
 `src/platform/video/psx_raster.h` (`host::PsxRasterizer`) implements `psx::IVideo` in pure standard
-C++23 with zero SDL dependencies (enforced by `arch_rules.txt`). It owns a 1024x512 16-bit VRAM
+C++23 with zero SDL3 dependencies (enforced by `arch_rules.txt`). It owns a 1024x512 16-bit VRAM
 buffer and draws PlayStation primitives on the CPU.
 
-To put Classic on a new display API or handheld screen:
+To bring Classic up on a new display API or handheld screen:
 
 1. Forward `psx::IVideo` calls to `PsxRasterizer`.
 2. Call `ScanoutXrgb8888(dst, pitch_bytes)` once per frame to fill your framebuffer with 32-bit
@@ -60,7 +71,7 @@ To put Classic on a new display API or handheld screen:
 ## Built-in renderers
 
 `CreateVideoBackend` in `src/platform/video/sdl_presenter.cpp` chooses a renderer using
-`ResolveRendererFallbackPlan`:
+`ResolveRendererFallbackPlan` (`src/platform/video/video.h`):
 
 - `vulkan` (`src/platform/video/gpu_sdl3_video.cpp`, `gpu_sdl3_draw.cpp`): GPU-accelerated
   PlayStation renderer built on SDL3's GPU API with SPIR-V shaders from
@@ -73,11 +84,21 @@ To put Classic on a new display API or handheld screen:
 
 In `auto` mode, Classic tries `vulkan`, then `opengles`, then `software`.
 
+## Concrete SDL3 subsystems
+
+The SDL3 implementation of `IPlatform` composes two small concrete helpers:
+
+- `host::AudioOut` (`src/platform/audio/audio_out.h`): opens the 44.1 kHz stereo S16 stream,
+  primes startup buffering, pushes samples with `PushSamples()`, exposes `QueuedMs()` and
+  `DrcRatio()`, and uses `ComputeAudioRateRatio()` with a 4 ms deadband around the target fill.
+- `host::PadInput` (`src/platform/input/pad_input.h`): processes SDL events via `OnEvent()`,
+  reports port 1 via `PollPort1()`, and provides `TouchPointToPadBit()` and
+  `MapAnalogStickToDpad()`.
+
 ## Porting checklist
 
 1. Confirm `src/base`, `src/console`, and `src/runtime` compile with your target's C++23 toolchain.
 2. Provide `IDiscSource` and `ICardStore` if your platform lacks standard POSIX/Win32 file paths.
-3. Implement `IHostVideo` (start with `PsxRasterizer` + `ScanoutXrgb8888` for fast bring-up).
-4. Implement `IAudioOut` (44.1 kHz stereo S16 PCM) and `IPadInput` (16-bit mask from
-   `src/console/pad_bits.h`).
-5. Adapt `src/platform/window/host.h` for window events, quit handling, and frame pacing.
+3. Implement `host::IPlatform` in a new file alongside `src/platform/platform.h`.
+4. Start video bring-up with `PsxRasterizer` and `ScanoutXrgb8888`.
+5. Wire 44.1 kHz stereo S16 audio and the 16-bit pad mask from `src/console/pad_bits.h`.

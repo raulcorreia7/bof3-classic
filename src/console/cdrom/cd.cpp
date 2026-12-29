@@ -65,6 +65,18 @@ constexpr std::uint64_t kPauseCycles1x = 0x21181CULL;
 constexpr std::uint64_t kPauseCycles2x = 0x10BD93ULL;
 constexpr std::uint64_t kPauseIdleCycles = 0x1DF2ULL;
 constexpr std::uint64_t kReadStartCycles = 0x30000ULL;
+constexpr std::uint64_t kSeekBaseCycles = 677'376ULL;
+constexpr std::uint64_t kSeekSpanCycles = 15'240'960ULL;
+constexpr std::uint64_t kStopSpinningCycles = 13'863'626ULL;
+constexpr unsigned int kSpuMainVolL = 0x180U;
+constexpr unsigned int kSpuMainVolR = 0x182U;
+constexpr unsigned int kSpuControl = 0x1AAU;
+constexpr unsigned int kSpuCdVolL = 0x1B0U;
+constexpr unsigned int kSpuCdVolR = 0x1B2U;
+constexpr unsigned int kSpuMainVolCurL = 0x1B8U;
+constexpr unsigned int kSpuMainVolCurR = 0x1BAU;
+constexpr unsigned short kSpuMaxVol = 0x3FFFU;
+constexpr unsigned short kSpuCdAudioEnable = 0xC001U;
 
 class CKernelCdEventSink final : public IEventSink
 {
@@ -116,7 +128,7 @@ std::uint64_t CdDrive::SeekCycles(std::uint32_t from_lba, std::uint32_t to_lba) 
         return 0x10000ULL;
     }
     constexpr std::uint64_t kDiscSectors = 333'000ULL;
-    return 677'376ULL + ((std::min(delta, kDiscSectors) * 15'240'960ULL) / kDiscSectors);
+    return kSeekBaseCycles + ((std::min(delta, kDiscSectors) * kSeekSpanCycles) / kDiscSectors);
 }
 
 std::uint64_t CdDrive::CyclesPerVBlank(bool is_pal) noexcept
@@ -531,7 +543,7 @@ int CdDrive::ExecuteDelayedCommand(std::uint8_t raw_command, std::uint8_t* resul
         StopReading();
         m_motor = false;
         m_last_speed_2x = false;
-        delay += was_motor ? 13'863'626ULL : 0x18A6ULL;
+        delay += was_motor ? kStopSpinningCycles : 0x18A6ULL;
         break;
     case CdlPause:
         StopReading();
@@ -839,7 +851,8 @@ extern "C"
             while (drive.Sync(result) == CdlNoIntr && drive.PendingCommandCycles() != 0U)
             {
                 if (psx::IsInGameFiber() &&
-                    drive.PendingCommandCycles() >= psx::kCyclesPerVBlankNtsc)
+                    drive.PendingCommandCycles() >=
+                        psx::CdDrive::CyclesPerVBlank(psx::ActiveConsole()->events.IsPal()))
                 {
                     psx::YieldOneVBlank();
                 }
@@ -910,14 +923,15 @@ extern "C"
     int CD_initvol(void)
     {
         CdlATV volume = {128, 0, 128, 0};
-        if (PsxBackend_SpuRead(0x1B8U) == 0 && PsxBackend_SpuRead(0x1BAU) == 0)
+        if (PsxBackend_SpuRead(psx::kSpuMainVolCurL) == 0 &&
+            PsxBackend_SpuRead(psx::kSpuMainVolCurR) == 0)
         {
-            PsxBackend_SpuWrite(0x180U, 0x3FFFU);
-            PsxBackend_SpuWrite(0x182U, 0x3FFFU);
+            PsxBackend_SpuWrite(psx::kSpuMainVolL, psx::kSpuMaxVol);
+            PsxBackend_SpuWrite(psx::kSpuMainVolR, psx::kSpuMaxVol);
         }
-        PsxBackend_SpuWrite(0x1B0U, 0x3FFFU);
-        PsxBackend_SpuWrite(0x1B2U, 0x3FFFU);
-        PsxBackend_SpuWrite(0x1AAU, 0xC001U);
+        PsxBackend_SpuWrite(psx::kSpuCdVolL, psx::kSpuMaxVol);
+        PsxBackend_SpuWrite(psx::kSpuCdVolR, psx::kSpuMaxVol);
+        PsxBackend_SpuWrite(psx::kSpuControl, psx::kSpuCdAudioEnable);
         return CD_vol(&volume);
     }
 

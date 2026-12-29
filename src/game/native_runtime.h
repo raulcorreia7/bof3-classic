@@ -1,6 +1,6 @@
 #pragma once
 
-#include "runtime/images.h"
+#include "runtime/game.h"
 #include "runtime/overlay_registry.h"
 
 #include <cstdint>

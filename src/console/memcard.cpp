@@ -973,14 +973,14 @@ std::uint32_t MemoryCards::Lseek(int fd, std::uint32_t offset, int flag)
     return file->offset;
 }
 
-std::filesystem::path ResolveSaveDir(const std::filesystem::path& settings_dir, bool headless)
+std::filesystem::path ResolveSaveDir(const std::filesystem::path& settings_dir)
 {
     if (const char* env_dir = core::GetEnv("BOF3_SAVE_DIR");
         env_dir != nullptr && env_dir[0] != '\0')
     {
         return {env_dir};
     }
-    return (headless || settings_dir.empty()) ? std::filesystem::path{} : (settings_dir / "saves");
+    return settings_dir.empty() ? std::filesystem::path{} : (settings_dir / "saves");
 }
 
 void ConfigureMemCards(const std::filesystem::path& save_dir)

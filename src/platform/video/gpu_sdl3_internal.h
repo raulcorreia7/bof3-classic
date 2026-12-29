@@ -1,13 +1,10 @@
 #pragma once
 
-#include "base/math.h"
-#include "base/raii.h"
 #include "console/gpu/video.h"
 
+#include "platform/video/sdl_video_internal.h"
 #include "platform/video/video.h"
-#include <SDL3/SDL_error.h>
 #include <SDL3/SDL_gpu.h>
-#include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_video.h>
 
@@ -17,15 +14,68 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 
 namespace host
 {
 namespace gpu_detail
 {
+
+template <typename Owner, typename T, void (*ReleaseFn)(Owner*, T*)> class BoundHandle
+{
+public:
+    constexpr BoundHandle() noexcept = default;
+
+    constexpr BoundHandle(Owner* owner, T* handle) noexcept
+        : m_owner(handle != nullptr ? owner : nullptr), m_handle(handle)
+    {
+    }
+
+    BoundHandle(BoundHandle&& other) noexcept
+        : m_owner(std::exchange(other.m_owner, nullptr)),
+          m_handle(std::exchange(other.m_handle, nullptr))
+    {
+    }
+
+    BoundHandle& operator=(BoundHandle&& other) noexcept
+    {
+        if (this != &other)
+        {
+            Reset();
+            m_owner = std::exchange(other.m_owner, nullptr);
+            m_handle = std::exchange(other.m_handle, nullptr);
+        }
+        return *this;
+    }
+
+    BoundHandle(const BoundHandle&) = delete;
+    BoundHandle& operator=(const BoundHandle&) = delete;
+
+    ~BoundHandle() noexcept { Reset(); }
+
+    void Reset(Owner* owner = nullptr, T* handle = nullptr) noexcept
+    {
+        if (m_owner != nullptr && m_handle != nullptr)
+        {
+            ReleaseFn(m_owner, m_handle);
+        }
+        m_owner = handle != nullptr ? owner : nullptr;
+        m_handle = handle;
+    }
+
+    [[nodiscard]] T* Get() const noexcept { return m_handle; }
+
+    explicit operator bool() const noexcept { return m_handle != nullptr; }
+
+private:
+    Owner* m_owner = nullptr;
+    T* m_handle = nullptr;
+};
 
 struct GpuDeviceDeleter
 {
@@ -38,17 +88,16 @@ struct GpuDeviceDeleter
     }
 };
 
-using GpuDeviceHandle = core::UniqueHandle<SDL_GPUDevice, GpuDeviceDeleter>;
-using GpuTextureHandle = core::BoundHandle<SDL_GPUDevice, SDL_GPUTexture, SDL_ReleaseGPUTexture>;
-using GpuBufferHandle = core::BoundHandle<SDL_GPUDevice, SDL_GPUBuffer, SDL_ReleaseGPUBuffer>;
+using GpuDeviceHandle = std::unique_ptr<SDL_GPUDevice, GpuDeviceDeleter>;
+using GpuTextureHandle = BoundHandle<SDL_GPUDevice, SDL_GPUTexture, SDL_ReleaseGPUTexture>;
+using GpuBufferHandle = BoundHandle<SDL_GPUDevice, SDL_GPUBuffer, SDL_ReleaseGPUBuffer>;
 using GpuTransferBufferHandle =
-    core::BoundHandle<SDL_GPUDevice, SDL_GPUTransferBuffer, SDL_ReleaseGPUTransferBuffer>;
+    BoundHandle<SDL_GPUDevice, SDL_GPUTransferBuffer, SDL_ReleaseGPUTransferBuffer>;
 using GpuPipelineHandle =
-    core::BoundHandle<SDL_GPUDevice, SDL_GPUGraphicsPipeline, SDL_ReleaseGPUGraphicsPipeline>;
-using GpuSamplerHandle = core::BoundHandle<SDL_GPUDevice, SDL_GPUSampler, SDL_ReleaseGPUSampler>;
-using GpuFenceHandle = core::BoundHandle<SDL_GPUDevice, SDL_GPUFence, SDL_ReleaseGPUFence>;
-using GpuWindowClaimHandle =
-    core::BoundHandle<SDL_GPUDevice, SDL_Window, SDL_ReleaseWindowFromGPUDevice>;
+    BoundHandle<SDL_GPUDevice, SDL_GPUGraphicsPipeline, SDL_ReleaseGPUGraphicsPipeline>;
+using GpuSamplerHandle = BoundHandle<SDL_GPUDevice, SDL_GPUSampler, SDL_ReleaseGPUSampler>;
+using GpuFenceHandle = BoundHandle<SDL_GPUDevice, SDL_GPUFence, SDL_ReleaseGPUFence>;
+using GpuWindowClaimHandle = BoundHandle<SDL_GPUDevice, SDL_Window, SDL_ReleaseWindowFromGPUDevice>;
 
 inline constexpr int kVramWidth = 1024;
 inline constexpr int kVramHeight = 512;
@@ -111,82 +160,11 @@ struct QuadDesc
     bool raw_vram = false;
 };
 
-enum class SurfaceLifecycleState : std::uint8_t
+enum class SurfaceState : std::uint8_t
 {
     Active = 0,
-    Backgrounded = 1,
-    ResumePending = 2,
-};
-
-// Destruction order matters: device and window_claim must outlive all GPU resources below them.
-struct GpuContext
-{
-    SDL_Window* window = nullptr;
-    GpuDeviceHandle device;
-    GpuWindowClaimHandle window_claim;
-    bool swapchain_acquire_warned = false;
-    std::atomic<SurfaceLifecycleState> surface_lifecycle{SurfaceLifecycleState::Active};
-
-    GpuTextureHandle vram_1x;
-    GpuTextureHandle vram_sample;
-    GpuSamplerHandle sampler;
-    GpuBufferHandle vbuf;
-    GpuBufferHandle ibuf;
-    GpuTransferBufferHandle vtx_transfer;
-    GpuTransferBufferHandle upload_transfer;
-    GpuTransferBufferHandle download_transfer;
-    std::uint32_t upload_used = 0U;
-    bool upload_needs_cycle = true;
-    std::uint32_t vtx_transfer_used = 0U;
-    bool vtx_transfer_cycle = true;
-    std::uint32_t vbuf_used = 0U;
-    bool vbuf_cycle = true;
-    std::uint32_t ibuf_used = 0U;
-    bool ibuf_cycle = true;
-    std::uint32_t batch_vbuf_offset = 0U;
-    std::uint32_t batch_ibuf_offset = 0U;
-    GpuPipelineHandle psx_pipe;
-    GpuPipelineHandle present_pipe;
-    SDL_GPUTextureFormat present_pipe_format = SDL_GPU_TEXTUREFORMAT_INVALID;
-    SDL_GPUCommandBuffer* cmd = nullptr;
-    GpuFenceHandle headless_fence;
-
-    std::array<GpuVertex, kMaxVertices> vertices{};
-    std::array<std::uint16_t, kMaxIndices> indices{};
-    std::size_t vertex_count = 0U;
-    std::size_t index_count = 0U;
-    bool batch_has_texture = false;
-    bool batch_has_semitrans = false;
-    VramTileMask pending_tiles{};
-    VramTileMask batch_sample_tiles{};
-    VramTileMask vram_dirty_tiles{};
-
-    std::uint16_t cur_tpage = 0U;
-    std::uint32_t cur_twin = kDefaultTwin;
-    bool tex_flip_x = false;
-    bool tex_flip_y = false;
-    bool dither_flag = false;
-    bool set_mask = false;
-    bool check_mask = false;
-
-    bool disp_on = false;
-    bool display_rgb24 = false;
-    bool display_pal = false;
-    int disp_x = 0;
-    int disp_y = 0;
-    int disp_w = 256;
-    int disp_h = 240;
-    int disp_horiz = 256;
-    int disp_v_lines = 240;
-    int draw_offset_x = 0;
-    int draw_offset_y = 0;
-    int area_start_x = 0;
-    int area_start_y = 0;
-    int area_end_x = kVramWidth - 1;
-    int area_end_y = kVramHeight - 1;
-    SDL_Rect scissor{0, 0, kVramWidth, kVramHeight};
-
-    std::optional<SDL_GPUPresentMode> applied_present_mode;
+    Lost = 1,
+    RestorePending = 2,
 };
 
 inline constexpr std::uint32_t kVbufBatchBytes =
@@ -205,70 +183,93 @@ inline Uint32 AlignRingBytes(Uint32 bytes) noexcept
     return (bytes + kGpuRingAlign - 1U) & ~(kGpuRingAlign - 1U);
 }
 
-inline void AllocGpuRingSlot(Uint32 bytes, Uint32 capacity, Uint32& used, bool& needs_cycle,
-                             Uint32& out_offset, bool& out_cycle) noexcept
+struct RingAlloc
 {
-    Uint32 offset = AlignRingBytes(used);
-    bool cycle = needs_cycle;
-    if (cycle || offset + bytes > capacity)
+    Uint32 offset = 0U;
+    bool cycle = true;
+};
+
+struct RingCursor
+{
+    Uint32 used = 0U;
+    bool needs_cycle = true;
+
+    void Reset() noexcept
     {
-        offset = 0U;
-        cycle = true;
+        used = 0U;
+        needs_cycle = true;
     }
-    used = offset + bytes;
-    needs_cycle = false;
-    out_offset = offset;
-    out_cycle = cycle;
-}
+
+    [[nodiscard]] RingAlloc Alloc(Uint32 bytes, Uint32 capacity) noexcept
+    {
+        Uint32 offset = AlignRingBytes(used);
+        bool cycle = needs_cycle;
+        if (cycle || offset + bytes > capacity)
+        {
+            offset = 0U;
+            cycle = true;
+        }
+        used = offset + bytes;
+        needs_cycle = false;
+        return {offset, cycle};
+    }
+};
 
 inline SDL_Rect ClampToVram(const SDL_Rect& r) noexcept
 {
-    const int x0 = core::Clamp(r.x, 0, kVramWidth);
-    const int y0 = core::Clamp(r.y, 0, kVramHeight);
-    return {x0, y0, core::Clamp(r.x + r.w, x0, kVramWidth) - x0,
-            core::Clamp(r.y + r.h, y0, kVramHeight) - y0};
+    const int x0 = std::clamp(r.x, 0, kVramWidth);
+    const int y0 = std::clamp(r.y, 0, kVramHeight);
+    return {x0, y0, std::clamp(r.x + r.w, x0, kVramWidth) - x0,
+            std::clamp(r.y + r.h, y0, kVramHeight) - y0};
 }
 
 inline std::uint64_t VramTileRowMask(int x0, int x1) noexcept
 {
-    const int t0 = core::Clamp(x0 >> kVramTileShift, 0, kVramTileCols - 1);
-    const int t1 = core::Clamp((x1 - 1) >> kVramTileShift, t0, kVramTileCols - 1);
+    const int t0 = std::clamp(x0 >> kVramTileShift, 0, kVramTileCols - 1);
+    const int t1 = std::clamp((x1 - 1) >> kVramTileShift, t0, kVramTileCols - 1);
     const int count = t1 - t0 + 1;
     return count >= kVramTileCols
                ? ~0ULL
                : (((1ULL << static_cast<unsigned>(count)) - 1ULL) << static_cast<unsigned>(t0));
 }
 
-inline void MarkTileBits(VramTileMask& tiles, const SDL_Rect& area) noexcept
-{
-    const SDL_Rect c = ClampToVram(area);
-    if (c.w <= 0 || c.h <= 0)
-    {
-        return;
-    }
-    const std::uint64_t mask = VramTileRowMask(c.x, c.x + c.w);
-    for (int row = c.y >> kVramTileShift; row <= (c.y + c.h - 1) >> kVramTileShift; ++row)
-    {
-        tiles[static_cast<std::size_t>(row)] |= mask;
-    }
-}
-
-inline bool OverlapsTileBits(const VramTileMask& tiles, const SDL_Rect& area) noexcept
+inline bool ApplyTileMask(VramTileMask* write_tiles, const VramTileMask* read_tiles,
+                          const SDL_Rect& area, bool wrap_x = false) noexcept
 {
     const SDL_Rect c = ClampToVram(area);
     if (c.w <= 0 || c.h <= 0)
     {
         return false;
     }
-    const std::uint64_t mask = VramTileRowMask(c.x, c.x + c.w);
+    std::uint64_t mask = VramTileRowMask(c.x, c.x + c.w);
+    if (wrap_x && area.x + area.w > kVramWidth)
+    {
+        mask |= VramTileRowMask(0, std::min(area.x + area.w - kVramWidth, kVramWidth));
+    }
     for (int row = c.y >> kVramTileShift; row <= (c.y + c.h - 1) >> kVramTileShift; ++row)
     {
-        if ((tiles[static_cast<std::size_t>(row)] & mask) != 0ULL)
+        const auto idx = static_cast<std::size_t>(row);
+        if (write_tiles != nullptr)
+        {
+            (*write_tiles)[idx] |= mask;
+        }
+        if (read_tiles != nullptr && ((*read_tiles)[idx] & mask) != 0ULL)
         {
             return true;
         }
     }
     return false;
+}
+
+inline void MarkTileBits(VramTileMask& tiles, const SDL_Rect& area, bool wrap_x = false) noexcept
+{
+    (void)ApplyTileMask(&tiles, nullptr, area, wrap_x);
+}
+
+inline bool OverlapsTileBits(const VramTileMask& tiles, const SDL_Rect& area,
+                             bool wrap_x = false) noexcept
+{
+    return ApplyTileMask(nullptr, &tiles, area, wrap_x);
 }
 
 inline SDL_Rect TileMaskBounds(const VramTileMask& tiles) noexcept
@@ -308,43 +309,47 @@ public:
     VulkanVideo(VulkanVideo&&) = delete;
     VulkanVideo& operator=(VulkanVideo&&) = delete;
 
-    [[nodiscard]] bool Init(const VideoInitOptions& options, std::string& error_out);
-    void Present(bool flush_pending = true) override;
+    [[nodiscard]] bool Init(SDL_Window* window, bool gpu_debug, std::string& error_out);
+    void Present(bool flush = true) override;
 
     [[nodiscard]] std::string_view RendererName() const noexcept override { return "vulkan"; }
 
-    void OnDisplayChanged() override;
-    void OnBeforeSurfaceChange() override;
-
-    void OnLifecycle(bool in_background) noexcept override
+    [[nodiscard]] bool IsDriverVsyncActive() const noexcept override
     {
-        m_gpu.surface_lifecycle.store(in_background
-                                          ? gpu_detail::SurfaceLifecycleState::Backgrounded
-                                          : gpu_detail::SurfaceLifecycleState::ResumePending,
-                                      std::memory_order_release);
+        return m_applied_present_mode == SDL_GPU_PRESENTMODE_VSYNC;
+    }
+
+    void OnSurfaceLost() noexcept override
+    {
+        m_surface_state.store(gpu_detail::SurfaceState::Lost, std::memory_order_release);
+    }
+
+    void OnSurfaceRestored() noexcept override
+    {
+        m_surface_state.store(gpu_detail::SurfaceState::RestorePending, std::memory_order_release);
     }
 
     void Reset() override;
     void HardReset() override;
 
-    void DisplayEnable(bool on) override { m_gpu.disp_on = on; }
+    void DisplayEnable(bool on) override { m_disp_on = on; }
 
     void DisplayArea(unsigned int x, unsigned int y) override
     {
-        m_gpu.disp_x = static_cast<int>(x);
-        m_gpu.disp_y = static_cast<int>(y);
+        m_disp_x = static_cast<int>(x);
+        m_disp_y = static_cast<int>(y);
     }
 
     void DisplayHorizontalRange(unsigned int start, unsigned int end) override
     {
-        m_gpu.disp_horiz = static_cast<int>(end - start) / 10;
+        m_disp_horiz = static_cast<int>(end - start) / 10;
     }
 
     void DisplayVerticalRange(unsigned int start, unsigned int end) override
     {
         if (end > start)
         {
-            m_gpu.disp_v_lines = static_cast<int>(end - start);
+            m_disp_v_lines = static_cast<int>(end - start);
         }
     }
 
@@ -369,19 +374,16 @@ public:
 
     [[nodiscard]] psx::FrameInfo GetFrameInfo() const override
     {
-        return {m_gpu.disp_x,
-                m_gpu.disp_y,
-                m_gpu.disp_w,
-                m_gpu.disp_h,
-                m_gpu.display_rgb24,
-                m_gpu.disp_on,
-                0U};
+        return {m_disp_x, m_disp_y, m_disp_w, m_disp_h, m_display_rgb24, m_disp_on, 0U};
     }
 
 private:
     [[nodiscard]] SDL_GPUCommandBuffer* AcquireCmd();
+    void ResetSubmittedCmd() noexcept;
     void SubmitCmd();
     void ConfigureVSync();
+    void EnsurePresentPipeline(SDL_GPUTextureFormat fmt);
+    void ResetBatchBuffer() noexcept;
     void FlushBatch(bool is_clear);
     void EmitQuad(const gpu_detail::QuadDesc& q);
     void AppendVertices(const gpu_detail::GpuVertex* verts, std::size_t n_verts,
@@ -389,9 +391,68 @@ private:
                         const SDL_Rect& box, std::uint16_t tpage = 0U, std::uint16_t clut = 0U);
     void FlushForHazard(bool is_textured, bool is_semi, std::uint16_t tpage, std::uint16_t clut,
                         const SDL_Rect& box, std::size_t need_verts, std::size_t need_indices);
+    [[nodiscard]] SDL_Rect ClipVertexBounds(const gpu_detail::GpuVertex* verts,
+                                            std::size_t count) const noexcept;
     void UpdateScissor();
 
-    gpu_detail::GpuContext m_gpu;
+    // Destruction order matters: m_device and m_window_claim must outlive all GPU resources below.
+    SDL_Window* m_window = nullptr;
+    gpu_detail::GpuDeviceHandle m_device;
+    gpu_detail::GpuWindowClaimHandle m_window_claim;
+    gpu_detail::GpuTextureHandle m_vram_1x;
+    gpu_detail::GpuTextureHandle m_vram_sample;
+    gpu_detail::GpuSamplerHandle m_sampler;
+    gpu_detail::GpuBufferHandle m_vbuf;
+    gpu_detail::GpuBufferHandle m_ibuf;
+    gpu_detail::GpuTransferBufferHandle m_vtx_transfer;
+    gpu_detail::GpuTransferBufferHandle m_upload_transfer;
+    gpu_detail::GpuTransferBufferHandle m_download_transfer;
+    gpu_detail::GpuPipelineHandle m_psx_pipe;
+    gpu_detail::GpuPipelineHandle m_present_pipe;
+    SDL_GPUTextureFormat m_present_pipe_format = SDL_GPU_TEXTUREFORMAT_INVALID;
+    SDL_GPUCommandBuffer* m_cmd = nullptr;
+    gpu_detail::RingCursor m_upload_ring{};
+    gpu_detail::RingCursor m_vtx_transfer_ring{};
+    gpu_detail::RingCursor m_vbuf_ring{};
+    gpu_detail::RingCursor m_ibuf_ring{};
+    std::atomic<gpu_detail::SurfaceState> m_surface_state{gpu_detail::SurfaceState::Active};
+    std::optional<SDL_GPUPresentMode> m_applied_present_mode;
+    bool m_swapchain_acquire_warned = false;
+
+    std::array<gpu_detail::GpuVertex, gpu_detail::kMaxVertices> m_vertices{};
+    std::array<std::uint16_t, gpu_detail::kMaxIndices> m_indices{};
+    std::size_t m_vertex_count = 0U;
+    std::size_t m_index_count = 0U;
+    bool m_batch_has_texture = false;
+    bool m_batch_has_semitrans = false;
+    gpu_detail::VramTileMask m_pending_tiles{};
+    gpu_detail::VramTileMask m_batch_sample_tiles{};
+    gpu_detail::VramTileMask m_vram_dirty_tiles{};
+
+    std::uint16_t m_cur_tpage = 0U;
+    std::uint32_t m_cur_twin = gpu_detail::kDefaultTwin;
+    bool m_tex_flip_x = false;
+    bool m_tex_flip_y = false;
+    bool m_dither_flag = false;
+    bool m_set_mask = false;
+    bool m_check_mask = false;
+
+    bool m_disp_on = false;
+    bool m_display_rgb24 = false;
+    bool m_display_pal = false;
+    int m_disp_x = 0;
+    int m_disp_y = 0;
+    int m_disp_w = 256;
+    int m_disp_h = 240;
+    int m_disp_horiz = 256;
+    int m_disp_v_lines = 240;
+    int m_draw_offset_x = 0;
+    int m_draw_offset_y = 0;
+    int m_area_start_x = 0;
+    int m_area_start_y = 0;
+    int m_area_end_x = gpu_detail::kVramWidth - 1;
+    int m_area_end_y = gpu_detail::kVramHeight - 1;
+    SDL_Rect m_scissor{0, 0, gpu_detail::kVramWidth, gpu_detail::kVramHeight};
 };
 
 }

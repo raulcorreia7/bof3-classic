@@ -1,5 +1,4 @@
 #include "base/bits.h"
-#include "base/math.h"
 #include "console/gpu/video.h"
 #include "console/kernel/vsync.h"
 #include "console/psyq/libetc.h"
@@ -11,7 +10,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <utility>
 
 namespace
@@ -44,7 +42,6 @@ constexpr std::uint8_t kOpMaskBit = 0xE6U;
 
 constexpr std::uint32_t kAreaCoordMask = 0x3FFU;
 constexpr std::uint32_t kHalfMask = 0xFFFFU;
-constexpr std::size_t kMaxPendingStoreTracking = 64U;
 
 constexpr std::uint32_t Gp0Op(std::uint8_t op) noexcept
 {
@@ -56,18 +53,9 @@ std::uint32_t RectPixels(int w, int h) noexcept
     return static_cast<std::uint32_t>(std::max(0, w) * std::max(0, h));
 }
 
-struct PendingStoreRange
-{
-    const std::uint8_t* ptr = nullptr;
-    std::size_t bytes = 0;
-};
-
 using DrawSyncCbFn = void (*)();
 DrawSyncCbFn s_draw_sync_cb = nullptr;
 psx::IVideo* s_active_video = nullptr;
-std::array<PendingStoreRange, kMaxPendingStoreTracking> s_pending_stores{};
-std::size_t s_pending_store_count = 0U;
-bool s_gpu_busy = false;
 
 psx::VideoRect ToVideoRect(const RECT& r) noexcept
 {
@@ -147,36 +135,6 @@ std::uint32_t EncodeDrawEnvWords(const DRAWENV& env, std::uint32_t* out) noexcep
         out[count++] = PackXY(c.w, c.h);
     }
     return count;
-}
-
-void SyncPendingStores()
-{
-    if (psx::IVideo* video = psx::ActiveVideo())
-    {
-        video->ExequeSync();
-    }
-    s_pending_store_count = 0U;
-}
-
-std::size_t TransferBytes(const RECT& rect) noexcept
-{
-    return ((static_cast<std::size_t>(RectPixels(rect.w, rect.h)) + 1U) & ~std::size_t{1U}) *
-           sizeof(std::uint16_t);
-}
-
-bool OverlapsPendingStore(const RECT& rect, const std::uint32_t* data) noexcept
-{
-    const auto* p = reinterpret_cast<const std::uint8_t*>(data);
-    const std::size_t bytes = TransferBytes(rect);
-    for (std::size_t i = 0; i < s_pending_store_count; ++i)
-    {
-        const PendingStoreRange& r = s_pending_stores[i];
-        if (p < r.ptr + r.bytes && r.ptr < p + bytes)
-        {
-            return true;
-        }
-    }
-    return false;
 }
 
 psx::VideoTexpageMode DecodeTexpageMode(std::uint32_t op) noexcept
@@ -274,7 +232,6 @@ void DispatchGp0Words(psx::IVideo* video, const std::uint32_t* words, std::uint3
     {
         return;
     }
-    s_gpu_busy = true;
     for (std::uint32_t i = 0U; i < count;)
     {
         i += DispatchGp0Command(*video, words + i, count - i);
@@ -287,11 +244,11 @@ void ApplyDisplayRanges(psx::IVideo& video, const DISPENV& env, bool is_pal)
     int v_start = env.screen.y + (is_pal ? 0x13 : 0x10);
     int h_end = h_start + (env.screen.w != 0 ? (env.screen.w * 10) : 2560);
     int v_end = v_start + (env.screen.h != 0 ? env.screen.h : 240);
-    h_start = core::Clamp(h_start, 500, 3290);
-    h_end = core::Clamp(h_end, h_start + 0x50, 3290);
+    h_start = std::clamp(h_start, 500, 3290);
+    h_end = std::clamp(h_end, h_start + 0x50, 3290);
     const int v_max = is_pal ? 310 : 256;
-    v_start = core::Clamp(v_start, 0x10, v_max);
-    v_end = core::Clamp(v_end, v_start + 2, v_max + 2);
+    v_start = std::clamp(v_start, 0x10, v_max);
+    v_end = std::clamp(v_end, v_start + 2, v_max + 2);
     video.DisplayHorizontalRange(static_cast<unsigned int>(h_start),
                                  static_cast<unsigned int>(h_end));
     video.DisplayVerticalRange(static_cast<unsigned int>(v_start),
@@ -359,9 +316,6 @@ IVideo* SetActiveVideo(IVideo* video) noexcept
 void ResetGpuGlobals() noexcept
 {
     s_draw_sync_cb = nullptr;
-    s_pending_stores.fill({});
-    s_pending_store_count = 0U;
-    s_gpu_busy = false;
 }
 
 }
@@ -374,13 +328,8 @@ extern "C"
         if (psx::IVideo* video = psx::ActiveVideo())
         {
             video->FlushBuffer();
-        }
-        SyncPendingStores();
-        s_gpu_busy = false;
-        const int kind = mode & 7;
-        if (kind == 0 || kind == 3 || kind == 5)
-        {
-            if (psx::IVideo* video = psx::ActiveVideo())
+            const int kind = mode & 7;
+            if (kind == 0 || kind == 3 || kind == 5)
             {
                 video->Reset();
             }
@@ -409,9 +358,9 @@ extern "C"
         }
         RECT clamped = *rect;
         clamped.w = static_cast<std::int16_t>(
-            core::Clamp<int>(clamped.w, 0, static_cast<int>(psx::kCanonicalVramWidth) - 1));
+            std::clamp<int>(clamped.w, 0, static_cast<int>(psx::kCanonicalVramWidth)));
         clamped.h = static_cast<std::int16_t>(
-            core::Clamp<int>(clamped.h, 0, static_cast<int>(psx::kCanonicalVramHeight) - 1));
+            std::clamp<int>(clamped.h, 0, static_cast<int>(psx::kCanonicalVramHeight)));
         if (psx::IVideo* video = psx::ActiveVideo())
         {
             psx::NoteGpuCycles(RectPixels(clamped.w, clamped.h) / 2U);
@@ -429,10 +378,6 @@ extern "C"
         if (psx::IVideo* video = psx::ActiveVideo())
         {
             video->FlushBuffer();
-            if (OverlapsPendingStore(*rect, p))
-            {
-                SyncPendingStores();
-            }
             psx::NoteGpuCycles(RectPixels(rect->w, rect->h));
             video->LoadImage(ToVideoRect(*rect), p);
         }
@@ -448,18 +393,8 @@ extern "C"
         if (psx::IVideo* video = psx::ActiveVideo())
         {
             video->FlushBuffer();
-            if (s_pending_store_count == s_pending_stores.size())
-            {
-                SyncPendingStores();
-            }
             psx::NoteGpuCycles(RectPixels(rect->w, rect->h));
             video->StoreImage(ToVideoRect(*rect), p);
-            s_pending_stores[s_pending_store_count++] = {reinterpret_cast<const std::uint8_t*>(p),
-                                                         TransferBytes(*rect)};
-            if (!s_gpu_busy)
-            {
-                SyncPendingStores();
-            }
         }
         return 0;
     }
@@ -542,8 +477,6 @@ extern "C"
         {
             video->FlushBuffer();
         }
-        SyncPendingStores();
-        s_gpu_busy = false;
         if (mode == 0 && s_draw_sync_cb != nullptr)
         {
             s_draw_sync_cb();

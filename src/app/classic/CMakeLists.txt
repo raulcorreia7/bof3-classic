@@ -7,7 +7,7 @@ target_sources(
     PUBLIC
         FILE_SET HEADERS
         BASE_DIRS "${PROJECT_SOURCE_DIR}/src"
-        FILES config.h build_info.h
+        FILES config.h build_info.h pacer.h
 )
 set_source_files_properties(
     build_info.cpp
@@ -130,7 +130,7 @@ if(BUILD_TESTING)
     add_executable(classic_game_module_test "${PROJECT_SOURCE_DIR}/tests/runtime/game_module_test.cpp")
     bof3_disable_ipo(classic_game_module_test)
     set_target_properties(classic_game_module_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
-    target_link_libraries(classic_game_module_test PRIVATE bof3_machine bof3_classic_io ${_classic_psx_link} SDL3::SDL3 bof3_warnings)
+    target_link_libraries(classic_game_module_test PRIVATE bof3_machine ${_classic_psx_link} bof3_warnings)
     target_link_options(classic_game_module_test PRIVATE ${_classic_link_args})
     bof3_reuse_pch(bof3_stl_pch classic_game_module_test)
     add_test(

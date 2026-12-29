@@ -1,7 +1,5 @@
 #pragma once
 
-#include "base/math.h"
-
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>

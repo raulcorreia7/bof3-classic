@@ -4,15 +4,8 @@ layout(location = 0) in vec4 vertexColor;
 layout(location = 1) in vec2 rawUV;
 layout(location = 2) flat in uint tpage;
 layout(location = 3) flat in uint clut;
-layout(location = 4) flat in uint textureMode;
-layout(location = 5) flat in uint subPixelMask;
-layout(location = 6) flat in uint texelShift;
-layout(location = 7) flat in uint indexShift;
-layout(location = 8) flat in uint indexMask;
-layout(location = 9) flat in uint dither;
-layout(location = 10) flat in ivec2 pageBase;
-layout(location = 11) flat in uvec4 texWindow;
-layout(location = 12) flat in ivec4 uvBounds;
+layout(location = 4) flat in uvec4 texWindow;
+layout(location = 5) flat in ivec4 uvBounds;
 
 layout(set = 2, binding = 0) uniform sampler2D texVram;
 
@@ -50,13 +43,19 @@ uvec2 resolveTexelAt(ivec2 coord)
     return (wrapped & texWindow.xy) | texWindow.zw;
 }
 
-vec4 fetchTexelAt(ivec2 coord)
+vec4 fetchTexelAt(ivec2 coord, uint textureMode)
 {
+    ivec2 pageBase = ivec2(int(tpage & 0xFu) * 64, int((tpage >> 4u) & 1u) * 256);
     ivec2 texel = ivec2(resolveTexelAt(coord));
     if (textureMode == 1u)
     {
         return texelFetch(texVram, wrapVram(pageBase + texel), 0);
     }
+    bool is8bpp = (tpage & 0x80u) != 0u;
+    uint subPixelMask = is8bpp ? 1u : 3u;
+    uint texelShift = is8bpp ? 1u : 2u;
+    uint indexShift = is8bpp ? 8u : 4u;
+    uint indexMask = is8bpp ? 0xFFu : 0xFu;
     uint subPixel = uint(texel.x) & subPixelMask;
     ivec2 texelPos = ivec2(texel.x >> texelShift, texel.y);
     uint word16 = rgb5551ToU16(texelFetch(texVram, wrapVram(pageBase + texelPos), 0));
@@ -67,12 +66,13 @@ vec4 fetchTexelAt(ivec2 coord)
 
 void main()
 {
+    uint textureMode = (tpage & 0x8000u) != 0u ? 0u : ((tpage & 0x180u) >= 0x100u ? 1u : 2u);
     vec4 texColor = vec4(1.0, 1.0, 1.0, 0.0);
     if (textureMode != 0u)
     {
         bool isPoly = (tpage & 0x2000u) != 0u;
         vec2 stableUV = isPoly ? (rawUV + vec2(0.5 + 1.0 / 4096.0)) : (rawUV + vec2(1.0 / 512.0));
-        texColor = fetchTexelAt(ivec2(floor(stableUV)));
+        texColor = fetchTexelAt(ivec2(floor(stableUV)), textureMode);
         if (rgb5551ToU16(texColor) == 0u)
         {
             discard;
@@ -91,7 +91,7 @@ void main()
         rgb8 = min((tex5 * col8) >> 4, ivec3(255));
     }
 
-    if ((dither & 1u) != 0u)
+    if ((tpage & 0x4000u) != 0u)
     {
         int dx = int(gl_FragCoord.x) & 3;
         int dy = int(gl_FragCoord.y) & 3;

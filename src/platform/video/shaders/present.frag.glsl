@@ -7,7 +7,7 @@ layout(set = 2, binding = 0) uniform sampler2D texSrc;
 layout(set = 3, binding = 0) uniform PresentUbo
 {
     vec4 srcRect;
-    vec4 texSize;
+    float rgb24Mode;
 };
 
 layout(location = 0) out vec4 FragColor;
@@ -27,7 +27,7 @@ void main()
     ivec2 maxRel = max(ivec2(srcRect.zw) - ivec2(1), ivec2(0));
     ivec2 rel = clamp(ivec2(floor(vUv * srcRect.zw)), ivec2(0), maxRel);
 
-    if (texSize.z > 0.5)
+    if (rgb24Mode > 0.5)
     {
         int byteBase = rel.x * 3;
         int wordOff = byteBase >> 1;

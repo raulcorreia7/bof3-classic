@@ -1,7 +1,5 @@
 #pragma once
 
-#include "console/spu/audio.h"
-
 #include <atomic>
 #include <cstdint>
 #include <span>
@@ -13,49 +11,34 @@ namespace host
 
 [[nodiscard]] float ComputeAudioRateRatio(float queued_ms, float target_ms) noexcept;
 
-class IAudioOut
-{
-public:
-    virtual ~IAudioOut() = default;
-
-    virtual bool Open() = 0;
-    virtual void Close() = 0;
-    virtual void PushVBlank(std::span<const std::int16_t> stereo_samples, unsigned speed = 1U) = 0;
-    virtual void SetPaused(bool paused) = 0;
-    [[nodiscard]] virtual psx::AudioStats Stats() const = 0;
-};
-
-class AudioOut final : public IAudioOut
+class AudioOut
 {
 public:
     AudioOut() = default;
-    ~AudioOut() override;
+    ~AudioOut();
 
     AudioOut(const AudioOut&) = delete;
     AudioOut& operator=(const AudioOut&) = delete;
 
-    bool Open() override;
-    void Close() override;
-    void PushVBlank(std::span<const std::int16_t> stereo_samples, unsigned speed = 1U) override;
-    void SetPaused(bool paused) override;
-    [[nodiscard]] psx::AudioStats Stats() const override;
+    bool Open();
+    void Close();
+    void PushSamples(std::span<const std::int16_t> stereo_s16);
+    void SetPaused(bool paused) noexcept;
 
-    void HandleAppEvent(std::uint32_t event_type);
+    [[nodiscard]] float QueuedMs() const noexcept;
+    [[nodiscard]] float DrcRatio() const noexcept;
 
 private:
+    void PrimeSilence() noexcept;
+
     SDL_AudioStream* m_stream = nullptr;
-    bool m_event_watch_installed = false;
-    bool m_playback_started = false;
-    bool m_speed_muted = false;
-
-    float m_last_queued_ms = 0.0F;
-    float m_last_drc_ratio = 1.0F;
-    std::uint32_t m_underruns = 0U;
-    std::uint32_t m_overflows = 0U;
-
+    std::atomic<float> m_ewma_queued_ms{40.0F};
+    std::atomic<float> m_last_queued_ms{0.0F};
+    std::atomic<float> m_last_drc_ratio{1.0F};
+    std::atomic<std::uint32_t> m_fade_in_remaining{0U};
+    std::atomic<std::int16_t> m_last_l{0};
+    std::atomic<std::int16_t> m_last_r{0};
     std::atomic<bool> m_paused{false};
-    std::atomic<bool> m_in_background{false};
-    std::atomic<bool> m_resume_after_background{false};
 };
 
 }

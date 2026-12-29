@@ -13,14 +13,15 @@
 #include "console/psyq/_backend.h"
 #include "console/psyq/kernel.h"
 #include "console/psyq/libetc.h"
+#include "console/psyq/libgpu.h"
 #include "console/psyq/libgte.h"
 #include "console/spu/spu.h"
 
 #include "platform/audio/audio_out.h"
 #include "platform/input/pad_input.h"
+#include "platform/platform.h"
 #include "platform/video/psx_raster.h"
 #include "platform/video/video.h"
-#include "platform/window/host.h"
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_hints.h>
@@ -76,15 +77,17 @@ Options ParseArgs(std::initializer_list<std::string_view> args)
     return ParseOptions(static_cast<int>(argv.size()), argv.data());
 }
 
-void CheckGpuBasics(auto& gpu)
+std::uint16_t ReadVramPixel(psx::IVideo& gpu, std::int16_t x, std::int16_t y)
+{
+    std::uint32_t pair{};
+    gpu.StoreImage({x, y, 1, 1}, &pair);
+    return core::ReadLe16(reinterpret_cast<const std::uint8_t*>(&pair));
+}
+
+void CheckGpuBasics(psx::IVideo& gpu)
 {
     gpu.HardReset();
-    const auto pixel = [&gpu](std::int16_t x, std::int16_t y)
-    {
-        std::uint32_t pair{};
-        gpu.StoreImage({x, y, 1, 1}, &pair);
-        return core::ReadLe16(reinterpret_cast<const std::uint8_t*>(&pair));
-    };
+    const auto pixel = [&gpu](std::int16_t x, std::int16_t y) { return ReadVramPixel(gpu, x, y); };
 
     // Translucent quad shared diagonal must be blended exactly once.
     constexpr std::uint32_t kQuad[] = {0x2A0000F8, 0, 4, 0x40000, 0x40004};
@@ -126,7 +129,6 @@ void TestPlainConfigAndStrictCli()
                      "card1 = '/saves/slot1.mcr'\n"
                      "card2 = /saves/slot2.mcr\n"
                      "fullscreen = true\n"
-                     "retail_timing = yes\n"
                      "unknown_key = ignored\n",
                      cfg);
     CHECK(cfg.disc == std::filesystem::path("/games/bof3.cue"));
@@ -135,7 +137,6 @@ void TestPlainConfigAndStrictCli()
     CHECK(cfg.card1 == std::filesystem::path("/saves/slot1.mcr"));
     CHECK(cfg.card2 == std::filesystem::path("/saves/slot2.mcr"));
     CHECK(cfg.fullscreen);
-    CHECK(cfg.retail_timing);
 
     Config ren_cfg{};
     ParsePlainConfig("renderer = auto\n", ren_cfg);
@@ -154,8 +155,7 @@ void TestPlainConfigAndStrictCli()
     const Options all =
         ParseArgs({"bof3-classic", "--disc", "/games/bof3.cue", "-f", "--config",
                    "/etc/classic.cfg", "--save-dir", "/saves", "--card1", "/saves/1.mcr", "--card2",
-                   "/saves/2.mcr", "--retail-timing", "--game-module", "/lib/game.so", "--trace",
-                   "/tmp/trace.log", "--gpu-debug"});
+                   "/saves/2.mcr", "--game-module", "/lib/game.so", "--gpu-debug"});
     CHECK(!all.invalid);
     CHECK(all.disc == std::filesystem::path("/games/bof3.cue"));
     CHECK(all.fullscreen);
@@ -163,9 +163,7 @@ void TestPlainConfigAndStrictCli()
     CHECK(all.save_dir == std::filesystem::path("/saves"));
     CHECK(all.card1 == std::filesystem::path("/saves/1.mcr"));
     CHECK(all.card2 == std::filesystem::path("/saves/2.mcr"));
-    CHECK(all.retail_timing);
     CHECK(all.game_module == std::filesystem::path("/lib/game.so"));
-    CHECK(all.trace_path == std::filesystem::path("/tmp/trace.log"));
     CHECK(all.gpu_debug);
 
     CHECK(ParseArgs({"bof3-classic", "-v"}).version);
@@ -191,6 +189,8 @@ void TestPlainConfigAndStrictCli()
     CHECK(help.find("--save-dir") != std::string::npos);
     CHECK(help.find("--fullscreen") != std::string::npos);
     CHECK(help.find("BOF3_RENDERER") == std::string::npos);
+    CHECK(help.find("--trace") == std::string::npos);
+    CHECK(help.find("--retail-timing") == std::string::npos);
 
     host::RendererMode parsed_mode = host::RendererMode::Auto;
     CHECK(host::ParseRendererMode("auto", parsed_mode) && parsed_mode == host::RendererMode::Auto);
@@ -209,15 +209,15 @@ void TestPlainConfigAndStrictCli()
 
     const auto auto_plan = host::ResolveRendererFallbackPlan(host::RendererMode::Auto);
     CHECK(auto_plan.count == 3U);
-    CHECK(auto_plan.steps[0] == host::RendererFallbackStep::Vulkan);
-    CHECK(auto_plan.steps[1] == host::RendererFallbackStep::OpenGLES);
-    CHECK(auto_plan.steps[2] == host::RendererFallbackStep::Software);
+    CHECK(auto_plan.steps[0] == host::RendererMode::Vulkan);
+    CHECK(auto_plan.steps[1] == host::RendererMode::OpenGLES);
+    CHECK(auto_plan.steps[2] == host::RendererMode::Software);
     const auto only_vk = host::ResolveRendererFallbackPlan(host::RendererMode::Vulkan);
-    CHECK(only_vk.count == 1U && only_vk.steps[0] == host::RendererFallbackStep::Vulkan);
+    CHECK(only_vk.count == 1U && only_vk.steps[0] == host::RendererMode::Vulkan);
     const auto only_gles = host::ResolveRendererFallbackPlan(host::RendererMode::OpenGLES);
-    CHECK(only_gles.count == 1U && only_gles.steps[0] == host::RendererFallbackStep::OpenGLES);
+    CHECK(only_gles.count == 1U && only_gles.steps[0] == host::RendererMode::OpenGLES);
     const auto only_sw = host::ResolveRendererFallbackPlan(host::RendererMode::Software);
-    CHECK(only_sw.count == 1U && only_sw.steps[0] == host::RendererFallbackStep::Software);
+    CHECK(only_sw.count == 1U && only_sw.steps[0] == host::RendererMode::Software);
 
     const Options ren_eq = ParseArgs({"bof3-classic", "--renderer=opengles"});
     CHECK(!ren_eq.invalid && ren_eq.renderer == host::RendererMode::OpenGLES);
@@ -229,8 +229,8 @@ void TestPlainConfigAndStrictCli()
     CHECK(ParseArgs({"bof3-classic", "--renderer"}).invalid);
     CHECK(ParseArgs({"bof3-classic", "--help"}).help);
 
-    for (const char* bad_flag :
-         {"--integer-scale", "--headless", "--frames", "--shot", "--vanilla"})
+    for (const char* bad_flag : {"--integer-scale", "--headless", "--frames", "--shot", "--vanilla",
+                                 "--trace", "--retail-timing"})
     {
         CHECK(ParseArgs({"bof3-classic", bad_flag}).invalid);
     }
@@ -238,8 +238,6 @@ void TestPlainConfigAndStrictCli()
 
 void TestFaithfulHardwareDefaults()
 {
-    ApplyFaithfulDefaults(false, "Breath of Fire III (Classic)");
-
     const float ntsc_aspect = host::ConsoleDisplayAspect(256, 240, false);
     CHECK(std::fabs(ntsc_aspect - (128.0F / 105.0F)) < 1e-4F);
 
@@ -255,6 +253,11 @@ void TestFaithfulHardwareDefaults()
     CHECK(host::TouchPointToPadBit(0.05F, 0.10F) == psx::PadBit::kL2);
     CHECK(host::TouchPointToPadBit(0.55F, 0.90F) == psx::PadBit::kStart);
     CHECK(host::TouchPointToPadBit(0.50F, 0.50F) == 0U);
+
+    // Diagonal left-stick deflection must trigger both axes.
+    CHECK(host::MapAnalogStickToDpad(0, 0) == 0U);
+    CHECK(host::MapAnalogStickToDpad(13000, 13000) == (psx::PadBit::kRight | psx::PadBit::kDown));
+    CHECK(host::MapAnalogStickToDpad(-13000, -13000) == (psx::PadBit::kLeft | psx::PadBit::kUp));
 }
 
 void TestDeterministicHBlankGpuModel()
@@ -346,7 +349,46 @@ void TestPsxRasterizerStandalone()
     host::PsxRasterizer raster;
     CheckGpuBasics(raster);
 
+    // Horizontally flipped sprite samples tu .. tu-w+1 (never tu+1).
+    raster.HardReset();
+    constexpr std::array<std::uint16_t, 6> kTexels = {0x001FU, 0x03E0U, 0x7C00U,
+                                                      0x7FFFU, 0x0010U, 0x0000U};
+    std::array<std::uint32_t, 3> packed_tex{};
+    for (std::size_t i = 0; i < packed_tex.size(); ++i)
+    {
+        packed_tex[i] = static_cast<std::uint32_t>(kTexels[i * 2U]) |
+                        (static_cast<std::uint32_t>(kTexels[(i * 2U) + 1U]) << 16U);
+    }
+    raster.LoadImage({74, 0, 6, 1}, packed_tex.data());
+    raster.SetTexpageMode({.tex_x = 1, .bpp = 2, .tex_flip_x = 1});
+    constexpr std::uint32_t kFlipSprite[] = {0x65000000U, (20U << 16U) | 20U, 13U,
+                                             (1U << 16U) | 4U};
+    CHECK(raster.PushPrim(kFlipSprite, 4) == 4);
+    CHECK(ReadVramPixel(raster, 20, 20) == kTexels[3]);
+    CHECK(ReadVramPixel(raster, 21, 20) == kTexels[2]);
+    CHECK(ReadVramPixel(raster, 22, 20) == kTexels[1]);
+    CHECK(ReadVramPixel(raster, 23, 20) == kTexels[0]);
+
+    // MoveImage downward overlapping copy must preserve upper rows.
+    raster.HardReset();
+    raster.ClearImage({0, 10, 4, 1}, 248, 0, 0);
+    raster.ClearImage({0, 11, 4, 1}, 0, 248, 0);
+    raster.MoveImage({0, 10, 4, 2}, 0, 11);
+    CHECK(ReadVramPixel(raster, 0, 11) == 0x001FU);
+    CHECK(ReadVramPixel(raster, 0, 12) == 0x03E0U);
+
+    // ClearImage({0, 0, 1024, 512}) through gpu.cpp must clear pixel (1023, 511).
+    raster.HardReset();
+    raster.ClearImage({1023, 511, 1, 1}, 248, 0, 0);
+    CHECK(ReadVramPixel(raster, 1023, 511) != 0U);
+    psx::IVideo* const prev_video = psx::SetActiveVideo(&raster);
+    RECT full_vram{0, 0, 1024, 512};
+    CHECK(ClearImage(&full_vram, 0, 0, 0) == 0);
+    psx::SetActiveVideo(prev_video);
+    CHECK(ReadVramPixel(raster, 1023, 511) == 0U);
+
     // 15-bit and 24-bit scanout without SDL.
+    raster.ClearImage({0, 0, 32, 32}, 248, 0, 0);
     raster.DisplayArea(0U, 0U);
     raster.SetDisplayMode({.horizontal_resolution = 1});
     raster.DisplayEnable(true);
@@ -370,33 +412,30 @@ void TestPsxRasterizerStandalone()
 
 void TestSoftwareVideo()
 {
-    host::SetRendererPreference(host::RendererMode::Software);
-    const bool ready = host::InitHostPlatform();
-    CHECK(ready);
-    if (!ready)
+    std::string error;
+    const host::PlatformConfig cfg{
+        .title = "Breath of Fire III (Classic)",
+        .renderer = host::RendererMode::Software,
+    };
+    auto platform = host::CreateSdlPlatform(cfg, error);
+    CHECK(platform != nullptr);
+    if (!platform)
     {
-        std::fprintf(stderr, "%s\n", std::string(host::LastHostInitError()).c_str());
-        host::ClearRendererPreference();
-        host::ShutdownHostPlatform();
+        std::fprintf(stderr, "%s\n", error.c_str());
         return;
     }
-    CHECK(host::ActiveRendererName() == "software");
-    auto& video = host::HostVideo();
-    CHECK(video.RendererName() == "software");
+    CHECK(platform->RendererName() == "software");
+    auto& video = platform->Video();
     CHECK(psx::ActiveVideo() == &video);
-    CHECK(!video.NeedsQuit());
     CheckGpuBasics(video);
 
     video.SetDisplayMode({.horizontal_resolution = 1});
     video.DisplayEnable(true);
-    video.Present(true);
+    platform->Present();
     video.SetDisplayMode({.horizontal_resolution = 1, .rgb24 = 1});
-    video.Present(true);
-    CHECK(!video.NeedsQuit());
-    CHECK(!host::QuitRequested());
-    host::ClearRendererPreference();
-    host::ShutdownHostPlatform();
-    CHECK(host::ActiveRendererName().empty());
+    platform->Present();
+    CHECK(!platform->IsPaused());
+    platform.reset();
     CHECK(psx::ActiveVideo() == nullptr);
 }
 
@@ -546,6 +585,8 @@ void TestSpuDmaTailRounding()
 void TestAudioRateControlAndStream()
 {
     CHECK(host::ComputeAudioRateRatio(40.0F, 40.0F) == 1.0F);
+    CHECK(host::ComputeAudioRateRatio(43.5F, 40.0F) == 1.0F);
+    CHECK(host::ComputeAudioRateRatio(36.5F, 40.0F) == 1.0F);
     CHECK(host::ComputeAudioRateRatio(10.0F, 40.0F) < 1.0F);
     CHECK(host::ComputeAudioRateRatio(70.0F, 40.0F) > 1.0F);
     CHECK(host::ComputeAudioRateRatio(0.0F, 40.0F) >= 0.995F);
@@ -556,16 +597,13 @@ void TestAudioRateControlAndStream()
     host::AudioOut audio;
     if (audio.Open())
     {
-        std::vector<std::int16_t> samples(735U * 2U, 1000);
-        audio.PushVBlank(samples, 1U);
-        const psx::AudioStats after_1x = audio.Stats();
-        CHECK(after_1x.device_sample_rate == psx::kSpuSampleRate);
-        CHECK(after_1x.ring_fill_ms > 0.0F);
-        CHECK(after_1x.drc_ratio >= 0.995F && after_1x.drc_ratio <= 1.005F);
+        CHECK(audio.QueuedMs() >= 30.0F);
+        CHECK(audio.DrcRatio() == 1.0F);
 
-        audio.PushVBlank(samples, 8U);
-        const psx::AudioStats after_8x = audio.Stats();
-        CHECK(after_8x.ring_fill_ms == after_1x.ring_fill_ms);
+        std::vector<std::int16_t> samples(735U * 2U, 1000);
+        audio.PushSamples(samples);
+        CHECK(audio.QueuedMs() > 0.0F);
+        CHECK(audio.DrcRatio() >= 0.995F && audio.DrcRatio() <= 1.005F);
 
         audio.Close();
     }
@@ -597,7 +635,7 @@ void TestMathAndEndianBitExact()
 
 void TestHotAddedPadsOpenOnePerPoll()
 {
-    host::DefaultPadHost input;
+    host::PadInput input;
     SDL_VirtualJoystickDesc desc;
     SDL_INIT_INTERFACE(&desc);
     desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;

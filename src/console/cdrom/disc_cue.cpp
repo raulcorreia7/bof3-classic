@@ -1,6 +1,5 @@
 #include "base/endian.h"
 #include "base/fs.h"
-#include "base/raii.h"
 #include "base/strings.h"
 #include "console/cdrom/bcd.h"
 #include "console/cdrom/disc.h"
@@ -60,10 +59,10 @@ std::string_view RecordNameInto(const std::uint8_t* record,
 class CCueImage final : public IDiscSource
 {
 public:
-    CCueImage(std::filesystem::path image, core::MappedFile mapped, core::UniqueFile track,
-              std::uint32_t total_sectors, bool cooked_iso)
-        : m_image(std::move(image)), m_mapped(std::move(mapped)), m_track(std::move(track)),
-          m_total_sectors(total_sectors), m_cooked_iso(cooked_iso)
+    CCueImage(std::filesystem::path image, core::UniqueFile track, std::uint32_t total_sectors,
+              bool cooked_iso)
+        : m_image(std::move(image)), m_track(std::move(track)), m_total_sectors(total_sectors),
+          m_cooked_iso(cooked_iso)
     {
     }
 
@@ -154,12 +153,9 @@ public:
 private:
     std::span<const std::uint8_t> ReadRange(std::uint32_t lba, std::size_t unit, std::uint8_t* dst)
     {
-        const std::size_t offset = static_cast<std::size_t>(lba) * unit;
-        if (m_mapped.IsOpen())
-        {
-            return {m_mapped.Data() + offset, unit};
-        }
-        if (!core::SeekFile(m_track.get(), static_cast<std::int64_t>(offset)) ||
+        const std::int64_t offset =
+            static_cast<std::int64_t>(lba) * static_cast<std::int64_t>(unit);
+        if (!core::SeekFile(m_track.get(), offset) ||
             std::fread(dst, unit, 1U, m_track.get()) != 1U)
         {
             return {};
@@ -198,7 +194,6 @@ private:
     }
 
     std::filesystem::path m_image;
-    core::MappedFile m_mapped;
     core::UniqueFile m_track;
     std::uint32_t m_total_sectors = 0;
     bool m_cooked_iso = false;
@@ -243,21 +238,12 @@ std::unique_ptr<IDiscSource> OpenTrackWithSectorSize(const std::filesystem::path
     {
         return nullptr;
     }
-    core::MappedFile mapped = core::MappedFile::Open(bin, true);
-    core::UniqueFile track;
-    if (mapped.IsOpen() && mapped.Size() != bytes)
+    core::UniqueFile track = core::OpenFile(bin, "rb");
+    if (!track)
     {
         return nullptr;
     }
-    if (!mapped.IsOpen())
-    {
-        track = core::OpenFile(bin, "rb");
-        if (!track)
-        {
-            return nullptr;
-        }
-    }
-    auto disc = std::make_unique<CCueImage>(image, std::move(mapped), std::move(track),
+    auto disc = std::make_unique<CCueImage>(image, std::move(track),
                                             static_cast<std::uint32_t>(sectors), cooked_iso);
     return disc->Initialize() ? std::move(disc) : nullptr;
 }

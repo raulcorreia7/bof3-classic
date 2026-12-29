@@ -1,6 +1,5 @@
 #include "base/fs.h"
 #include "base/log.h"
-#include "base/raii.h"
 #include "console/cdrom/bcd.h"
 #include "console/cdrom/disc.h"
 

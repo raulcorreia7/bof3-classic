@@ -192,6 +192,8 @@ class AndroidBuildTest(unittest.TestCase):
             "drawable/ic_launcher_monochrome.xml",
             "drawable/splash_screen.xml",
             "layout/activity_launcher.xml",
+            "layout/launcher_controls.xml",
+            "layout/launcher_disc_cards.xml",
             "layout-land/activity_launcher.xml",
             "mipmap-anydpi-v26/ic_launcher.xml",
             "values/colors.xml",
@@ -223,17 +225,26 @@ class AndroidBuildTest(unittest.TestCase):
         for match in re.finditer(r'name="(text_[^"]+)">(\d+(?:\.\d+)?)sp<', dimens):
             self.assertGreaterEqual(float(match.group(2)), 12.0, match.group(1))
 
+        controls_xml = (ANDROID_DIR / "res/layout/launcher_controls.xml").read_text(
+            encoding="utf-8"
+        )
+        for token in (
+            "@drawable/splash_emblem",
+            "@+id/btn_launch",
+            "@+id/btn_renderer_vulkan",
+            "@+id/btn_renderer_opengles",
+            "@+id/btn_renderer_auto",
+            "@+id/btn_renderer_software",
+        ):
+            self.assertIn(token, controls_xml)
+
         for layout in (
             "layout/activity_launcher.xml",
             "layout-land/activity_launcher.xml",
         ):
             text = (ANDROID_DIR / "res" / layout).read_text(encoding="utf-8")
-            self.assertIn("@drawable/splash_emblem", text)
-            self.assertIn("@+id/btn_launch", text)
-            self.assertIn("@+id/btn_renderer_vulkan", text)
-            self.assertIn("@+id/btn_renderer_opengles", text)
-            self.assertIn("@+id/btn_renderer_auto", text)
-            self.assertIn("@+id/btn_renderer_software", text)
+            self.assertIn('<include layout="@layout/launcher_controls" />', text)
+            self.assertIn('<include layout="@layout/launcher_disc_cards" />', text)
 
         strings = (ANDROID_DIR / "res/values/strings.xml").read_text(encoding="utf-8")
         self.assertIn("Play Breath of Fire III", strings)

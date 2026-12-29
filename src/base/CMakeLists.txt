@@ -15,10 +15,7 @@ target_sources(
             endian.h
             fs.h
             log.h
-            math.h
-            raii.h
             strings.h
-            trace.h
 )
 target_link_libraries(
     bof3_core

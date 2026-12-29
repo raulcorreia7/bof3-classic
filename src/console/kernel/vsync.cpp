@@ -64,8 +64,8 @@ bool EventKernel::IsPal() const noexcept
 
 std::uint32_t EventKernel::NowUs() const
 {
-    return static_cast<std::uint32_t>(IsPal() ? m_vsync_count * 20000ULL
-                                              : (m_vsync_count * 1001000ULL) / 60ULL);
+    const auto period_ns = static_cast<std::uint64_t>(IsPal() ? kPalPeriodNs : kNtscPeriodNs);
+    return static_cast<std::uint32_t>((m_vsync_count * period_ns) / 1'000ULL);
 }
 
 void EventKernel::Reset()
