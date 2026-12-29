@@ -1,8 +1,7 @@
 add_library(
     bof3_classic_io
     STATIC
-    window/host.cpp
-    window/shared_library.cpp
+    sdl_platform.cpp
     audio/audio_out.cpp
     input/pad_input.cpp
 )
@@ -12,9 +11,7 @@ target_sources(
         FILE_SET HEADERS
         BASE_DIRS "${PROJECT_SOURCE_DIR}/src"
         FILES
-            window/host.h
-            window/host_events.h
-            window/shared_library.h
+            platform.h
             audio/audio_out.h
             input/pad_input.h
 )
@@ -49,6 +46,7 @@ target_sources(
         FILES
             video/video.h
             video/psx_raster.h
+            video/sdl_video_internal.h
     PRIVATE
         FILE_SET internal_headers
         TYPE HEADERS

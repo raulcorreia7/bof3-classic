@@ -173,6 +173,10 @@ inline constexpr std::uint64_t kNtscRateNum = 53'693'175ULL;
 inline constexpr std::uint64_t kNtscRateDen = 263ULL * 3413ULL;
 inline constexpr std::uint64_t kPalRateNum = 53'203'425ULL;
 inline constexpr std::uint64_t kPalRateDen = 314ULL * 3406ULL;
+inline constexpr std::int64_t kNtscPeriodNs = static_cast<std::int64_t>(
+    ((1'000'000'000ULL * kNtscRateDen) + (kNtscRateNum / 2ULL)) / kNtscRateNum);
+inline constexpr std::int64_t kPalPeriodNs = static_cast<std::int64_t>(
+    ((1'000'000'000ULL * kPalRateDen) + (kPalRateNum / 2ULL)) / kPalRateNum);
 
 [[nodiscard]] bool IsPalVideoMode();
 void SetPadBuffer(int port, std::span<const char> buffer);

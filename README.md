@@ -112,9 +112,7 @@ Pass flags on the command line, or set matching keys in `classic.cfg`. Command-l
 | `--save-dir PATH`    | `save_dir`        | Folder where memory card files are stored                  |
 | `--card1 PATH`       | `card1`           | Path to memory card 1 (`.mcr`)                             |
 | `--card2 PATH`       | `card2`           | Path to memory card 2 (`.mcr`)                             |
-| `--retail-timing`    | `retail_timing`   | Keep original PlayStation title-screen loading speed       |
 | `--game-module PATH` | (none)            | Path to the compiled game module library                   |
-| `--trace PATH`       | (none)            | Write a frame and audio timing log (TSV) to `PATH`         |
 | `--gpu-debug`        | (none)            | Turn on extra graphics diagnostics for troubleshooting     |
 | `-v`, `--version`    | (none)            | Show version, short commit, and build type                 |
 | `--build-info`       | (none)            | Show full commit hash, compiler, and build target          |
@@ -124,8 +122,7 @@ A positional disc path works the same as `--disc PATH`. If no disc is passed, Cl
 `classic.cfg`, `BOF3_DISC`, the `disc` folder next to the executable, the executable folder, and
 the current folder, then opens a file picker on desktop.
 
-Classic shortens disc-loading waits before the opening sequence. Pass `--retail-timing` (or set
-`retail_timing = true`) to keep the original console pace.
+Classic always runs at authentic 1x PlayStation timing.
 
 Example `classic.cfg`:
 
@@ -136,11 +133,10 @@ fullscreen = false
 save_dir = saves
 card1 = card1.mcr
 card2 = card2.mcr
-retail_timing = false
 ```
 
-Environment variables (`BOF3_DISC`, `BOF3_RENDERER`, `BOF3_SAVE_DIR`, `BOF3_RETAIL_TITLE_TIMING`,
-`BOF3_GPU_DEBUG`, `BOF3_TRACE`) also work as fallbacks.
+Environment variables (`BOF3_DISC`, `BOF3_RENDERER`, `BOF3_SAVE_DIR`, `BOF3_GPU_DEBUG`) also work
+as fallbacks.
 
 ## Saves
 
@@ -175,8 +171,8 @@ make check-fast
 
 - [Building Classic](docs/building.md): Linux, Windows (MSYS2 and Visual Studio), macOS, and
   Android build steps.
-- [Porting guide](docs/porting.md): architecture layers, host seams, pure C++23 rasterizer, and
-  renderers.
+- [Porting guide](docs/porting.md): architecture layers, `IPlatform` seam, pure C++23 rasterizer,
+  and renderers.
 - [CI runners](docs/ci.md): GitHub Actions workflows, self-hosted runners, and release checks.
 - [Contributing](CONTRIBUTING.md): branches, worktrees, and engineering rules.
 - [Agent guide](AGENTS.md): repository boundaries and workflow notes.

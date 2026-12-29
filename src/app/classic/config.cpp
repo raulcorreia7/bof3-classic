@@ -3,7 +3,7 @@
 #include "base/fs.h"
 #include "base/strings.h"
 
-#include "platform/window/host.h"
+#include "platform/video/video.h"
 
 #include <array>
 #include <cstddef>
@@ -32,23 +32,21 @@ struct PathFlag
     std::filesystem::path Options::* field;
 };
 
-constexpr std::array<BoolFlag, 6> kBoolFlags = {{
+constexpr std::array<BoolFlag, 5> kBoolFlags = {{
     {"--help", "-h", &Options::help},
     {"--version", "-v", &Options::version},
     {"--build-info", {}, &Options::build_info},
     {"--fullscreen", "-f", &Options::fullscreen},
-    {"--retail-timing", {}, &Options::retail_timing},
     {"--gpu-debug", {}, &Options::gpu_debug},
 }};
 
-constexpr std::array<PathFlag, 7> kPathFlags = {{
+constexpr std::array<PathFlag, 6> kPathFlags = {{
     {"--disc", &Options::disc},
     {"--config", &Options::config_path},
     {"--save-dir", &Options::save_dir},
     {"--card1", &Options::card1},
     {"--card2", &Options::card2},
     {"--game-module", &Options::game_module},
-    {"--trace", &Options::trace_path},
 }};
 
 struct CfgPathField
@@ -131,10 +129,6 @@ void ApplyConfigEntry(std::string_view key, std::string_view val, Config& out)
     else if (key == "fullscreen")
     {
         ApplyBool(val, out.fullscreen);
-    }
-    else if (key == "retail_timing")
-    {
-        ApplyBool(val, out.retail_timing);
     }
 }
 
@@ -224,9 +218,7 @@ std::string HelpText(std::string_view exe_name)
         "  --game-module PATH   Path to the compiled game module library\n"
         "  --renderer MODE      Graphics mode: auto, vulkan, opengles, or software\n"
         "  -f, --fullscreen     Start in fullscreen mode (press F11 or Alt+Enter to toggle)\n"
-        "  --retail-timing      Keep original PlayStation title-screen loading speed\n"
         "  --gpu-debug          Turn on extra graphics diagnostics for troubleshooting\n"
-        "  --trace PATH         Write a frame and audio timing log to PATH\n"
         "  -v, --version        Show version, commit, and build type\n"
         "  --build-info         Show full build and compiler details\n"
         "  -h, --help           Show this help message\n\n"
@@ -255,14 +247,6 @@ void ParsePlainConfig(std::string_view text, Config& out)
     }
 }
 
-std::string_view FindConfigName(const std::filesystem::path& dir)
-{
-    std::error_code ec;
-    return (!dir.empty() && std::filesystem::is_regular_file(dir / "classic.cfg", ec))
-               ? std::string_view("classic.cfg")
-               : std::string_view{};
-}
-
 Config LoadConfig(const std::filesystem::path& exe_dir, const std::filesystem::path& cfg_dir,
                   const std::filesystem::path& explicit_path)
 {
@@ -272,26 +256,17 @@ Config LoadConfig(const std::filesystem::path& exe_dir, const std::filesystem::p
         ReadConfigFile(explicit_path, cfg);
         return cfg;
     }
+    std::error_code ec;
     for (const auto& dir : {exe_dir, cfg_dir})
     {
-        if (const auto name = FindConfigName(dir); !name.empty())
+        const std::filesystem::path candidate = dir / "classic.cfg";
+        if (!dir.empty() && std::filesystem::is_regular_file(candidate, ec))
         {
-            ReadConfigFile(dir / name, cfg);
+            ReadConfigFile(candidate, cfg);
             break;
         }
     }
     return cfg;
-}
-
-void ApplyFaithfulDefaults(bool fullscreen, std::string_view title)
-{
-    const std::string title_str(title);
-    host::SetHeadlessMode(false);
-    host::SetWindowTitle(title_str.c_str());
-    if (fullscreen)
-    {
-        host::SetFullscreen(true);
-    }
 }
 
 }

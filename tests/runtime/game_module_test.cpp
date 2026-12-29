@@ -1,4 +1,3 @@
-#include "platform/window/shared_library.h"
 #include "runtime/game_module.h"
 #include "runtime/game_module_loader.h"
 
@@ -13,11 +12,10 @@ namespace
 {
 
 bool ExpectFailure(const std::filesystem::path& path, const machine::GameModuleHost& host,
-                   const machine::SharedLibraryOps& ops, const char* expected_substr,
-                   const char* label)
+                   const char* expected_substr, const char* label)
 {
     std::string error;
-    if (machine::LoadedGameModule::Load(path, host, ops, error).has_value())
+    if (machine::LoadedGameModule::Load(path, host, error).has_value())
     {
         std::fprintf(stderr, "FAIL [%s]: expected load failure\n", label);
         return false;
@@ -49,24 +47,9 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    {
-        std::string invalid_err;
-        if (host::FindSharedLibraryFunction(nullptr, "sym", invalid_err) != nullptr ||
-            invalid_err.empty())
-        {
-            std::fprintf(stderr, "FAIL [null-handle]: expected error for null shared library\n");
-            return 1;
-        }
-    }
-
     const std::filesystem::path valid_path = argv[1];
     const std::filesystem::path bad_abi_path = argv[2];
     const std::filesystem::path no_entry_path = argv[3];
-    const machine::SharedLibraryOps ops{
-        .open = &host::OpenSharedLibrary,
-        .find_function = &host::FindSharedLibraryFunction,
-        .close = &host::CloseSharedLibrary,
-    };
 
     const machine::GameModuleHost good_host{.host_version = "0.1.1-test"};
     machine::GameModuleHost wrong_abi_host = good_host;
@@ -81,14 +64,13 @@ int main(int argc, char** argv)
         out << "not a shared library";
     }
 
-    bool ok =
-        ExpectFailure(valid_path.parent_path() / "does_not_exist_game.bin", good_host, ops,
-                      "failed to load game module", "missing") &&
-        ExpectFailure(corrupt_path, good_host, ops, "failed to load game module", "corrupt") &&
-        ExpectFailure(no_entry_path, good_host, ops, "missing entry symbol", "no-entry") &&
-        ExpectFailure(bad_abi_path, good_host, ops, "ABI version mismatch", "bad-abi") &&
-        ExpectFailure(valid_path, wrong_abi_host, ops, "rejected host ABI", "wrong-abi") &&
-        ExpectFailure(valid_path, wrong_id_host, ops, "rejected host ABI", "wrong-id");
+    bool ok = ExpectFailure(valid_path.parent_path() / "does_not_exist_game.bin", good_host,
+                            "failed to load game module", "missing") &&
+              ExpectFailure(corrupt_path, good_host, "failed to load game module", "corrupt") &&
+              ExpectFailure(no_entry_path, good_host, "missing entry symbol", "no-entry") &&
+              ExpectFailure(bad_abi_path, good_host, "ABI version mismatch", "bad-abi") &&
+              ExpectFailure(valid_path, wrong_abi_host, "rejected host ABI", "wrong-abi") &&
+              ExpectFailure(valid_path, wrong_id_host, "rejected host ABI", "wrong-id");
 
     std::error_code ec;
     std::filesystem::remove(corrupt_path, ec);
@@ -96,7 +78,7 @@ int main(int argc, char** argv)
     if (ok)
     {
         std::string error;
-        auto loaded = machine::LoadedGameModule::Load(valid_path, good_host, ops, error);
+        auto loaded = machine::LoadedGameModule::Load(valid_path, good_host, error);
         if (!loaded.has_value())
         {
             std::fprintf(stderr, "FAIL [valid]: %s\n", error.c_str());

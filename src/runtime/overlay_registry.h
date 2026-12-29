@@ -1,6 +1,6 @@
 #pragma once
 
-#include "runtime/images.h"
+#include "runtime/game.h"
 
 #include <cstdint>
 #include <optional>
@@ -27,7 +27,6 @@ public:
     OverlayRegistry& operator=(OverlayRegistry&&) = delete;
 
     [[nodiscard]] static const OverlayRegistry* Active() noexcept;
-    [[nodiscard]] std::string FormatUnboundCall(std::uint32_t address, const char* name) const;
 
     [[nodiscard]] std::span<const ProgramImage> All() const { return m_images; }
 

@@ -3,7 +3,7 @@
 #include "base/log.h"
 
 #include "native_slots.h"
-#include "runtime/images.h"
+#include "runtime/game.h"
 #include "runtime/overlay_registry.h"
 
 #include <algorithm>

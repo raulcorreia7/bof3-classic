@@ -4,7 +4,6 @@
 #include "console/gpu/video.h"
 
 #include "runtime/game.h"
-#include "runtime/images.h"
 #include "runtime/overlay_registry.h"
 
 #include <cstdint>
@@ -36,8 +35,6 @@ struct VBlankStep
 class Machine
 {
 public:
-    using FrameInfo = psx::FrameInfo;
-
     static std::unique_ptr<Machine> Create(psx::IDiscSource& disc, const Game& game,
                                            psx::IVideo& video);
 
@@ -47,22 +44,16 @@ public:
 
     VBlankStep RunVBlank(const Pads& pads);
 
-    [[nodiscard]] FrameInfo Frame() const;
-
     [[nodiscard]] std::span<const std::int16_t> Audio() const noexcept { return m_audio; }
 
     [[nodiscard]] static bool PlayLogoMovie();
-
-    [[nodiscard]] const OverlayRegistry& Images() const { return m_overlays; }
-
-    [[nodiscard]] std::uint64_t VSync() const { return m_vsync; }
 
 private:
     Machine(const Game& game, psx::IVideo& video);
     [[nodiscard]] bool PlayLogoMovieImpl();
     static void RunGameTrampoline();
 
-    mutable psx::Console m_console;
+    psx::Console m_console;
     psx::Console* m_prev_console = nullptr;
     const Game& m_game;
     psx::IVideo& m_video;

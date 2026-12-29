@@ -18,7 +18,7 @@ class PsxRasterizer : public IHostVideo
 public:
     PsxRasterizer();
 
-    void Present(bool /*flush_pending*/ = true) override {}
+    void Present(bool /*flush*/ = true) override {}
 
     [[nodiscard]] std::string_view RendererName() const noexcept override { return "software"; }
 

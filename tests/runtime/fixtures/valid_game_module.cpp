@@ -19,7 +19,6 @@ bool DummyIsLoadingTitle() noexcept
 const machine::Game kFixtureGame{
     .title = "Fixture Classic",
     .serial = "SLUS-00422",
-    .region = "USA",
     .boot_exe = "SLUS_004.22",
     .config_name = "bof3",
     .on_boot = &DummyOnBoot,

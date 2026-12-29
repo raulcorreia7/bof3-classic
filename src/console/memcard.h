@@ -142,12 +142,9 @@ private:
         std::string pattern;
     };
 
-    void CloseFiles(int port_filter = -1) noexcept;
     bool PersistCard(int port);
-    bool TryLoadCardFromStore(int port, CardImage& card, bool& card_exists) const;
     void EnsureCardLoaded(int port);
     OpenFile* LookupFd(int fd);
-    int AllocFdSlot(int port, int first_slot, std::uint32_t size, int flags);
     void RaiseEvent(std::uint32_t desc, std::uint32_t spec) const;
     void PaceVBlanks(int vblanks);
     std::int32_t RaiseCardOp(std::uint32_t sw_desc, std::int32_t chan, int vblanks);
@@ -167,7 +164,7 @@ private:
     IEventSink* m_event_sink = nullptr;
 };
 
-std::filesystem::path ResolveSaveDir(const std::filesystem::path& settings_dir, bool headless);
+[[nodiscard]] std::filesystem::path ResolveSaveDir(const std::filesystem::path& settings_dir);
 
 void ConfigureMemCards(const std::filesystem::path& save_dir);
 void SetMemCardPath(int port, const std::filesystem::path& path);

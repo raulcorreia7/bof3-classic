@@ -41,7 +41,7 @@ def check_symbols(engine: Path, module: Path) -> None:
     for sym in ("ClassicGameModuleInit", "SYS_Main"):
         if not re.search(rf"\b_?{re.escape(sym)}\b", mod_out):
             raise RuntimeError(f"{module.name} must define {sym}")
-    for sym in ("machine::Machine::Create", "host::InitHostPlatform"):
+    for sym in ("machine::Machine::Create", "host::CreateSdlPlatform"):
         if re.search(rf"\b{re.escape(sym)}\b", mod_out):
             raise RuntimeError(f"{module.name} must not duplicate runtime symbol {sym}")
 

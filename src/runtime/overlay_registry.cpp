@@ -2,7 +2,7 @@
 
 #include "base/log.h"
 
-#include "runtime/images.h"
+#include "runtime/game.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -40,11 +40,6 @@ OverlayRegistry::~OverlayRegistry()
 const OverlayRegistry* OverlayRegistry::Active() noexcept
 {
     return s_active_registry;
-}
-
-std::string OverlayRegistry::FormatUnboundCall(std::uint32_t address, const char* name) const
-{
-    return machine::FormatUnboundCall(this, address, name);
 }
 
 std::string FormatUnboundCall(const OverlayRegistry* registry, std::uint32_t address,

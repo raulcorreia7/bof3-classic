@@ -81,7 +81,7 @@ constexpr std::array<uint16_t, 192> kPitchTable = {
 
 constexpr std::array<uint16_t, 8> kDefaultVoiceRegs = {0x0000, 0x0000, 0x1000, 0x3000,
                                                        0x00BF, 0x0000, 0x0000, 0x0000};
-constexpr std::array<uint16_t, 2> kDefaultStateRegs = {0x3FFF, 0x3FFF};
+constexpr std::array<uint16_t, 16> kDefaultStateRegs = {0x3FFF, 0x3FFF};
 
 [[nodiscard]] constexpr int16_t MakeSeqSep(int16_t access, int16_t seq) noexcept
 {

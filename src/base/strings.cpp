@@ -1,5 +1,6 @@
 #include "base/strings.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -7,7 +8,6 @@
 
 namespace core
 {
-
 namespace
 {
 
@@ -18,11 +18,7 @@ constexpr bool IsAsciiSpace(char ch) noexcept
 
 constexpr char ToLowerAsciiChar(char ch) noexcept
 {
-    if (ch >= 'A' && ch <= 'Z')
-    {
-        return static_cast<char>(ch + ('a' - 'A'));
-    }
-    return ch;
+    return (ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch + ('a' - 'A')) : ch;
 }
 
 }
@@ -52,27 +48,14 @@ std::string LowerAscii(std::string_view text)
 
 bool EqualsIgnoreCaseAscii(std::string_view a, std::string_view b) noexcept
 {
-    if (a.size() != b.size())
-    {
-        return false;
-    }
-    for (std::size_t i = 0; i < a.size(); ++i)
-    {
-        if (ToLowerAsciiChar(a[i]) != ToLowerAsciiChar(b[i]))
-        {
-            return false;
-        }
-    }
-    return true;
+    return std::ranges::equal(a, b, [](char x, char y) noexcept
+                              { return ToLowerAsciiChar(x) == ToLowerAsciiChar(y); });
 }
 
 bool StartsWithIgnoreCaseAscii(std::string_view text, std::string_view prefix) noexcept
 {
-    if (text.size() < prefix.size())
-    {
-        return false;
-    }
-    return EqualsIgnoreCaseAscii(text.substr(0, prefix.size()), prefix);
+    return text.size() >= prefix.size() &&
+           EqualsIgnoreCaseAscii(text.substr(0, prefix.size()), prefix);
 }
 
 std::vector<std::string_view> SplitTrimmed(std::string_view text, char delimiter, bool skip_empty)
@@ -82,7 +65,7 @@ std::vector<std::string_view> SplitTrimmed(std::string_view text, char delimiter
     {
         return parts;
     }
-    while (true)
+    for (;;)
     {
         const std::size_t pos = text.find(delimiter);
         const std::string_view part = TrimAscii(text.substr(0, pos));

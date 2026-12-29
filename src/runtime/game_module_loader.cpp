@@ -5,12 +5,25 @@
 #include "runtime/game.h"
 #include "runtime/game_module.h"
 
+#include <cstring>
 #include <filesystem>
 #include <format>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+
+#if defined(_WIN32)
+  #ifndef WIN32_LEAN_AND_MEAN
+    #define WIN32_LEAN_AND_MEAN
+  #endif
+  #ifndef NOMINMAX
+    #define NOMINMAX
+  #endif
+  #include <windows.h>
+#else
+  #include <dlfcn.h>
+#endif
 
 namespace machine
 {
@@ -21,6 +34,69 @@ std::string PathToUtf8(const std::filesystem::path& path)
 {
     const std::u8string utf8 = path.u8string();
     return {reinterpret_cast<const char*>(utf8.data()), utf8.size()};
+}
+
+void* OpenNativeLibrary(const std::filesystem::path& path, std::string& error_out)
+{
+#if defined(_WIN32)
+    DWORD prev_mode = 0;
+    const BOOL changed = SetThreadErrorMode(
+        SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX, &prev_mode);
+    HMODULE handle = LoadLibraryW(path.c_str());
+    if (changed != 0)
+    {
+        SetThreadErrorMode(prev_mode, nullptr);
+    }
+    if (handle == nullptr)
+    {
+        error_out = std::format("LoadLibraryW failed (error {})", GetLastError());
+    }
+    return handle;
+#else
+    void* const handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (handle == nullptr)
+    {
+        const char* const err = dlerror();
+        error_out = err != nullptr ? err : "dlopen failed";
+    }
+    return handle;
+#endif
+}
+
+GameModuleInitFn FindNativeInitSymbol(void* handle, const char* symbol, std::string& error_out)
+{
+#if defined(_WIN32)
+    const FARPROC raw = GetProcAddress(static_cast<HMODULE>(handle), symbol);
+    if (raw == nullptr)
+    {
+        error_out = std::format("GetProcAddress failed (error {})", GetLastError());
+        return nullptr;
+    }
+#else
+    (void)dlerror();
+    void* const raw = dlsym(handle, symbol);
+    if (raw == nullptr)
+    {
+        const char* const err = dlerror();
+        error_out = err != nullptr ? err : "symbol not found";
+        return nullptr;
+    }
+#endif
+    static_assert(sizeof(GameModuleInitFn) == sizeof(raw));
+    return reinterpret_cast<GameModuleInitFn>(reinterpret_cast<std::uintptr_t>(raw));
+}
+
+void CloseNativeLibrary(void* handle) noexcept
+{
+    if (handle == nullptr)
+    {
+        return;
+    }
+#if defined(_WIN32)
+    FreeLibrary(static_cast<HMODULE>(handle));
+#else
+    (void)dlclose(handle);
+#endif
 }
 
 bool ValidateDescriptor(const std::filesystem::path& path, const GameModuleHost& host,
@@ -78,38 +154,29 @@ std::string DefaultGameModuleFilename()
     return std::string("game").append(kSuffix);
 }
 
-LoadedGameModule::LoadedGameModule(void* handle, SharedLibraryOps ops,
-                                   GameModuleDescriptor descriptor,
-                                   std::filesystem::path path) noexcept
-    : m_handle(handle), m_ops(ops), m_descriptor(descriptor), m_path(std::move(path))
+LoadedGameModule::LoadedGameModule(void* handle, GameModuleDescriptor descriptor) noexcept
+    : m_handle(handle), m_descriptor(descriptor)
 {
 }
 
 LoadedGameModule::~LoadedGameModule()
 {
-    if (m_handle != nullptr && m_ops.close != nullptr)
-    {
-        m_ops.close(m_handle);
-    }
+    CloseNativeLibrary(m_handle);
 }
 
 LoadedGameModule::LoadedGameModule(LoadedGameModule&& other) noexcept
+    : m_handle(std::exchange(other.m_handle, nullptr)),
+      m_descriptor(std::exchange(other.m_descriptor, {}))
 {
-    *this = std::move(other);
 }
 
 LoadedGameModule& LoadedGameModule::operator=(LoadedGameModule&& other) noexcept
 {
     if (this != &other)
     {
-        if (m_handle != nullptr && m_ops.close != nullptr)
-        {
-            m_ops.close(m_handle);
-        }
+        CloseNativeLibrary(m_handle);
         m_handle = std::exchange(other.m_handle, nullptr);
-        m_ops = std::exchange(other.m_ops, {});
         m_descriptor = std::exchange(other.m_descriptor, {});
-        m_path = std::move(other.m_path);
     }
     return *this;
 }
@@ -132,19 +199,13 @@ std::filesystem::path LoadedGameModule::ResolvePath(const std::filesystem::path&
 
 std::optional<LoadedGameModule> LoadedGameModule::Load(const std::filesystem::path& path,
                                                        const GameModuleHost& host,
-                                                       const SharedLibraryOps& ops,
                                                        std::string& error_out)
 {
     error_out.clear();
     const std::string utf8_path = PathToUtf8(path);
-    if (ops.open == nullptr || ops.find_function == nullptr || ops.close == nullptr)
-    {
-        error_out = "shared library loader callbacks are not configured";
-        return std::nullopt;
-    }
 
     std::string loader_err;
-    void* const handle = ops.open(path, loader_err);
+    void* const handle = OpenNativeLibrary(path, loader_err);
     if (handle == nullptr)
     {
         error_out = std::format(R"(failed to load game module "{}": {})", utf8_path,
@@ -152,22 +213,21 @@ std::optional<LoadedGameModule> LoadedGameModule::Load(const std::filesystem::pa
         return std::nullopt;
     }
 
-    const SharedLibraryOps::FunctionPtr raw_entry =
-        ops.find_function(handle, kGameModuleEntrySymbol, loader_err);
-    if (raw_entry == nullptr)
+    const GameModuleInitFn init_fn =
+        FindNativeInitSymbol(handle, kGameModuleEntrySymbol, loader_err);
+    if (init_fn == nullptr)
     {
-        ops.close(handle);
+        CloseNativeLibrary(handle);
         error_out = std::format(R"(game module "{}" missing entry symbol "{}": {})", utf8_path,
                                 kGameModuleEntrySymbol,
                                 loader_err.empty() ? "symbol not found" : loader_err);
         return std::nullopt;
     }
 
-    auto init_fn = reinterpret_cast<GameModuleInitFn>(raw_entry);
     GameModuleDescriptor descriptor{};
     if (!init_fn(&host, &descriptor))
     {
-        ops.close(handle);
+        CloseNativeLibrary(handle);
         error_out = std::format(R"(game module "{}" rejected host ABI (version {}))", utf8_path,
                                 host.abi_version);
         return std::nullopt;
@@ -175,11 +235,11 @@ std::optional<LoadedGameModule> LoadedGameModule::Load(const std::filesystem::pa
 
     if (!ValidateDescriptor(path, host, descriptor, error_out))
     {
-        ops.close(handle);
+        CloseNativeLibrary(handle);
         return std::nullopt;
     }
 
-    return LoadedGameModule(handle, ops, descriptor, path);
+    return LoadedGameModule(handle, descriptor);
 }
 
 }

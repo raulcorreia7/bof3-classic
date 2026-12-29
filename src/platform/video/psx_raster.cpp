@@ -280,7 +280,7 @@ void DrawRect(const RasterState& st, const Vertex& a, int w, int h, const Paint&
     Paint eff = paint;
     eff.raw = paint.raw || (cr == 128 && cg == 128 && cb == 128);
     const int du = st.flip_x ? -1 : 1;
-    const int u0 = a.attr[3] + (st.flip_x ? (1 + a.x - x0) : (x0 - a.x));
+    const int u0 = a.attr[3] + (st.flip_x ? (a.x - x0) : (x0 - a.x));
     for (int y = y0; y <= y1; ++y)
     {
         Pixel* dst_row = RowPtr(st.vram, y);
@@ -423,6 +423,34 @@ void DrawLine(const RasterState& st, const Vertex& a, const Vertex& b, const Pai
     }
 }
 
+template <typename VramPtr, typename BytePtr, typename CopyRowFn, typename PixelFn>
+void TransferVramRows(VramPtr vram, const psx::VideoRect& rect, BytePtr bytes, bool can_memcpy,
+                      CopyRowFn copy_row, PixelFn per_pixel) noexcept
+{
+    if (bytes == nullptr || rect.w <= 0 || rect.h <= 0)
+    {
+        return;
+    }
+    const int rx = rect.x & kXMask;
+    const std::size_t row_bytes = static_cast<std::size_t>(rect.w) * sizeof(Pixel);
+    const bool fast =
+        std::endian::native == std::endian::little && can_memcpy && rx + rect.w <= kWidth;
+    for (int y = 0; y < rect.h; ++y)
+    {
+        VramPtr row = RowPtr(vram, rect.y + y);
+        if (fast)
+        {
+            copy_row(row + rx, bytes, row_bytes);
+            bytes += row_bytes;
+            continue;
+        }
+        for (int x = 0; x < rect.w; ++x, bytes += sizeof(Pixel))
+        {
+            per_pixel(row[(rx + x) & kXMask], bytes);
+        }
+    }
+}
+
 }
 }
 
@@ -530,63 +558,28 @@ void PsxRasterizer::ClearImage(const psx::VideoRect& rect, std::uint8_t r, std::
 void PsxRasterizer::LoadImage(const psx::VideoRect& rect, const std::uint32_t* pixels)
 {
     using namespace psx_raster_detail;
-    if (pixels == nullptr || rect.w <= 0 || rect.h <= 0)
-    {
-        return;
-    }
-    const auto* bytes = reinterpret_cast<const std::uint8_t*>(pixels);
-    const int rx = rect.x & kXMask;
-    const std::size_t row_bytes = static_cast<std::size_t>(rect.w) * sizeof(Pixel);
-    for (int y = 0; y < rect.h; ++y)
-    {
-        Pixel* row = RowPtr(m_vram.data(), rect.y + y);
-        if constexpr (std::endian::native == std::endian::little)
+    TransferVramRows(
+        m_vram.data(), rect, reinterpret_cast<const std::uint8_t*>(pixels),
+        m_check_mask == 0 && m_set_mask == 0,
+        [](Pixel* dst, const std::uint8_t* src, std::size_t n) noexcept
+        { std::memcpy(dst, src, n); },
+        [&](Pixel& dst, const std::uint8_t* src) noexcept
         {
-            if (m_check_mask == 0 && m_set_mask == 0 && rx + rect.w <= kWidth)
-            {
-                std::memcpy(row + rx, bytes, row_bytes);
-                bytes += row_bytes;
-                continue;
-            }
-        }
-        for (int x = 0; x < rect.w; ++x, bytes += sizeof(Pixel))
-        {
-            Pixel& dst = row[(rx + x) & kXMask];
             if ((dst & m_check_mask) == 0)
             {
-                dst = static_cast<Pixel>(core::ReadLe16(bytes) | m_set_mask);
+                dst = static_cast<Pixel>(core::ReadLe16(src) | m_set_mask);
             }
-        }
-    }
+        });
 }
 
 void PsxRasterizer::StoreImage(const psx::VideoRect& rect, std::uint32_t* pixels)
 {
     using namespace psx_raster_detail;
-    if (pixels == nullptr || rect.w <= 0 || rect.h <= 0)
-    {
-        return;
-    }
-    auto* bytes = reinterpret_cast<std::uint8_t*>(pixels);
-    const int rx = rect.x & kXMask;
-    const std::size_t row_bytes = static_cast<std::size_t>(rect.w) * sizeof(Pixel);
-    for (int y = 0; y < rect.h; ++y)
-    {
-        const Pixel* row = RowPtr(m_vram.data(), rect.y + y);
-        if constexpr (std::endian::native == std::endian::little)
-        {
-            if (rx + rect.w <= kWidth)
-            {
-                std::memcpy(bytes, row + rx, row_bytes);
-                bytes += row_bytes;
-                continue;
-            }
-        }
-        for (int x = 0; x < rect.w; ++x, bytes += sizeof(Pixel))
-        {
-            core::WriteLe16(bytes, row[(rx + x) & kXMask]);
-        }
-    }
+    TransferVramRows(
+        m_vram.data(), rect, reinterpret_cast<std::uint8_t*>(pixels), true,
+        [](const Pixel* src, std::uint8_t* dst, std::size_t n) noexcept
+        { std::memcpy(dst, src, n); },
+        [](Pixel src, std::uint8_t* dst) noexcept { core::WriteLe16(dst, src); });
 }
 
 void PsxRasterizer::MoveImage(const psx::VideoRect& rect, unsigned int dst_x, unsigned int dst_y)

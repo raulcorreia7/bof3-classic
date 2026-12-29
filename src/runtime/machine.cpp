@@ -20,7 +20,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <cstring>
 #include <memory>
 #include <span>
 #include <vector>
@@ -180,13 +179,6 @@ VBlankStep Machine::RunVBlank(const Pads& pads)
     psx::ConsumeOneVBlank();
     m_vsync = psx::VSyncCount();
     return {.vsync = m_vsync, .frame = m_frame, .presented = presented, .running = m_running};
-}
-
-Machine::FrameInfo Machine::Frame() const
-{
-    FrameInfo info = m_video.GetFrameInfo();
-    info.vsync = m_vsync;
-    return info;
 }
 
 bool Machine::PlayLogoMovieImpl()
