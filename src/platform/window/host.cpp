@@ -2,9 +2,7 @@
 
 #include "base/log.h"
 #include "base/os.h"
-#include "base/raii.h"
 #include "base/trace.h"
-#include "console/backend.h"
 #include "console/gpu/video.h"
 #include "console/kernel/vsync.h"
 
@@ -20,9 +18,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
-#include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <filesystem>
 #include <format>
 #include <memory>
@@ -30,6 +26,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace host
 {
@@ -37,78 +34,56 @@ namespace
 {
 constexpr int kDefaultWindowWidth = 1280;
 constexpr int kDefaultWindowHeight = 960;
-constexpr std::size_t kTitleCapacity = 256U;
 constexpr int kBackgroundWaitMs = 50;
 constexpr std::int64_t kNtscPeriodNs = 500LL * 1000000000LL / 29913LL;
 constexpr std::int64_t kPalPeriodNs = 1000000000LL / 50LL;
 constexpr std::int64_t kMaxCatchupNs = 100000000LL;
 
-struct WindowDeleter
-{
-    void operator()(SDL_Window* ptr) const noexcept
-    {
-        if (ptr != nullptr)
-        {
-            SDL_DestroyWindow(ptr);
-        }
-    }
-};
-
-struct SdlFreeDeleter
-{
-    void operator()(char* ptr) const noexcept { SDL_free(ptr); }
-};
-
-using UniqueWindow = core::UniqueHandle<SDL_Window, WindowDeleter>;
-
 struct HostPlatformState
 {
-    UniqueWindow window;
+    SDL_Window* window = nullptr;
     std::unique_ptr<IHostVideo> video;
-    bool initialized = false;
-    bool init_ok = false;
     bool headless_mode = false;
     bool gpu_debug = false;
-    bool window_visible = false;
     bool fullscreen = false;
-    bool pending_fullscreen = false;
-    bool fullscreen_dirty = false;
+    std::optional<bool> pending_fullscreen;
     bool event_watch_installed = false;
     int win_w = kDefaultWindowWidth;
     int win_h = kDefaultWindowHeight;
     std::optional<RendererMode> renderer_override;
     std::string active_renderer;
     std::string last_init_error;
-    std::array<char, kTitleCapacity> title{"PSY-Z"};
+    std::string title = "PSY-Z";
 
-    SDL_AtomicInt quit_requested{0};
-    SDL_AtomicInt in_background{0};
-    SDL_AtomicInt timing_reset{0};
+    std::atomic<bool> quit_requested{false};
+    std::atomic<bool> in_background{false};
+    std::atomic<int> timing_reset{0};
 
     IEventListener* input_listener = nullptr;
 };
 
 HostPlatformState s_host;
 
-bool EnvFlagTruthy(const char* name) noexcept
+bool ShouldSuppressDialogs() noexcept
 {
-    const char* value = core::GetEnv(name);
-    return value != nullptr && value[0] != '\0' && std::string_view(value) != "0";
-}
-
-bool IsWindowlessVideoDriver() noexcept
-{
-    const char* driver = core::GetEnv(SDL_HINT_VIDEO_DRIVER);
-    return driver != nullptr &&
-           (std::string_view(driver) == "offscreen" || std::string_view(driver) == "dummy");
-}
-
-bool IsHandheldOrGamescopeSession() noexcept
-{
-    if (EnvFlagTruthy("GAMESCOPE_WAYLAND_DISPLAY") || EnvFlagTruthy("STEAM_GAMEPADUI") ||
-        EnvFlagTruthy("SteamDeck") || EnvFlagTruthy("SteamOS"))
+    if (s_host.headless_mode)
     {
         return true;
+    }
+    const char* video_env = core::GetEnv(SDL_HINT_VIDEO_DRIVER);
+    if (video_env != nullptr &&
+        (std::string_view(video_env) == "offscreen" || std::string_view(video_env) == "dummy"))
+    {
+        return true;
+    }
+    for (const char* name :
+         {"GAMESCOPE_WAYLAND_DISPLAY", "STEAM_GAMEPADUI", "SteamDeck", "SteamOS"})
+    {
+        const char* val = core::GetEnv(name);
+        if (val != nullptr && val[0] != '\0' && std::string_view(val) != "0")
+        {
+            return true;
+        }
     }
     const char* driver = SDL_GetCurrentVideoDriver();
     return driver != nullptr && std::string_view(driver) == "kmsdrm";
@@ -117,17 +92,17 @@ bool IsHandheldOrGamescopeSession() noexcept
 void ApplyFullscreenState(bool fullscreen)
 {
     s_host.fullscreen = fullscreen;
-    if (!s_host.window)
+    if (s_host.window == nullptr)
     {
         return;
     }
-    if (!SDL_SetWindowFullscreen(s_host.window.get(), s_host.fullscreen))
+    if (!SDL_SetWindowFullscreen(s_host.window, s_host.fullscreen))
     {
         s_host.fullscreen = !s_host.fullscreen;
         return;
     }
-    SDL_SyncWindow(s_host.window.get());
-    SDL_GetWindowSizeInPixels(s_host.window.get(), &s_host.win_w, &s_host.win_h);
+    SDL_SyncWindow(s_host.window);
+    SDL_GetWindowSizeInPixels(s_host.window, &s_host.win_w, &s_host.win_h);
     if (s_host.video)
     {
         s_host.video->OnResize(s_host.win_w, s_host.win_h);
@@ -138,12 +113,12 @@ bool SDLCALL OnAppEvent([[maybe_unused]] void* userdata, SDL_Event* event)
 {
     if (event->type == SDL_EVENT_TERMINATING)
     {
-        SDL_SetAtomicInt(&s_host.quit_requested, 1);
+        s_host.quit_requested.store(true, std::memory_order_release);
     }
     else if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND ||
              event->type == SDL_EVENT_DID_ENTER_BACKGROUND)
     {
-        SDL_SetAtomicInt(&s_host.in_background, 1);
+        s_host.in_background.store(true, std::memory_order_release);
         if (s_host.video)
         {
             s_host.video->OnLifecycle(true);
@@ -151,13 +126,14 @@ bool SDLCALL OnAppEvent([[maybe_unused]] void* userdata, SDL_Event* event)
     }
     else if (event->type == SDL_EVENT_DID_ENTER_FOREGROUND)
     {
-        SDL_SetAtomicInt(&s_host.in_background, 0);
+        s_host.in_background.store(false, std::memory_order_release);
         if (s_host.video)
         {
             s_host.video->OnLifecycle(false);
         }
-        SDL_SetAtomicInt(&s_host.timing_reset, static_cast<int>(TimingResetConsumer::Pacer) |
-                                                   static_cast<int>(TimingResetConsumer::Gpu));
+        s_host.timing_reset.store(static_cast<int>(TimingResetConsumer::Pacer) |
+                                      static_cast<int>(TimingResetConsumer::Gpu),
+                                  std::memory_order_release);
     }
     return true;
 }
@@ -167,13 +143,13 @@ void HandleSystemEvent(const SDL_Event& event)
     switch (event.type)
     {
     case SDL_EVENT_QUIT:
-        SDL_SetAtomicInt(&s_host.quit_requested, 1);
+        s_host.quit_requested.store(true, std::memory_order_release);
         break;
     case SDL_EVENT_WINDOW_RESIZED:
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-        if (s_host.window)
+        if (s_host.window != nullptr)
         {
-            SDL_GetWindowSizeInPixels(s_host.window.get(), &s_host.win_w, &s_host.win_h);
+            SDL_GetWindowSizeInPixels(s_host.window, &s_host.win_w, &s_host.win_h);
             if (s_host.video)
             {
                 s_host.video->OnResize(s_host.win_w, s_host.win_h);
@@ -198,69 +174,7 @@ void HandleSystemEvent(const SDL_Event& event)
     }
 }
 
-RendererMode ResolveRequestedRenderer(bool& valid)
-{
-    valid = true;
-    if (s_host.renderer_override.has_value())
-    {
-        return *s_host.renderer_override;
-    }
-    const char* setting = core::GetEnv("BOF3_RENDERER");
-    if (setting == nullptr || setting[0] == '\0')
-    {
-        return RendererMode::Auto;
-    }
-    RendererMode mode = RendererMode::Auto;
-    if (!ParseRendererMode(setting, mode))
-    {
-        s_host.last_init_error = "BOF3_RENDERER must be auto, vulkan, opengles or software.";
-        valid = false;
-        return RendererMode::Auto;
-    }
-    return mode;
-}
-
-bool InitWindow(bool headless)
-{
-    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
-    DisableBrokenLinuxHidapiDrivers();
-    if (!SDL_Init(SDL_INIT_VIDEO))
-    {
-        const char* err = SDL_GetError();
-        core::Log::Error("psyz", "SDL_Init: {}", err);
-        s_host.last_init_error = std::format("Video subsystem failed to start ({}).", err);
-        return false;
-    }
-    if (headless)
-    {
-        s_host.window.reset();
-        s_host.window_visible = false;
-        return true;
-    }
-    s_host.window.reset(SDL_CreateWindow(s_host.title.data(), kDefaultWindowWidth,
-                                         kDefaultWindowHeight,
-                                         SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY));
-    if (!s_host.window)
-    {
-        const char* err = SDL_GetError();
-        core::Log::Error("psyz", "SDL_CreateWindow: {}", err);
-        s_host.last_init_error = std::format("Could not create game window ({}).", err);
-        return false;
-    }
-    SDL_SyncWindow(s_host.window.get());
-    SDL_GetWindowSizeInPixels(s_host.window.get(), &s_host.win_w, &s_host.win_h);
-    s_host.window_visible = true;
-    return true;
-}
-
-void SleepPacedNs(std::int64_t sleep_ns) noexcept
-{
-    if (sleep_ns > 0)
-    {
-        SDL_DelayPrecise(static_cast<Uint64>(sleep_ns));
-    }
-}
-
+#ifndef __ANDROID__
 struct DiscDialogState
 {
     std::atomic<bool> done{false};
@@ -280,6 +194,7 @@ void SDLCALL OnDiscFilePicked(void* userdata, const char* const* filelist, int /
     }
     state->done.store(true, std::memory_order_release);
 }
+#endif
 }
 
 void SetHostInputListener(IEventListener* listener) noexcept
@@ -347,26 +262,56 @@ std::string_view ActiveRendererName() noexcept
 
 bool InitHostPlatform()
 {
-    if (s_host.initialized)
+    if (s_host.video)
     {
-        return s_host.init_ok;
+        return true;
     }
-    s_host.initialized = true;
-    if (!InitWindow(s_host.headless_mode))
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+    DisableBrokenLinuxHidapiDrivers();
+    if (!SDL_Init(SDL_INIT_VIDEO))
     {
+        const char* err = SDL_GetError();
+        core::Log::Error("psyz", "SDL_Init: {}", err);
+        s_host.last_init_error = std::format("Video subsystem failed to start ({}).", err);
         return false;
     }
-    bool valid = true;
-    const RendererMode mode = ResolveRequestedRenderer(valid);
-    if (!valid)
+    if (s_host.window != nullptr)
     {
+        SDL_DestroyWindow(s_host.window);
+        s_host.window = nullptr;
+    }
+    if (!s_host.headless_mode)
+    {
+        s_host.window =
+            SDL_CreateWindow(s_host.title.c_str(), kDefaultWindowWidth, kDefaultWindowHeight,
+                             SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        if (s_host.window == nullptr)
+        {
+            const char* err = SDL_GetError();
+            core::Log::Error("psyz", "SDL_CreateWindow: {}", err);
+            s_host.last_init_error = std::format("Could not create game window ({}).", err);
+            return false;
+        }
+        SDL_SyncWindow(s_host.window);
+        SDL_GetWindowSizeInPixels(s_host.window, &s_host.win_w, &s_host.win_h);
+    }
+
+    RendererMode mode = RendererMode::Auto;
+    if (s_host.renderer_override.has_value())
+    {
+        mode = *s_host.renderer_override;
+    }
+    else if (const char* setting = core::GetEnv("BOF3_RENDERER");
+             setting != nullptr && setting[0] != '\0' && !ParseRendererMode(setting, mode))
+    {
+        s_host.last_init_error = "BOF3_RENDERER must be auto, vulkan, opengles or software.";
         return false;
     }
+
     s_host.active_renderer.clear();
     s_host.last_init_error.clear();
     s_host.video = host::CreateVideoBackend(
-        {s_host.window.get(), s_host.headless_mode, s_host.gpu_debug, mode},
-        s_host.last_init_error);
+        {s_host.window, s_host.headless_mode, s_host.gpu_debug, mode}, s_host.last_init_error);
     if (!s_host.video)
     {
         return false;
@@ -377,15 +322,14 @@ bool InitHostPlatform()
         psx::SetActiveVideo(&HostVideo());
     }
     s_host.event_watch_installed = SDL_AddEventWatch(OnAppEvent, nullptr);
-    s_host.init_ok = true;
-    if (s_host.window)
+    if (s_host.window != nullptr)
     {
-        SDL_GetWindowSizeInPixels(s_host.window.get(), &s_host.win_w, &s_host.win_h);
+        SDL_GetWindowSizeInPixels(s_host.window, &s_host.win_w, &s_host.win_h);
         s_host.video->OnResize(s_host.win_w, s_host.win_h);
     }
-    if (s_host.pending_fullscreen || s_host.fullscreen)
+    if (s_host.pending_fullscreen.value_or(s_host.fullscreen))
     {
-        s_host.fullscreen_dirty = false;
+        s_host.pending_fullscreen.reset();
         ApplyFullscreenState(true);
     }
     return true;
@@ -399,14 +343,14 @@ std::string_view LastHostInitError() noexcept
 void ShowHostErrorDialog(std::string_view title, std::string_view message)
 {
     core::Log::Error("platform", "{}: {}", title, message);
-    if (s_host.headless_mode || IsWindowlessVideoDriver() || IsHandheldOrGamescopeSession())
+    if (ShouldSuppressDialogs())
     {
         return;
     }
     const std::string title_str(title);
     const std::string msg_str(message);
     (void)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title_str.c_str(), msg_str.c_str(),
-                                   s_host.window.get());
+                                   s_host.window);
 }
 
 std::filesystem::path PickDiscFileDialog(std::string_view title)
@@ -415,11 +359,9 @@ std::filesystem::path PickDiscFileDialog(std::string_view title)
     (void)title;
     return {};
 #else
-    if (s_host.headless_mode || IsWindowlessVideoDriver() || IsHandheldOrGamescopeSession())
-    {
-        return {};
-    }
-    if (SDL_WasInit(SDL_INIT_VIDEO) == 0U && !SDL_InitSubSystem(SDL_INIT_VIDEO))
+    (void)title;
+    if (ShouldSuppressDialogs() ||
+        (SDL_WasInit(SDL_INIT_VIDEO) == 0U && !SDL_InitSubSystem(SDL_INIT_VIDEO)))
     {
         return {};
     }
@@ -427,9 +369,8 @@ std::filesystem::path PickDiscFileDialog(std::string_view title)
         {"PlayStation disc", "cue;bin"},
         {"All files", "*"},
     }};
-    (void)title;
     DiscDialogState state{};
-    SDL_ShowOpenFileDialog(OnDiscFilePicked, &state, s_host.window.get(), kFilters.data(),
+    SDL_ShowOpenFileDialog(OnDiscFilePicked, &state, s_host.window, kFilters.data(),
                            static_cast<int>(kFilters.size()), nullptr, false);
     while (!state.done.load(std::memory_order_acquire))
     {
@@ -455,48 +396,35 @@ void ShutdownHostPlatform()
         psx::SetActiveVideo(nullptr);
     }
     s_host.video.reset();
-    s_host.window.reset();
-    s_host.window_visible = false;
+    if (s_host.window != nullptr)
+    {
+        SDL_DestroyWindow(s_host.window);
+        s_host.window = nullptr;
+    }
     SDL_Quit();
-    s_host.initialized = false;
-    s_host.init_ok = false;
     s_host.active_renderer.clear();
     s_host.last_init_error.clear();
 }
 
-bool IsHostWindowVisible() noexcept
-{
-    return s_host.window_visible;
-}
-
 bool IsHostInBackground() noexcept
 {
-    return SDL_GetAtomicInt(&s_host.in_background) != 0;
+    return s_host.in_background.load(std::memory_order_acquire);
 }
 
 bool ConsumeHostTimingReset(TimingResetConsumer consumer) noexcept
 {
     const int bit = static_cast<int>(consumer);
-    int cur = SDL_GetAtomicInt(&s_host.timing_reset);
-    while ((cur & bit) != 0)
-    {
-        if (SDL_CompareAndSwapAtomicInt(&s_host.timing_reset, cur, cur & ~bit))
-        {
-            return true;
-        }
-        cur = SDL_GetAtomicInt(&s_host.timing_reset);
-    }
-    return false;
+    return (s_host.timing_reset.fetch_and(~bit, std::memory_order_acq_rel) & bit) != 0;
 }
 
 void ApplyPendingHostFullscreen()
 {
-    if (!s_host.fullscreen_dirty)
+    if (!s_host.pending_fullscreen)
     {
         return;
     }
-    s_host.fullscreen_dirty = false;
-    if (s_host.pending_fullscreen == s_host.fullscreen)
+    const bool target = *std::exchange(s_host.pending_fullscreen, std::nullopt);
+    if (target == s_host.fullscreen)
     {
         return;
     }
@@ -504,7 +432,7 @@ void ApplyPendingHostFullscreen()
     {
         s_host.video->OnBeforeSurfaceChange();
     }
-    ApplyFullscreenState(s_host.pending_fullscreen);
+    ApplyFullscreenState(target);
 }
 
 void SetHeadlessMode(bool headless)
@@ -514,37 +442,31 @@ void SetHeadlessMode(bool headless)
 
 void SetFullscreen(bool fullscreen)
 {
-    if (fullscreen == s_host.pending_fullscreen && !s_host.fullscreen_dirty)
+    if (fullscreen != s_host.fullscreen || s_host.pending_fullscreen.has_value())
     {
-        return;
+        s_host.pending_fullscreen = fullscreen;
     }
-    s_host.pending_fullscreen = fullscreen;
-    s_host.fullscreen_dirty = true;
 }
 
 void ToggleFullscreen()
 {
-    const bool current = s_host.fullscreen_dirty ? s_host.pending_fullscreen : s_host.fullscreen;
-    SetFullscreen(!current);
+    SetFullscreen(!s_host.pending_fullscreen.value_or(s_host.fullscreen));
 }
 
 bool IsWindowFocused()
 {
-    if (!s_host.window)
-    {
-        return true;
-    }
-    return (SDL_GetWindowFlags(s_host.window.get()) & SDL_WINDOW_INPUT_FOCUS) != 0U;
+    return s_host.window == nullptr ||
+           (SDL_GetWindowFlags(s_host.window) & SDL_WINDOW_INPUT_FOCUS) != 0U;
 }
 
 bool QuitRequested()
 {
-    return SDL_GetAtomicInt(&s_host.quit_requested) != 0;
+    return s_host.quit_requested.load(std::memory_order_acquire);
 }
 
 void RequestQuit()
 {
-    SDL_SetAtomicInt(&s_host.quit_requested, 1);
+    s_host.quit_requested.store(true, std::memory_order_release);
 }
 
 void SetWindowTitle(const char* title)
@@ -553,11 +475,10 @@ void SetWindowTitle(const char* title)
     {
         return;
     }
-    std::strncpy(s_host.title.data(), title, s_host.title.size() - 1U);
-    s_host.title.back() = '\0';
-    if (s_host.window)
+    s_host.title = title;
+    if (s_host.window != nullptr)
     {
-        SDL_SetWindowTitle(s_host.window.get(), s_host.title.data());
+        SDL_SetWindowTitle(s_host.window, s_host.title.c_str());
     }
 }
 
@@ -583,13 +504,16 @@ std::filesystem::path ResolveConfigDir(std::string_view config_name, std::string
         return exe_dir;
     }
     const std::string pref_app = std::format("{}-port", config_name);
-    const core::UniqueHandle<char, SdlFreeDeleter> pref(SDL_GetPrefPath("", pref_app.c_str()));
-    return pref ? std::filesystem::path(pref.get()) : std::filesystem::path{};
+    char* pref = SDL_GetPrefPath("", pref_app.c_str());
+    std::filesystem::path out =
+        pref != nullptr ? std::filesystem::path(pref) : std::filesystem::path{};
+    SDL_free(pref);
+    return out;
 }
 
-PacedLoop::PacedLoop(bool is_pal) noexcept
-    : m_is_pal(is_pal), m_prev_clock_tp(std::chrono::steady_clock::now())
+PacedLoop::PacedLoop(bool is_pal) noexcept : m_prev_clock_tp(std::chrono::steady_clock::now())
 {
+    (void)is_pal;
 }
 
 void PacedLoop::ResetClock() noexcept
@@ -613,8 +537,7 @@ PacedPlan PacedLoop::BeginTick(unsigned speed)
     {
         ResetClock();
     }
-    m_is_pal = psx::IsPalVideoMode();
-    out.period_ns = m_is_pal ? kPalPeriodNs : kNtscPeriodNs;
+    out.period_ns = psx::IsPalVideoMode() ? kPalPeriodNs : kNtscPeriodNs;
     out.sim_start = std::chrono::steady_clock::now();
     const std::int64_t dt_ns =
         m_first_frame
@@ -625,17 +548,19 @@ PacedPlan PacedLoop::BeginTick(unsigned speed)
     m_first_frame = false;
 
     m_accum_ns = std::min(m_accum_ns + std::max<std::int64_t>(0, dt_ns), kMaxCatchupNs);
-    const unsigned mult = std::max(1U, speed);
     if (m_accum_ns >= out.period_ns)
     {
         m_accum_ns %= out.period_ns;
-        out.vblanks = std::min(mult, kMaxBatchVBlanks);
+        out.vblanks = std::min(std::max(1U, speed), kMaxBatchVBlanks);
         out.time_to_next_ns = out.period_ns - m_accum_ns;
     }
     else
     {
         out.time_to_next_ns = out.period_ns - m_accum_ns;
-        SleepPacedNs(out.time_to_next_ns);
+        if (out.time_to_next_ns > 0)
+        {
+            SDL_DelayPrecise(static_cast<Uint64>(out.time_to_next_ns));
+        }
         out.slept = true;
     }
     BOF3_TRACE_EVENT("plan", "speed={} vblanks={} slept={} dt_ns={}", speed, out.vblanks,
@@ -646,12 +571,15 @@ PacedPlan PacedLoop::BeginTick(unsigned speed)
 void PacedLoop::EndTick(IHostVideo& video, const PacedPlan& plan, bool flush)
 {
     video.Present(flush);
-    const auto after_tp = std::chrono::steady_clock::now();
-    const auto spent_ns =
-        std::chrono::duration_cast<std::chrono::nanoseconds>(after_tp - plan.sim_start).count();
+    const auto spent_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                              std::chrono::steady_clock::now() - plan.sim_start)
+                              .count();
     const auto sleep_ns =
         std::clamp<std::int64_t>(plan.time_to_next_ns - spent_ns, 0, plan.period_ns);
-    SleepPacedNs(sleep_ns);
+    if (sleep_ns > 0)
+    {
+        SDL_DelayPrecise(static_cast<Uint64>(sleep_ns));
+    }
     if (core::Trace::Get().Enabled())
     {
         const auto total_ms = std::chrono::duration<double, std::milli>(

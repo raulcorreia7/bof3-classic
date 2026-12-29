@@ -1,6 +1,5 @@
 #include "base/fs.h"
 
-#include "base/os.h"
 #include "base/raii.h"
 
 #include <atomic>
@@ -17,73 +16,25 @@
 #include <utility>
 #include <vector>
 
+#if defined(_WIN32)
+  #ifndef WIN32_LEAN_AND_MEAN
+    #define WIN32_LEAN_AND_MEAN
+  #endif
+  #ifndef NOMINMAX
+    #define NOMINMAX
+  #endif
+  #include <windows.h>
+#else
+  #include <fcntl.h>
+  #include <stdio.h> // NOLINT(modernize-deprecated-headers)
+  #include <sys/mman.h>
+  #include <sys/stat.h>
+  #include <sys/types.h>
+  #include <unistd.h>
+#endif
+
 namespace core
 {
-
-MappedFile::~MappedFile() noexcept
-{
-    Close();
-}
-
-MappedFile::MappedFile(MappedFile&& other) noexcept
-    : m_data(other.m_data), m_size(other.m_size), m_os_handle(other.m_os_handle)
-{
-    other.m_data = nullptr;
-    other.m_size = 0U;
-    other.m_os_handle = nullptr;
-}
-
-MappedFile& MappedFile::operator=(MappedFile&& other) noexcept
-{
-    if (this != &other)
-    {
-        Close();
-        m_data = other.m_data;
-        m_size = other.m_size;
-        m_os_handle = other.m_os_handle;
-        other.m_data = nullptr;
-        other.m_size = 0U;
-        other.m_os_handle = nullptr;
-    }
-    return *this;
-}
-
-MappedFile MappedFile::Open(const std::filesystem::path& file_path, bool sequential) noexcept
-{
-    MappedFileView view{};
-    if (!MapReadOnlyFilePlatform(file_path, view, sequential))
-    {
-        return {};
-    }
-    MappedFile out;
-    out.m_data = view.data;
-    out.m_size = view.size;
-    out.m_os_handle = view.os_handle;
-    return out;
-}
-
-void MappedFile::Close() noexcept
-{
-    if (m_data != nullptr)
-    {
-        MappedFileView view{.data = m_data, .size = m_size, .os_handle = m_os_handle};
-        UnmapReadOnlyFilePlatform(view);
-        m_data = nullptr;
-        m_size = 0U;
-        m_os_handle = nullptr;
-    }
-}
-
-UniqueFile OpenFile(const std::filesystem::path& file_path, const char* mode)
-{
-    return UniqueFile(OpenFilePlatform(file_path, mode));
-}
-
-bool SeekFile(std::FILE* file, std::int64_t offset)
-{
-    return SeekFilePlatform(file, offset);
-}
-
 namespace
 {
 
@@ -100,7 +51,25 @@ std::atomic<std::uint64_t> s_atomic_tmp_seq{0U};
 bool ReplaceFileAtomic(const std::filesystem::path& from, const std::filesystem::path& to,
                        std::string* error_out)
 {
-    return ReplaceFileAtomicPlatform(from, to, error_out);
+#if defined(_WIN32)
+    if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ==
+        0)
+    {
+        SetError(error_out, "cannot rename \"" + from.string() + "\" to \"" + to.string() + "\"");
+        return false;
+    }
+    return true;
+#else
+    std::error_code ec;
+    std::filesystem::rename(from, to, ec);
+    if (ec)
+    {
+        SetError(error_out, "cannot rename \"" + from.string() + "\" to \"" + to.string() +
+                                "\": " + ec.message());
+        return false;
+    }
+    return true;
+#endif
 }
 
 bool WriteAllToPath(const std::filesystem::path& path, std::span<const std::uint8_t> data,
@@ -129,6 +98,138 @@ bool WriteAllToPath(const std::filesystem::path& path, std::span<const std::uint
     return true;
 }
 
+}
+
+MappedFile::~MappedFile() noexcept
+{
+    Close();
+}
+
+MappedFile::MappedFile(MappedFile&& other) noexcept
+    : m_data(std::exchange(other.m_data, nullptr)), m_size(std::exchange(other.m_size, 0U)),
+      m_os_handle(std::exchange(other.m_os_handle, nullptr))
+{
+}
+
+MappedFile& MappedFile::operator=(MappedFile&& other) noexcept
+{
+    if (this != &other)
+    {
+        Close();
+        m_data = std::exchange(other.m_data, nullptr);
+        m_size = std::exchange(other.m_size, 0U);
+        m_os_handle = std::exchange(other.m_os_handle, nullptr);
+    }
+    return *this;
+}
+
+MappedFile MappedFile::Open(const std::filesystem::path& file_path, bool sequential) noexcept
+{
+    MappedFile out;
+#if defined(_WIN32)
+    const DWORD flags =
+        FILE_ATTRIBUTE_NORMAL | (sequential ? FILE_FLAG_SEQUENTIAL_SCAN : FILE_FLAG_RANDOM_ACCESS);
+    HANDLE file = CreateFileW(file_path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
+                              OPEN_EXISTING, flags, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+    {
+        return out;
+    }
+    LARGE_INTEGER file_size{};
+    if (GetFileSizeEx(file, &file_size) == 0 || file_size.QuadPart <= 0)
+    {
+        CloseHandle(file);
+        return out;
+    }
+    HANDLE mapping = CreateFileMappingW(file, nullptr, PAGE_READONLY, 0, 0, nullptr);
+    CloseHandle(file);
+    if (mapping == nullptr)
+    {
+        return out;
+    }
+    const void* base = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
+    if (base == nullptr)
+    {
+        CloseHandle(mapping);
+        return out;
+    }
+    out.m_data = static_cast<const std::uint8_t*>(base);
+    out.m_size = static_cast<std::size_t>(file_size.QuadPart);
+    out.m_os_handle = mapping;
+#else
+    const int fd = ::open(file_path.c_str(), O_RDONLY);
+    if (fd < 0)
+    {
+        return out;
+    }
+    struct stat st{};
+    if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0)
+    {
+        ::close(fd);
+        return out;
+    }
+    const auto size = static_cast<std::size_t>(st.st_size);
+    void* base = ::mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
+    ::close(fd);
+    if (base == MAP_FAILED)
+    {
+        return out;
+    }
+    (void)::madvise(base, size, sequential ? MADV_SEQUENTIAL : MADV_RANDOM);
+    out.m_data = static_cast<const std::uint8_t*>(base);
+    out.m_size = size;
+#endif
+    return out;
+}
+
+void MappedFile::Close() noexcept
+{
+    if (m_data != nullptr)
+    {
+#if defined(_WIN32)
+        UnmapViewOfFile(m_data);
+        if (m_os_handle != nullptr)
+        {
+            CloseHandle(static_cast<HANDLE>(m_os_handle));
+        }
+#else
+        ::munmap(const_cast<std::uint8_t*>(m_data), m_size);
+#endif
+        m_data = nullptr;
+        m_size = 0U;
+        m_os_handle = nullptr;
+    }
+}
+
+UniqueFile OpenFile(const std::filesystem::path& file_path, const char* mode)
+{
+    if (mode == nullptr)
+    {
+        return {};
+    }
+#if defined(_WIN32)
+    std::wstring wmode;
+    for (const char* p = mode; *p != '\0'; ++p)
+    {
+        wmode.push_back(static_cast<wchar_t>(static_cast<unsigned char>(*p)));
+    }
+    return UniqueFile(_wfopen(file_path.c_str(), wmode.c_str()));
+#else
+    return UniqueFile(std::fopen(file_path.c_str(), mode));
+#endif
+}
+
+bool SeekFile(std::FILE* file, std::int64_t offset)
+{
+    if (file == nullptr || offset < 0)
+    {
+        return false;
+    }
+#if defined(_WIN32)
+    return _fseeki64(file, offset, SEEK_SET) == 0;
+#else
+    return fseeko(file, static_cast<off_t>(offset), SEEK_SET) == 0;
+#endif
 }
 
 bool EnsureParentDir(const std::filesystem::path& file_path, std::string* error_out)
@@ -195,13 +296,8 @@ bool WriteFileAtomic(const std::filesystem::path& file_path, std::span<const std
     std::filesystem::path tmp_path = file_path;
     const std::uint64_t seq = s_atomic_tmp_seq.fetch_add(1U, std::memory_order_relaxed);
     tmp_path += std::format(".tmp.{}", seq);
-    if (!WriteAllToPath(tmp_path, data, error_out))
-    {
-        std::error_code remove_ec;
-        std::filesystem::remove(tmp_path, remove_ec);
-        return false;
-    }
-    if (!ReplaceFileAtomic(tmp_path, file_path, error_out))
+    if (!WriteAllToPath(tmp_path, data, error_out) ||
+        !ReplaceFileAtomic(tmp_path, file_path, error_out))
     {
         std::error_code remove_ec;
         std::filesystem::remove(tmp_path, remove_ec);

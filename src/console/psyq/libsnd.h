@@ -21,45 +21,16 @@ enum
 {
     SSPLAY_PAUSE = 0,
     SSPLAY_PLAY = 1,
-    SSPLAY_INFINITY = 0
-};
-
-enum
-{
     SS_IMMEDIATE = 0,
-    SS_WAIT_COMPLETED = 1
-};
-
-enum
-{
     SS_MIX = 0,
-    SS_SOFF = 0,
     SS_SON = 1,
     SS_SERIAL_A = 0,
-    SS_SERIAL_B = 1
-};
-
-enum
-{
     SS_TICK60 = 1,
     SS_TICK240 = 2,
     SS_TICK120 = 3,
-    SS_TICK50 = 4,
-    SS_TICKVSYNC = 5
-};
-
-enum
-{
+    SS_TICKVSYNC = 5,
     SS_REV_TYPE_OFF = 0,
-    SS_REV_TYPE_ROOM = 1,
-    SS_REV_TYPE_STUDIO_A = 2,
-    SS_REV_TYPE_STUDIO_B = 3,
-    SS_REV_TYPE_STUDIO_C = 4,
-    SS_REV_TYPE_HALL = 5,
-    SS_REV_TYPE_SPACE = 6,
-    SS_REV_TYPE_ECHO = 7,
-    SS_REV_TYPE_DELAY = 8,
-    SS_REV_TYPE_PIPE = 9
+    SS_REV_TYPE_ROOM = 1
 };
 
 enum
@@ -69,7 +40,6 @@ enum
     CC_DATAENTRY = 2,
     CC_MAINVOL = 3,
     CC_PANPOT = 4,
-    CC_EXPRESSION = 5,
     CC_DAMPER = 5,
     CC_NRPN1 = 6,
     CC_NRPN2 = 7,
@@ -81,64 +51,28 @@ enum
 
 typedef struct VabHdr
 {
-    int32_t form;
-    int32_t ver;
-    int32_t id;
+    int32_t form, ver, id;
     uint32_t fsize;
-    uint16_t reserved0;
-    uint16_t ps;
-    uint16_t ts;
-    uint16_t vs;
-    uint8_t mvol;
-    uint8_t pan;
-    uint8_t attr1;
-    uint8_t attr2;
+    uint16_t reserved0, ps, ts, vs;
+    uint8_t mvol, pan, attr1, attr2;
     uint32_t reserved1;
 } VabHdr;
 
 typedef struct ProgAtr
 {
-    uint8_t tones;
-    uint8_t mvol;
-    uint8_t prior;
-    uint8_t mode;
-    uint8_t mpan;
+    uint8_t tones, mvol, prior, mode, mpan;
     int8_t reserved0;
     int16_t attr;
-    uint32_t reserved1;
-    uint32_t reserved2;
+    uint32_t reserved1, reserved2;
 } ProgAtr;
 
 typedef struct VagAtr
 {
-    uint8_t prior;
-    uint8_t mode;
-    uint8_t vol;
-    uint8_t pan;
-    uint8_t center;
-    uint8_t shift;
-    uint8_t min;
-    uint8_t max;
-    uint8_t vibW;
-    uint8_t vibT;
-    uint8_t porW;
-    uint8_t porT;
-    uint8_t pbmin;
-    uint8_t pbmax;
-    uint8_t reserved1;
-    uint8_t reserved2;
-    uint16_t adsr1;
-    uint16_t adsr2;
-    int16_t prog;
-    int16_t vag;
-    int16_t reserved[4];
+    uint8_t prior, mode, vol, pan, center, shift, min, max;
+    uint8_t vibW, vibT, porW, porT, pbmin, pbmax, reserved1, reserved2;
+    uint16_t adsr1, adsr2;
+    int16_t prog, vag, reserved[4];
 } VagAtr;
-
-typedef struct
-{
-    uint16_t left;
-    uint16_t right;
-} SndVolume;
 
 typedef void (*SsMarkCallbackProc)(int16_t seq_access_num, int16_t seq_num, int16_t data);
 
@@ -167,7 +101,6 @@ typedef struct
 PSYQ_ASSERT_SIZE(VabHdr, VabHdr, 32);
 PSYQ_ASSERT_SIZE(ProgAtr, ProgAtr, 16);
 PSYQ_ASSERT_SIZE(VagAtr, VagAtr, 32);
-PSYQ_ASSERT_SIZE(SndVolume, SndVolume, 4);
 
 PSYQ_EXTERN_C_BEGIN
 
@@ -194,10 +127,7 @@ int16_t SsVabTransBodyPartly(uint8_t* addr, uint32_t bufsize, int16_t vabid);
 int16_t SsVabTransCompleted(int16_t immediateFlag);
 void SsVabClose(int16_t vabid);
 
-int16_t SsSeqOpen(uint32_t* addr, int16_t vab_id);
 void SsSeqPlay(int16_t seq_access_num, int8_t play_mode, int16_t l_count);
-void SsSeqPause(int16_t seq_access_num);
-void SsSeqReplay(int16_t seq_access_num);
 void SsSeqStop(int16_t seq_access_num);
 void SsSeqClose(int16_t seq_access_num);
 void SsSeqSetVol(int16_t seq_access_num, int16_t voll, int16_t volr);
@@ -217,11 +147,7 @@ void SsSepSetDecrescendo(int16_t sep_access_num, int16_t seq_num, int16_t vol, p
 
 int16_t SsIsEos(int16_t seq_access_num, int16_t seq_num);
 void SsSetMVol(int16_t voll, int16_t volr);
-void SsGetMVol(SndVolume* m_vol);
 void SsSetRVol(int16_t voll, int16_t volr);
-void SsGetRVol(SndVolume* r_vol);
-void SsSetMute(int8_t mode);
-int8_t SsGetMute(void);
 void SsSetSerialAttr(int8_t s_num, int8_t attr, int8_t mode);
 void SsSetSerialVol(int8_t s_num, int16_t voll, int16_t volr);
 void SsSetMono(void);
@@ -242,7 +168,6 @@ int16_t SsUtGetReverbType(void);
 void SsUtReverbOn(void);
 void SsUtReverbOff(void);
 void SsUtSetReverbDepth(int16_t ldepth, int16_t rdepth);
-void SsUtSetReverbFeedback(int16_t feedback);
 void SsUtSetReverbDelay(int16_t delay);
 
 void _SsNoteOn(int16_t seq_access_num, int16_t seq_num, uint8_t note, uint8_t voll);

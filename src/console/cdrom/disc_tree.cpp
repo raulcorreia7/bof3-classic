@@ -27,19 +27,6 @@ namespace psx
 {
 namespace
 {
-constexpr std::uint32_t kLeadIn = 150;
-constexpr std::uint8_t kSubmodeData = 0x08;
-
-constexpr std::size_t kHeaderOffset = 12;
-constexpr std::size_t kHeaderModeOffset = 3;
-constexpr std::size_t kSubheaderOffset = 16;
-constexpr std::size_t kSubheaderBytes = 8;
-constexpr std::size_t kTreeDataOffset = 24;
-
-constexpr std::array<std::uint8_t, kHeaderOffset> kSync = {0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-                                                           0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00};
-
-using FileHandle = core::UniqueFile;
 
 struct TreeFile
 {
@@ -48,15 +35,21 @@ struct TreeFile
     std::uint32_t size = 0;
 };
 
-bool IsXa(const TreeFile& file)
+std::uint32_t SectorUnit(const TreeFile& file) noexcept
 {
-    const std::string_view path = file.path;
-    return path.ends_with(".STR") && file.size % kXaSectorSize == 0;
+    return (file.path.ends_with(".STR") && file.size % kXaSectorSize == 0U) ? kXaSectorSize
+                                                                            : kSectorSize;
+}
+
+std::uint32_t SectorCount(const TreeFile& file) noexcept
+{
+    const std::uint32_t unit = SectorUnit(file);
+    return std::max<std::uint32_t>(1U, (file.size + unit - 1U) / unit);
 }
 
 bool IsDiscContentPath(std::string_view path)
 {
-    const std::size_t slashes = static_cast<std::size_t>(std::ranges::count(path, '/'));
+    const auto slashes = static_cast<std::size_t>(std::ranges::count(path, '/'));
     if (path.starts_with("BIN/") && slashes == 2)
     {
         return path.ends_with(".EMI") || path.ends_with(".STR") || path.ends_with(".XA");
@@ -71,11 +64,9 @@ bool IsDiscContentPath(std::string_view path)
 std::pair<std::string_view, std::string_view> SplitDirAndName(std::string_view path)
 {
     const std::size_t slash = path.rfind('/');
-    if (slash == std::string_view::npos)
-    {
-        return {{}, path};
-    }
-    return {path.substr(0, slash), path.substr(slash + 1)};
+    return slash == std::string_view::npos
+               ? std::pair<std::string_view, std::string_view>{{}, path}
+               : std::pair{path.substr(0, slash), path.substr(slash + 1)};
 }
 
 std::uint32_t FileSize(const std::filesystem::path& path)
@@ -141,10 +132,8 @@ public:
         for (const auto& [path, size] : m_index)
         {
             TreeFile entry{.path = path, .lba = next_lba, .size = size};
-            const std::uint32_t unit = IsXa(entry) ? kXaSectorSize : kSectorSize;
-            const std::uint32_t sectors = std::max<std::uint32_t>(1U, (size + unit - 1U) / unit);
+            next_lba += SectorCount(entry);
             m_files.push_back(std::move(entry));
-            next_lba += sectors;
         }
         RebuildPathIndex();
     }
@@ -190,14 +179,15 @@ public:
 
     std::optional<DiscFile> Find(std::string_view path) override
     {
-        const std::string want = NormalizeDiscPath(path);
-        const auto it = m_path_to_file.find(want);
+        const auto it = m_path_to_file.find(NormalizeDiscPath(path));
         if (it == m_path_to_file.end())
         {
             return std::nullopt;
         }
         const TreeFile& file = m_files[it->second];
-        const std::uint32_t size = IsXa(file) ? file.size / kXaSectorSize * kSectorSize : file.size;
+        const std::uint32_t size = SectorUnit(file) == kXaSectorSize
+                                       ? (file.size / kXaSectorSize * kSectorSize)
+                                       : file.size;
         return DiscFile{.lba = file.lba, .size = size};
     }
 
@@ -209,27 +199,22 @@ public:
         {
             return {};
         }
-
         const TreeFile& file = *std::prev(next);
-        const std::uint32_t unit = IsXa(file) ? kXaSectorSize : kSectorSize;
+        const std::uint32_t unit = SectorUnit(file);
         const std::uint64_t offset = static_cast<std::uint64_t>(lba - file.lba) * unit;
         if (offset >= file.size)
         {
             return {};
         }
-
         std::array<std::uint8_t, kXaSectorSize> payload{};
-        const std::size_t want_bytes =
+        const auto want =
             static_cast<std::size_t>(std::min<std::uint64_t>(file.size - offset, unit));
-        const std::size_t got_bytes =
-            ReadAt(file.path, offset, std::span(payload).first(want_bytes));
-        if (got_bytes == 0U)
+        const std::size_t got = ReadAt(file.path, offset, std::span(payload).first(want));
+        if (got == 0U)
         {
             return {};
         }
-
-        ComposeSector(lba, std::span<const std::uint8_t>(payload.data(), got_bytes),
-                      scratch.data());
+        ComposeSector(lba, std::span<const std::uint8_t>(payload.data(), got), scratch.data());
         return scratch;
     }
 
@@ -245,10 +230,7 @@ public:
         std::uint32_t end_lba = 0U;
         for (const TreeFile& file : m_files)
         {
-            const std::uint32_t unit = IsXa(file) ? kXaSectorSize : kSectorSize;
-            const std::uint32_t sectors =
-                std::max<std::uint32_t>(1U, (file.size + unit - 1U) / unit);
-            end_lba = std::max(end_lba, file.lba + sectors);
+            end_lba = std::max(end_lba, file.lba + SectorCount(file));
         }
         return end_lba;
     }
@@ -287,12 +269,10 @@ private:
                          const std::map<std::string, std::uint32_t>& index, std::string_view path,
                          std::uint32_t lba)
     {
-        const auto found = index.find(std::string(path));
-        if (found == index.end())
+        if (const auto found = index.find(std::string(path)); found != index.end())
         {
-            return;
+            bound.push_back({.path = std::string(path), .lba = lba, .size = found->second});
         }
-        bound.push_back({.path = std::string(path), .lba = lba, .size = found->second});
     }
 
     void RebuildPathIndex()
@@ -308,7 +288,7 @@ private:
     std::filesystem::path m_root;
     std::map<std::string, std::filesystem::path> m_disk_index;
     std::string m_cached_path;
-    FileHandle m_cached_file;
+    core::UniqueFile m_cached_file;
     std::string m_boot_exe;
     std::map<std::string, std::uint32_t> m_index;
     std::vector<TreeFile> m_files;
@@ -344,25 +324,20 @@ std::unique_ptr<IDiscSource> OpenExtractedTree(const std::filesystem::path& root
 
 void ComposeSector(std::uint32_t lba, std::span<const std::uint8_t> payload, std::uint8_t* raw)
 {
+    constexpr std::array<std::uint8_t, 12> kSync = {0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+                                                    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00};
     std::memset(raw, 0, kRawSectorSize);
     std::memcpy(raw, kSync.data(), kSync.size());
-
-    const std::uint32_t frames = lba + kLeadIn;
-    raw[kHeaderOffset + 0] = ToBcd(frames / (psx::kSecondsPerMinute * psx::kFramesPerSecond));
-    raw[kHeaderOffset + 1] = ToBcd(frames / psx::kFramesPerSecond % psx::kSecondsPerMinute);
-    raw[kHeaderOffset + 2] = ToBcd(frames % psx::kFramesPerSecond);
-    raw[kHeaderOffset + kHeaderModeOffset] = psx::kMode2;
-
+    WriteMsf(lba, raw + 12U);
+    raw[15U] = kMode2;
     if (payload.size() == kXaSectorSize)
     {
-        std::memcpy(raw + kSubheaderOffset, payload.data(), kXaSectorSize);
+        std::memcpy(raw + kXaFileOffset, payload.data(), kXaSectorSize);
         return;
     }
-
-    const std::array<std::uint8_t, kSubheaderBytes> subheader = {0, 0, kSubmodeData, 0,
-                                                                 0, 0, kSubmodeData, 0};
-    std::memcpy(raw + kSubheaderOffset, subheader.data(), subheader.size());
-    std::memcpy(raw + kTreeDataOffset, payload.data(),
+    constexpr std::array<std::uint8_t, 8> kSubheader = {0, 0, 0x08, 0, 0, 0, 0x08, 0};
+    std::memcpy(raw + kXaFileOffset, kSubheader.data(), kSubheader.size());
+    std::memcpy(raw + kXaUserOffset, payload.data(),
                 std::min<std::size_t>(payload.size(), kSectorSize));
 }
 

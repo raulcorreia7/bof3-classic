@@ -3,50 +3,11 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
-#include <filesystem>
 #include <limits>
-#include <string>
 #include <string_view>
-#include <system_error>
 
 #if defined(_WIN32)
-  #define CORE_PLATFORM_WINDOWS 1
-#else
-  #define CORE_PLATFORM_WINDOWS 0
-#endif
-
-#if defined(__linux__)
-  #define CORE_PLATFORM_LINUX 1
-#else
-  #define CORE_PLATFORM_LINUX 0
-#endif
-
-#if defined(__APPLE__) && defined(__MACH__)
-  #define CORE_PLATFORM_MACOS 1
-#else
-  #define CORE_PLATFORM_MACOS 0
-#endif
-
-#if CORE_PLATFORM_LINUX
-  #include <fcntl.h>
-  #include <link.h>
-  #include <sys/mman.h>
-  #include <sys/stat.h>
-  #include <sys/types.h>
-  #include <unistd.h>
-#elif CORE_PLATFORM_MACOS
-  #include <mach-o/dyld.h>
-  #include <mach-o/loader.h>
-
-  #include <fcntl.h>
-  #include <stdio.h> // NOLINT(modernize-deprecated-headers)
-  #include <sys/mman.h>
-  #include <sys/stat.h>
-  #include <sys/types.h>
-  #include <unistd.h>
-#elif CORE_PLATFORM_WINDOWS
   #ifndef WIN32_LEAN_AND_MEAN
     #define WIN32_LEAN_AND_MEAN
   #endif
@@ -57,172 +18,18 @@
 #include <windows.h>
 #include <psapi.h>
 // clang-format on
-#else
-  #include <fcntl.h>
-  #include <stdio.h> // NOLINT(modernize-deprecated-headers)
-  #include <sys/mman.h>
-  #include <sys/stat.h>
-  #include <unistd.h>
+#elif defined(__linux__)
+  #include <link.h>
+#elif defined(__APPLE__) && defined(__MACH__)
+  #include <mach-o/dyld.h>
+  #include <mach-o/loader.h>
 #endif
 
 namespace core
 {
-
-std::FILE* OpenFilePlatform(const std::filesystem::path& file_path, const char* mode)
-{
-    if (mode == nullptr)
-    {
-        return nullptr;
-    }
-#if CORE_PLATFORM_WINDOWS
-    std::wstring wmode;
-    for (const char* p = mode; *p != '\0'; ++p)
-    {
-        wmode.push_back(static_cast<wchar_t>(static_cast<unsigned char>(*p)));
-    }
-    return _wfopen(file_path.c_str(), wmode.c_str());
-#else
-    return std::fopen(file_path.c_str(), mode);
-#endif
-}
-
-bool SeekFilePlatform(std::FILE* file, std::int64_t offset) noexcept
-{
-    if (file == nullptr || offset < 0)
-    {
-        return false;
-    }
-#if CORE_PLATFORM_WINDOWS
-    return _fseeki64(file, offset, SEEK_SET) == 0;
-#else
-    return fseeko(file, static_cast<off_t>(offset), SEEK_SET) == 0;
-#endif
-}
-
-bool ReplaceFileAtomicPlatform(const std::filesystem::path& from, const std::filesystem::path& to,
-                               std::string* error_out)
-{
-#if CORE_PLATFORM_WINDOWS
-    if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ==
-        0)
-    {
-        if (error_out != nullptr)
-        {
-            *error_out = "cannot rename \"" + from.string() + "\" to \"" + to.string() + "\"";
-        }
-        return false;
-    }
-    return true;
-#else
-    std::error_code ec;
-    std::filesystem::rename(from, to, ec);
-    if (ec)
-    {
-        if (error_out != nullptr)
-        {
-            *error_out = "cannot rename \"" + from.string() + "\" to \"" + to.string() +
-                         "\": " + ec.message();
-        }
-        return false;
-    }
-    return true;
-#endif
-}
-
 namespace
 {
-#if CORE_PLATFORM_WINDOWS
-bool MapReadOnlyImpl(const std::filesystem::path& file_path, MappedFileView& out,
-                     bool sequential) noexcept
-{
-    const DWORD flags =
-        FILE_ATTRIBUTE_NORMAL | (sequential ? FILE_FLAG_SEQUENTIAL_SCAN : FILE_FLAG_RANDOM_ACCESS);
-    HANDLE file = CreateFileW(file_path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
-                              OPEN_EXISTING, flags, nullptr);
-    if (file == INVALID_HANDLE_VALUE)
-    {
-        return false;
-    }
-    LARGE_INTEGER file_size{};
-    if (GetFileSizeEx(file, &file_size) == 0 || file_size.QuadPart <= 0)
-    {
-        CloseHandle(file);
-        return false;
-    }
-    HANDLE mapping = CreateFileMappingW(file, nullptr, PAGE_READONLY, 0, 0, nullptr);
-    CloseHandle(file);
-    if (mapping == nullptr)
-    {
-        return false;
-    }
-    const void* base = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
-    if (base == nullptr)
-    {
-        CloseHandle(mapping);
-        return false;
-    }
-    out.data = static_cast<const std::uint8_t*>(base);
-    out.size = static_cast<std::size_t>(file_size.QuadPart);
-    out.os_handle = mapping;
-    return true;
-}
-#else
-bool MapReadOnlyImpl(const std::filesystem::path& file_path, MappedFileView& out,
-                     bool sequential) noexcept
-{
-    const int fd = ::open(file_path.c_str(), O_RDONLY);
-    if (fd < 0)
-    {
-        return false;
-    }
-    struct stat st{};
-    if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0)
-    {
-        ::close(fd);
-        return false;
-    }
-    const auto size = static_cast<std::size_t>(st.st_size);
-    void* base = ::mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
-    ::close(fd);
-    if (base == MAP_FAILED)
-    {
-        return false;
-    }
-    (void)::madvise(base, size, sequential ? MADV_SEQUENTIAL : MADV_RANDOM);
-    out.data = static_cast<const std::uint8_t*>(base);
-    out.size = size;
-    return true;
-}
-#endif
-}
-
-bool MapReadOnlyFilePlatform(const std::filesystem::path& file_path, MappedFileView& out,
-                             bool sequential) noexcept
-{
-    out = {};
-    return MapReadOnlyImpl(file_path, out, sequential);
-}
-
-void UnmapReadOnlyFilePlatform(MappedFileView& view) noexcept
-{
-    if (view.data != nullptr)
-    {
-#if CORE_PLATFORM_WINDOWS
-        UnmapViewOfFile(view.data);
-        if (view.os_handle != nullptr)
-        {
-            CloseHandle(static_cast<HANDLE>(view.os_handle));
-        }
-#else
-        ::munmap(const_cast<std::uint8_t*>(view.data), view.size);
-#endif
-    }
-    view = {};
-}
-
-namespace
-{
-#if CORE_PLATFORM_LINUX
+#if defined(__linux__)
 struct ModuleSearch
 {
     std::uintptr_t target_address = 0U;
@@ -274,14 +81,14 @@ int FindModuleCallback(dl_phdr_info* info, [[maybe_unused]] std::size_t size, vo
 
 ProcessImageRange ComputeImageRange(const void* address) noexcept
 {
-#if CORE_PLATFORM_LINUX
+#if defined(__linux__)
     ModuleSearch search{.target_address = reinterpret_cast<std::uintptr_t>(address)};
     dl_iterate_phdr(&FindModuleCallback, &search);
     if (search.found && search.module_base < search.module_end)
     {
         return {.begin = search.module_base, .end = search.module_end};
     }
-#elif CORE_PLATFORM_WINDOWS
+#elif defined(_WIN32)
     HMODULE mod_handle = nullptr;
     if (address == nullptr)
     {
@@ -300,7 +107,7 @@ ProcessImageRange ComputeImageRange(const void* address) noexcept
         const auto base = reinterpret_cast<std::uintptr_t>(mod.lpBaseOfDll);
         return {.begin = base, .end = base + static_cast<std::uintptr_t>(mod.SizeOfImage)};
     }
-#elif CORE_PLATFORM_MACOS
+#elif defined(__APPLE__) && defined(__MACH__)
     const std::uint32_t count = _dyld_image_count();
     const auto target = reinterpret_cast<std::uintptr_t>(address);
     for (std::uint32_t idx = 0U; idx < count; ++idx)

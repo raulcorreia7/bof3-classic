@@ -25,7 +25,6 @@ void ShowHostErrorDialog(std::string_view title, std::string_view message);
 [[nodiscard]] std::filesystem::path PickDiscFileDialog(std::string_view title);
 void ShutdownHostPlatform();
 
-[[nodiscard]] bool IsHostWindowVisible() noexcept;
 [[nodiscard]] bool IsHostInBackground() noexcept;
 
 enum class TimingResetConsumer : std::uint8_t
@@ -72,7 +71,6 @@ public:
     void EndTick(IHostVideo& video, const PacedPlan& plan, bool flush);
 
 private:
-    bool m_is_pal = false;
     bool m_paused = false;
     bool m_first_frame = true;
     std::int64_t m_accum_ns = 0;

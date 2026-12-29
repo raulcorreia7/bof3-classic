@@ -7,8 +7,6 @@
 #include "base/bits.h"
 #include "base/endian.h"
 
-#include "platform/video/video.h"
-
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -20,53 +18,66 @@
 
 namespace host
 {
+namespace psx_raster_detail
+{
 namespace
 {
 
-constexpr int kWidth = 1024;
-constexpr int kHeight = 512;
+constexpr int kWidth = static_cast<int>(psx::kCanonicalVramWidth);
+constexpr int kHeight = static_cast<int>(psx::kCanonicalVramHeight);
 constexpr int kXMask = kWidth - 1;
 constexpr int kYMask = kHeight - 1;
 constexpr int kMaskBit = 0x8000;
 constexpr int kFracBits = 12;
 constexpr int kOne = 1 << kFracBits;
-constexpr int kChannelBits = 5;
-constexpr int kBlueShift = 2 * kChannelBits;
-constexpr int kChannelMax = (1 << kChannelBits) - 1;
-constexpr int kColorMax = 255;
-constexpr int kColorDropBits = 3;
-constexpr int kModulateShift = 4;
-constexpr int kDitherMask = 3;
 constexpr int kDither[4][4] = {
     {-4, 0, -3, 1},
     {2, -2, 3, -1},
     {-3, 1, -4, 0},
     {3, -1, 2, -2},
 };
-constexpr int kPageDepthShift = 7;
-constexpr int kPageSemiShift = 5;
-constexpr int kRasterTwoBitMask = 3;
-constexpr int kPageXMask = 15;
-constexpr int kPageXStep = 64;
-constexpr int kPageYBit = 16;
-constexpr int kPageYStep = 256;
-constexpr int kClutXMask = 63;
-constexpr int kClutXStep = 16;
-constexpr int kRasterClutYShift = 6;
-constexpr int kDepth4 = 0;
-constexpr int kDepth8 = 1;
-constexpr int kDepth16 = 2;
-constexpr int kNibbleMask = 15;
-constexpr int kNeutralTint = 128;
-
-constexpr float kAspectFourThirds = 4.0F / 3.0F;
-constexpr float kBaseHorizRange = 256.0F;
-constexpr float kNtscActiveHorizRange = 280.0F;
-constexpr float kPalActiveHorizRange = 276.66F;
-constexpr float kNtscVisibleLines = 240.0F;
-constexpr float kPalVisibleLines = 288.0F;
 
 using Pixel = std::uint16_t;
+
+struct Vertex
+{
+    int x = 0;
+    int y = 0;
+    std::array<int, 5> attr{};
+};
+
+struct Paint
+{
+    bool textured = false;
+    bool raw = false;
+    bool semi = false;
+    bool dither = false;
+    bool shaded = false;
+    int clut = 0;
+};
+
+struct RasterState
+{
+    Pixel* vram = nullptr;
+    const Pixel* clut_row = nullptr;
+    int clut_x = 0;
+    int page_x = 0;
+    int page_y = 0;
+    int keep_u = 255;
+    int keep_v = 255;
+    int set_u = 0;
+    int set_v = 0;
+    int set_mask = 0;
+    int check_mask = 0;
+    int blend_mode = 0;
+    int depth = 0;
+    int left = 0;
+    int top = 0;
+    int right = kWidth - 1;
+    int bottom = kHeight - 1;
+    bool flip_x = false;
+    bool flip_y = false;
+};
 
 struct Plane
 {
@@ -74,6 +85,11 @@ struct Plane
     std::int64_t dx = 0;
     std::int64_t dy = 0;
 };
+
+constexpr int FloorDiv(int n, int d) noexcept
+{
+    return (n / d) - (n % d < 0 ? 1 : 0);
+}
 
 struct EdgeStepper
 {
@@ -86,91 +102,74 @@ struct EdgeStepper
     int step_r = 0;
     int rest = 0;
 
+    static EdgeStepper Create(const Vertex& a, const Vertex& b, int y0) noexcept
+    {
+        EdgeStepper e{};
+        e.dx = b.x - a.x;
+        e.dy = b.y - a.y;
+        const int thresh = (e.dy < 0 || (e.dy == 0 && e.dx > 0)) ? 0 : 1;
+        e.rest = (e.dx * (y0 - a.y)) + (e.dy * a.x) - thresh;
+        if (e.dy != 0)
+        {
+            e.abs_dy = std::abs(e.dy);
+            e.q = FloorDiv(e.rest, e.abs_dy);
+            e.r = e.rest - (e.q * e.abs_dy);
+            e.step_q = FloorDiv(e.dx, e.abs_dy);
+            e.step_r = e.dx - (e.step_q * e.abs_dy);
+        }
+        return e;
+    }
+
     void Clip(int& left, int& right) const noexcept
     {
-        if (dy < 0)
-        {
-            left = std::max(left, -q);
-        }
-        else if (dy > 0)
-        {
-            right = std::min(right, q);
-        }
-        else if (rest < 0)
-        {
-            right = left - 1;
-        }
+        left = dy < 0 ? std::max(left, -q) : left;
+        right = dy > 0 ? std::min(right, q) : ((dy == 0 && rest < 0) ? (left - 1) : right);
     }
 
     void Step() noexcept
     {
-        if (dy != 0)
-        {
-            q += step_q;
-            r += step_r;
-            if (r >= abs_dy)
-            {
-                r -= abs_dy;
-                ++q;
-            }
-        }
-        else
+        if (dy == 0)
         {
             rest += dx;
+            return;
+        }
+        q += step_q;
+        r += step_r;
+        if (r >= abs_dy)
+        {
+            r -= abs_dy;
+            ++q;
         }
     }
 };
 
-constexpr int FloorDiv(int numerator, int denominator) noexcept
+template <typename P> P* RowPtr(P* vram, int y) noexcept
 {
-    return (numerator / denominator) - (numerator % denominator < 0 ? 1 : 0);
+    return vram + (static_cast<std::size_t>(y & kYMask) * static_cast<std::size_t>(kWidth));
 }
 
-constexpr std::size_t VramAddress(int x, int y) noexcept
+constexpr int ClampTo5(int v) noexcept
 {
-    return (static_cast<std::size_t>(y & kYMask) * static_cast<std::size_t>(kWidth)) +
-           static_cast<std::size_t>(x & kXMask);
+    return std::clamp(v, 0, 255) >> 3;
 }
 
-constexpr int ClampTo5(int value) noexcept
+constexpr Pixel PackRgb5(int r5, int g5, int b5, int mask) noexcept
 {
-    return std::clamp(value, 0, kColorMax) >> kColorDropBits;
-}
-
-constexpr Pixel PackRgb5(int r5, int g5, int b5, int mask_bits) noexcept
-{
-    return static_cast<Pixel>(mask_bits | r5 | (g5 << kChannelBits) | (b5 << kBlueShift));
+    return static_cast<Pixel>(mask | r5 | (g5 << 5) | (b5 << 10));
 }
 
 constexpr int BlendChannel(int mode, int back, int front) noexcept
 {
-    switch (mode)
-    {
-    case 0:
-        return (back + front) >> 1;
-    case 1:
-        return std::min(kChannelMax, back + front);
-    case 2:
-        return std::max(0, back - front);
-    default:
-        return std::min(kChannelMax, back + (front >> 2));
-    }
+    return mode == 0   ? ((back + front) >> 1)
+           : mode == 1 ? std::min(31, back + front)
+           : mode == 2 ? std::max(0, back - front)
+                       : std::min(31, back + (front >> 2));
 }
 
-constexpr Pixel BlendRgb(int mode, Pixel dest, int r5, int g5, int b5, int mask_bits) noexcept
+constexpr Pixel BlendRgb(int mode, Pixel dest, int r5, int g5, int b5, int mask) noexcept
 {
-    const int br = dest & kChannelMax;
-    const int bg = (dest >> kChannelBits) & kChannelMax;
-    const int bb = (dest >> kBlueShift) & kChannelMax;
-    return PackRgb5(BlendChannel(mode, br, r5), BlendChannel(mode, bg, g5),
-                    BlendChannel(mode, bb, b5), mask_bits);
-}
-
-constexpr std::uint32_t ExpandRgb5551(Pixel p) noexcept
-{
-    const std::uint32_t w = p;
-    const std::uint32_t rgb = ((w & 31U) << 19U) | ((w & 992U) << 6U) | ((w & 31744U) >> 7U);
-    return rgb | ((rgb >> 5U) & 0x070707U);
+    return PackRgb5(BlendChannel(mode, dest & 31, r5), BlendChannel(mode, (dest >> 5) & 31, g5),
+                    BlendChannel(mode, (dest >> 10) & 31, b5), mask);
 }
 
 void WriteSolidSpan(Pixel* row, int start, int end, Pixel solid, int check_mask) noexcept
@@ -189,135 +188,269 @@ void WriteSolidSpan(Pixel* row, int start, int end, Pixel solid, int check_mask)
     }
 }
 
-PresentRect FitRectToWindow(float aspect, int win_w, int win_h) noexcept
+Plane AttributePlane(const Vertex& a, const Vertex& b, const Vertex& c, int area,
+                     std::size_t idx) noexcept
 {
-    if (aspect <= 0.0F || win_w <= 0 || win_h <= 0)
+    const auto u = static_cast<std::int64_t>(b.attr[idx] - a.attr[idx]) * kOne;
+    const auto v = static_cast<std::int64_t>(c.attr[idx] - a.attr[idx]) * kOne;
+    const auto dx = ((u * (c.y - a.y)) - (v * (b.y - a.y))) / area;
+    const auto dy = ((v * (b.x - a.x)) - (u * (c.x - a.x))) / area;
+    return {(static_cast<std::int64_t>(a.attr[idx]) * kOne) + (kOne / 2) - (a.x * dx) - (a.y * dy),
+            dx, dy};
+}
+
+Pixel SampleTexelRow(const RasterState& st, const Pixel* tex_row, int u_raw) noexcept
+{
+    const int u = (u_raw & st.keep_u) | st.set_u;
+    if (st.depth == 2)
     {
-        return {0, 0, win_w, win_h};
+        return tex_row[(st.page_x + u) & kXMask];
     }
-    const float win_aspect = static_cast<float>(win_w) / static_cast<float>(win_h);
-    PresentRect r{};
-    if (win_aspect > aspect)
+    const int shift = st.depth == 0 ? 2 : 1;
+    const int packed = tex_row[(st.page_x + (u >> shift)) & kXMask];
+    const int idx =
+        st.depth == 0 ? ((packed >> ((u & 3) << 2)) & 15) : ((packed >> ((u & 1) << 3)) & 255);
+    return st.clut_row[(st.clut_x + idx) & kXMask];
+}
+
+void ShadePixel(Pixel& dest, int r, int g, int b, int dither, const Paint& paint,
+                const RasterState& st, const Pixel* tex_row = nullptr, int u = 0) noexcept
+{
+    if (st.check_mask != 0 && (dest & st.check_mask) != 0)
     {
-        r.h = win_h;
-        r.w = core::RoundAwayFromZero(static_cast<float>(win_h) * aspect);
+        return;
+    }
+    int mask_bits = st.set_mask;
+    int r5 = 0;
+    int g5 = 0;
+    int b5 = 0;
+    bool blend = paint.semi;
+    const int d = paint.dither ? dither : 0;
+    if (tex_row != nullptr)
+    {
+        const Pixel texel = SampleTexelRow(st, tex_row, u);
+        if (texel == 0U)
+        {
+            return;
+        }
+        mask_bits |= texel & kMaskBit;
+        blend = blend && ((texel & kMaskBit) != 0);
+        r5 = texel & 31;
+        g5 = (texel >> 5) & 31;
+        b5 = (texel >> 10) & 31;
+        if (!paint.raw)
+        {
+            r5 = ClampTo5(((r5 * r) >> 4) + d);
+            g5 = ClampTo5(((g5 * g) >> 4) + d);
+            b5 = ClampTo5(((b5 * b) >> 4) + d);
+        }
     }
     else
     {
-        r.w = win_w;
-        r.h = core::RoundAwayFromZero(static_cast<float>(win_w) / aspect);
+        r5 = ClampTo5(r + d);
+        g5 = ClampTo5(g + d);
+        b5 = ClampTo5(b + d);
     }
-    r.x = (win_w - r.w) / 2;
-    r.y = (win_h - r.h) / 2;
-    return r;
+    dest = blend ? BlendRgb(st.blend_mode, dest, r5, g5, b5, mask_bits)
+                 : PackRgb5(r5, g5, b5, mask_bits);
 }
 
-template <typename VertexT>
-Plane AttributePlane(const VertexT& a, const VertexT& b, const VertexT& c, int area,
-                     std::size_t index) noexcept
+void DrawRect(const RasterState& st, const Vertex& a, int w, int h, const Paint& paint) noexcept
 {
-    const auto u = static_cast<std::int64_t>(b.attributes[index] - a.attributes[index]) * kOne;
-    const auto v = static_cast<std::int64_t>(c.attributes[index] - a.attributes[index]) * kOne;
-    const auto dx = ((u * (c.y - a.y)) - (v * (b.y - a.y))) / area;
-    const auto dy = ((v * (b.x - a.x)) - (u * (c.x - a.x))) / area;
-    const auto base = (static_cast<std::int64_t>(a.attributes[index]) * kOne) + (kOne / 2) -
-                      (a.x * dx) - (a.y * dy);
-    return {base, dx, dy};
-}
-
-template <typename VertexT>
-EdgeStepper MakeEdgeStepper(const VertexT& a, const VertexT& b, int y0) noexcept
-{
-    EdgeStepper e{};
-    e.dx = b.x - a.x;
-    e.dy = b.y - a.y;
-    const int threshold = (e.dy < 0 || (e.dy == 0 && e.dx > 0)) ? 0 : 1;
-    e.rest = (e.dx * (y0 - a.y)) + (e.dy * a.x) - threshold;
-    if (e.dy != 0)
+    const int y0 = std::max(a.y, st.top);
+    const int y1 = std::min(st.bottom, a.y + h - 1);
+    const int x0 = std::max(a.x, st.left);
+    const int x1 = std::min(st.right, a.x + w - 1);
+    if (y0 > y1 || x0 > x1)
     {
-        e.abs_dy = std::abs(e.dy);
-        e.q = FloorDiv(e.rest, e.abs_dy);
-        e.r = e.rest - (e.q * e.abs_dy);
-        e.step_q = FloorDiv(e.dx, e.abs_dy);
-        e.step_r = e.dx - (e.step_q * e.abs_dy);
+        return;
     }
-    return e;
-}
-
-template <typename StateT>
-Pixel SampleTexelRow(const StateT& st, const Pixel* tex_row, int u_raw) noexcept
-{
-    const int u = (u_raw & st.keep_u) | st.set_u;
-    if (st.depth == kDepth4)
+    const int cr = a.attr[0];
+    const int cg = a.attr[1];
+    const int cb = a.attr[2];
+    if (!paint.textured && !paint.semi)
     {
-        const int packed = tex_row[(st.page_x + (u >> 2)) & kXMask];
-        const int index = (packed >> ((u & 3) << 2)) & kNibbleMask;
-        return st.clut_row[(st.clut_x + index) & kXMask];
-    }
-    if (st.depth == kDepth8)
-    {
-        const int packed = tex_row[(st.page_x + (u >> 1)) & kXMask];
-        const int index = (packed >> ((u & 1) << 3)) & kColorMax;
-        return st.clut_row[(st.clut_x + index) & kXMask];
-    }
-    return tex_row[(st.page_x + u) & kXMask];
-}
-
-template <typename PaintT, typename StateT>
-void ShadeTexel(Pixel& dest, Pixel texel, int r, int g, int b, int dither, const PaintT& paint,
-                const StateT& st) noexcept
-{
-    const int mask_bits = st.set_mask | (texel & kMaskBit);
-    if (paint.raw)
-    {
-        if (paint.semi && (texel & kMaskBit) != 0)
+        const Pixel solid = PackRgb5(ClampTo5(cr), ClampTo5(cg), ClampTo5(cb), st.set_mask);
+        for (int y = y0; y <= y1; ++y)
         {
-            dest = BlendRgb(st.blend_mode, dest, texel & kChannelMax,
-                            (texel >> kChannelBits) & kChannelMax,
-                            (texel >> kBlueShift) & kChannelMax, mask_bits);
-        }
-        else
-        {
-            dest = static_cast<Pixel>(texel | st.set_mask);
+            WriteSolidSpan(RowPtr(st.vram, y), x0, x1, solid, st.check_mask);
         }
         return;
     }
-    const int sr = texel & kChannelMax;
-    const int sg = (texel >> kChannelBits) & kChannelMax;
-    const int sb = (texel >> kBlueShift) & kChannelMax;
-    const int d = paint.dither ? dither : 0;
-    const int r5 = ClampTo5(((sr * r) >> kModulateShift) + d);
-    const int g5 = ClampTo5(((sg * g) >> kModulateShift) + d);
-    const int b5 = ClampTo5(((sb * b) >> kModulateShift) + d);
-    if (paint.semi && (texel & kMaskBit) != 0)
+    Paint eff = paint;
+    eff.raw = paint.raw || (cr == 128 && cg == 128 && cb == 128);
+    const int du = st.flip_x ? -1 : 1;
+    const int u0 = a.attr[3] + (st.flip_x ? (1 + a.x - x0) : (x0 - a.x));
+    for (int y = y0; y <= y1; ++y)
     {
-        dest = BlendRgb(st.blend_mode, dest, r5, g5, b5, mask_bits);
-        return;
+        Pixel* dst_row = RowPtr(st.vram, y);
+        const int v_raw = a.attr[4] + (st.flip_y ? (a.y - y) : (y - a.y));
+        const Pixel* tex_row = paint.textured
+                                   ? RowPtr(st.vram, st.page_y + ((v_raw & st.keep_v) | st.set_v))
+                                   : nullptr;
+        for (int x = x0, u = u0; x <= x1; ++x, u += du)
+        {
+            ShadePixel(dst_row[x], cr, cg, cb, 0, eff, st, tex_row, u);
+        }
     }
-    dest = PackRgb5(r5, g5, b5, mask_bits);
 }
 
+void DrawTriangle(const RasterState& st, Vertex a, Vertex b, Vertex c, const Paint& paint) noexcept
+{
+    const int left = std::min({a.x, b.x, c.x});
+    const int right = std::max({a.x, b.x, c.x});
+    const int top = std::min({a.y, b.y, c.y});
+    const int bottom = std::max({a.y, b.y, c.y});
+    const int y0 = std::max(top, st.top);
+    const int y1 = std::min(bottom, st.bottom);
+    const int min_x = std::max(left, st.left);
+    const int max_x = std::min(right, st.right);
+    if (right - left >= kWidth || bottom - top >= kHeight || y0 > y1 || min_x > max_x)
+    {
+        return;
+    }
+    if (std::pair{b.x, b.y} < std::pair{a.x, a.y})
+    {
+        std::swap(a, b);
+    }
+    if (std::pair{c.x, c.y} < std::pair{a.x, a.y})
+    {
+        std::swap(a, c);
+    }
+    int area = ((b.x - a.x) * (c.y - a.y)) - ((b.y - a.y) * (c.x - a.x));
+    if (area == 0)
+    {
+        return;
+    }
+    if (area < 0)
+    {
+        std::swap(b, c);
+        area = -area;
+    }
+
+    Paint eff = paint;
+    eff.raw = paint.raw || (paint.textured && !paint.shaded && !paint.dither && a.attr[0] == 128 &&
+                            a.attr[1] == 128 && a.attr[2] == 128);
+    const bool flat_opaque = !paint.textured && !paint.semi && !paint.dither && !paint.shaded;
+    const Pixel flat_solid = flat_opaque ? PackRgb5(ClampTo5(a.attr[0]), ClampTo5(a.attr[1]),
+                                                    ClampTo5(a.attr[2]), st.set_mask)
+                                         : Pixel{0U};
+    std::array<Plane, 5> planes{};
+    for (std::size_t i = 0U; i < 5U; ++i)
+    {
+        if ((i < 3U && paint.shaded) || (i >= 3U && paint.textured))
+        {
+            planes[i] = AttributePlane(a, b, c, area, i);
+        }
+    }
+
+    EdgeStepper e0 = EdgeStepper::Create(a, b, y0);
+    EdgeStepper e1 = EdgeStepper::Create(b, c, y0);
+    EdgeStepper e2 = EdgeStepper::Create(c, a, y0);
+    for (int y = y0; y <= y1; ++y, e0.Step(), e1.Step(), e2.Step())
+    {
+        int start = min_x;
+        int end = max_x;
+        e0.Clip(start, end);
+        e1.Clip(start, end);
+        e2.Clip(start, end);
+        if (start > end)
+        {
+            continue;
+        }
+        Pixel* dst_row = RowPtr(st.vram, y);
+        if (flat_opaque)
+        {
+            WriteSolidSpan(dst_row, start, end, flat_solid, st.check_mask);
+            continue;
+        }
+        std::array<std::int64_t, 5> cur{};
+        for (std::size_t i = 0U; i < 5U; ++i)
+        {
+            cur[i] = planes[i].base + (planes[i].dx * start) + (planes[i].dy * y);
+        }
+        for (int x = start; x <= end; ++x)
+        {
+            const int cr = paint.shaded ? static_cast<int>(cur[0] >> kFracBits) : a.attr[0];
+            const int cg = paint.shaded ? static_cast<int>(cur[1] >> kFracBits) : a.attr[1];
+            const int cb = paint.shaded ? static_cast<int>(cur[2] >> kFracBits) : a.attr[2];
+            const Pixel* tex_row =
+                paint.textured
+                    ? RowPtr(st.vram,
+                             st.page_y +
+                                 ((static_cast<int>(cur[4] >> kFracBits) & st.keep_v) | st.set_v))
+                    : nullptr;
+            ShadePixel(dst_row[x], cr, cg, cb, kDither[y & 3][x & 3], eff, st, tex_row,
+                       static_cast<int>(cur[3] >> kFracBits));
+            for (std::size_t i = 0U; i < 5U; ++i)
+            {
+                cur[i] += planes[i].dx;
+            }
+        }
+    }
+}
+
+void DrawLine(const RasterState& st, const Vertex& a, const Vertex& b, const Paint& paint) noexcept
+{
+    const int dx = b.x - a.x;
+    const int dy = b.y - a.y;
+    if (std::abs(dx) >= kWidth || std::abs(dy) >= kHeight)
+    {
+        return;
+    }
+    const int steps = std::max(std::abs(dx), std::abs(dy));
+    const auto step = [steps](std::int64_t d) noexcept
+    { return steps == 0 ? 0 : ((d * (1LL << 32)) + (d < 0 ? 1 - steps : steps - 1)) / steps; };
+    const std::int64_t step_x = step(dx);
+    const std::int64_t step_y = step(dy);
+    const std::int64_t bias_y = dy < 0 ? 1024 : 0;
+    const int denom = std::max(1, steps);
+    for (int i = 0; i <= steps; ++i)
+    {
+        const int x = a.x + static_cast<int>(((step_x * i) + (1LL << 31) - 1024) >> 32);
+        const int y = a.y + static_cast<int>(((step_y * i) + (1LL << 31) - bias_y) >> 32);
+        if (x < st.left || x > st.right || y < st.top || y > st.bottom)
+        {
+            continue;
+        }
+        const auto ch = [&](std::size_t j) noexcept
+        {
+            return a.attr[j] +
+                   ((((b.attr[j] - a.attr[j]) * kOne / denom) * i + (kOne / 2)) >> kFracBits);
+        };
+        ShadePixel(RowPtr(st.vram, y)[x & kXMask], ch(0U), ch(1U), ch(2U), kDither[y & 3][x & 3],
+                   paint, st);
+    }
+}
+
+}
 }
 
 PresentLayout ComputePresentLayout(int win_w, int win_h, PresentRect full_src,
                                    float display_aspect) noexcept
 {
-    return {full_src, FitRectToWindow(display_aspect, win_w, win_h)};
+    if (display_aspect <= 0.0F || win_w <= 0 || win_h <= 0)
+    {
+        return {full_src, {0, 0, win_w, win_h}};
+    }
+    const bool wide = (static_cast<float>(win_w) / static_cast<float>(win_h)) > display_aspect;
+    const int w =
+        wide ? core::RoundAwayFromZero(static_cast<float>(win_h) * display_aspect) : win_w;
+    const int h =
+        wide ? win_h : core::RoundAwayFromZero(static_cast<float>(win_w) / display_aspect);
+    return {full_src, {(win_w - w) / 2, (win_h - h) / 2, w, h}};
 }
 
 float ConsoleDisplayAspect(int disp_horiz, int disp_v_lines, bool is_pal) noexcept
 {
-    const float active_h = is_pal ? kPalActiveHorizRange : kNtscActiveHorizRange;
-    const float active_v = is_pal ? kPalVisibleLines : kNtscVisibleLines;
-    const float h = disp_horiz > 0 ? static_cast<float>(disp_horiz) : kBaseHorizRange;
+    const float active_h = is_pal ? 276.66F : 280.0F;
+    const float active_v = is_pal ? 288.0F : 240.0F;
+    const float h = disp_horiz > 0 ? static_cast<float>(disp_horiz) : 256.0F;
     const float v = disp_v_lines > 0 ? static_cast<float>(disp_v_lines) : active_v;
-    return kAspectFourThirds * (h / active_h) * (active_v / v);
+    return (4.0F / 3.0F) * (h / active_h) * (active_v / v);
 }
 
-PsxRasterizer::PsxRasterizer()
-    : m_vram(static_cast<std::size_t>(kWidth) * static_cast<std::size_t>(kHeight), 0U)
-{
-}
+PsxRasterizer::PsxRasterizer() : m_vram(psx::kCanonicalVramWidth * psx::kCanonicalVramHeight, 0U) {}
 
 void PsxRasterizer::Reset()
 {
@@ -330,29 +463,13 @@ void PsxRasterizer::HardReset()
 {
     Reset();
     m_frame = {};
-    std::fill(m_vram.begin(), m_vram.end(), static_cast<Pixel>(0U));
+    std::fill(m_vram.begin(), m_vram.end(), psx_raster_detail::Pixel{0U});
     SetOffset(0, 0);
     SetAreaStart(0, 0);
-    SetAreaEnd(kWidth - 1, kHeight - 1);
+    SetAreaEnd(psx_raster_detail::kWidth - 1, psx_raster_detail::kHeight - 1);
     m_horizontal = 256;
     m_vertical = 240;
     m_pal = false;
-}
-
-void PsxRasterizer::DisplayArea(unsigned int x, unsigned int y)
-{
-    m_frame.display_x = static_cast<int>(x & static_cast<unsigned int>(kXMask));
-    m_frame.display_y = static_cast<int>(y & static_cast<unsigned int>(kYMask));
-}
-
-void PsxRasterizer::DisplayHorizontalRange(unsigned int start, unsigned int end)
-{
-    m_horizontal = end > start ? static_cast<int>((end - start) / 10U) : 256;
-}
-
-void PsxRasterizer::DisplayVerticalRange(unsigned int start, unsigned int end)
-{
-    m_vertical = end > start ? static_cast<int>(end - start) : 240;
 }
 
 void PsxRasterizer::SetDisplayMode(const psx::VideoDisplayMode& mode)
@@ -383,153 +500,98 @@ void PsxRasterizer::SetTextureWindow(unsigned int mask_x, unsigned int mask_y, u
     m_set_v = static_cast<int>((off_y & mask_y & 31U) << 3U);
 }
 
-void PsxRasterizer::SetAreaStart(int x, int y)
-{
-    m_left = std::max(0, x);
-    m_top = std::max(0, y);
-}
-
-void PsxRasterizer::SetAreaEnd(int x, int y)
-{
-    m_right = std::min(kWidth - 1, x);
-    m_bottom = std::min(kHeight - 1, y);
-}
-
-void PsxRasterizer::SetOffset(int x, int y)
-{
-    m_offset_x = core::SignExtend<11U>(static_cast<std::uint32_t>(x));
-    m_offset_y = core::SignExtend<11U>(static_cast<std::uint32_t>(y));
-}
-
-void PsxRasterizer::SetMask(int set_mask, int check_mask)
-{
-    m_set_mask = set_mask != 0 ? kMaskBit : 0;
-    m_check_mask = check_mask != 0 ? kMaskBit : 0;
-}
-
-void PsxRasterizer::WritePixel(int x, int y, Pixel value) noexcept
-{
-    Pixel& p = m_vram[VramAddress(x, y)];
-    if ((p & m_check_mask) == 0)
-    {
-        p = static_cast<Pixel>(value | m_set_mask);
-    }
-}
-
-PsxRasterizer::RasterState PsxRasterizer::MakeRasterState(int clut) const noexcept
-{
-    const int clut_x = (clut & kClutXMask) * kClutXStep;
-    const int clut_y = (clut >> kRasterClutYShift) & kYMask;
-    return {
-        .vram = m_vram.data(),
-        .clut_row = m_vram.data() + (static_cast<std::size_t>(clut_y) * kWidth),
-        .clut_x = clut_x,
-        .page_x = (m_page & kPageXMask) * kPageXStep,
-        .page_y = (m_page & kPageYBit) != 0 ? kPageYStep : 0,
-        .keep_u = m_keep_u,
-        .keep_v = m_keep_v,
-        .set_u = m_set_u,
-        .set_v = m_set_v,
-        .set_mask = m_set_mask,
-        .check_mask = m_check_mask,
-        .blend_mode = (m_page >> kPageSemiShift) & kRasterTwoBitMask,
-        .depth = std::min((m_page >> kPageDepthShift) & kRasterTwoBitMask, kDepth16),
-    };
-}
-
 void PsxRasterizer::ClearImage(const psx::VideoRect& rect, std::uint8_t r, std::uint8_t g,
                                std::uint8_t b)
 {
+    using namespace psx_raster_detail;
     if (rect.w <= 0 || rect.h <= 0)
     {
         return;
     }
-    const Pixel color =
-        static_cast<Pixel>((r >> kColorDropBits) | ((g >> kColorDropBits) << kChannelBits) |
-                           ((b >> kColorDropBits) << kBlueShift));
+    const Pixel color = PackRgb5(r >> 3, g >> 3, b >> 3, 0);
     const int rx = rect.x & kXMask;
-    if (rx + rect.w <= kWidth)
-    {
-        for (int y = 0; y < rect.h; ++y)
-        {
-            Pixel* row = m_vram.data() + (static_cast<std::size_t>((rect.y + y) & kYMask) * kWidth);
-            std::fill_n(row + rx, rect.w, color);
-        }
-        return;
-    }
     for (int y = 0; y < rect.h; ++y)
     {
-        for (int x = 0; x < rect.w; ++x)
+        Pixel* row = RowPtr(m_vram.data(), rect.y + y);
+        if (rx + rect.w <= kWidth)
         {
-            m_vram[VramAddress(rect.x + x, rect.y + y)] = color;
+            std::fill_n(row + rx, rect.w, color);
+        }
+        else
+        {
+            for (int x = 0; x < rect.w; ++x)
+            {
+                row[(rx + x) & kXMask] = color;
+            }
         }
     }
 }
 
 void PsxRasterizer::LoadImage(const psx::VideoRect& rect, const std::uint32_t* pixels)
 {
+    using namespace psx_raster_detail;
     if (pixels == nullptr || rect.w <= 0 || rect.h <= 0)
     {
         return;
     }
     const auto* bytes = reinterpret_cast<const std::uint8_t*>(pixels);
     const int rx = rect.x & kXMask;
-    if constexpr (std::endian::native == std::endian::little)
-    {
-        if (m_check_mask == 0 && m_set_mask == 0 && rx + rect.w <= kWidth)
-        {
-            const std::size_t row_bytes = static_cast<std::size_t>(rect.w) * sizeof(Pixel);
-            for (int y = 0; y < rect.h; ++y, bytes += row_bytes)
-            {
-                Pixel* row =
-                    m_vram.data() + (static_cast<std::size_t>((rect.y + y) & kYMask) * kWidth);
-                std::memcpy(row + rx, bytes, row_bytes);
-            }
-            return;
-        }
-    }
+    const std::size_t row_bytes = static_cast<std::size_t>(rect.w) * sizeof(Pixel);
     for (int y = 0; y < rect.h; ++y)
     {
+        Pixel* row = RowPtr(m_vram.data(), rect.y + y);
+        if constexpr (std::endian::native == std::endian::little)
+        {
+            if (m_check_mask == 0 && m_set_mask == 0 && rx + rect.w <= kWidth)
+            {
+                std::memcpy(row + rx, bytes, row_bytes);
+                bytes += row_bytes;
+                continue;
+            }
+        }
         for (int x = 0; x < rect.w; ++x, bytes += sizeof(Pixel))
         {
-            WritePixel(rect.x + x, rect.y + y, core::ReadLe16(bytes));
+            Pixel& dst = row[(rx + x) & kXMask];
+            if ((dst & m_check_mask) == 0)
+            {
+                dst = static_cast<Pixel>(core::ReadLe16(bytes) | m_set_mask);
+            }
         }
     }
 }
 
 void PsxRasterizer::StoreImage(const psx::VideoRect& rect, std::uint32_t* pixels)
 {
+    using namespace psx_raster_detail;
     if (pixels == nullptr || rect.w <= 0 || rect.h <= 0)
     {
         return;
     }
     auto* bytes = reinterpret_cast<std::uint8_t*>(pixels);
     const int rx = rect.x & kXMask;
-    if constexpr (std::endian::native == std::endian::little)
-    {
-        if (rx + rect.w <= kWidth)
-        {
-            const std::size_t row_bytes = static_cast<std::size_t>(rect.w) * sizeof(Pixel);
-            for (int y = 0; y < rect.h; ++y, bytes += row_bytes)
-            {
-                const Pixel* row =
-                    m_vram.data() + (static_cast<std::size_t>((rect.y + y) & kYMask) * kWidth);
-                std::memcpy(bytes, row + rx, row_bytes);
-            }
-            return;
-        }
-    }
+    const std::size_t row_bytes = static_cast<std::size_t>(rect.w) * sizeof(Pixel);
     for (int y = 0; y < rect.h; ++y)
     {
+        const Pixel* row = RowPtr(m_vram.data(), rect.y + y);
+        if constexpr (std::endian::native == std::endian::little)
+        {
+            if (rx + rect.w <= kWidth)
+            {
+                std::memcpy(bytes, row + rx, row_bytes);
+                bytes += row_bytes;
+                continue;
+            }
+        }
         for (int x = 0; x < rect.w; ++x, bytes += sizeof(Pixel))
         {
-            core::WriteLe16(bytes, m_vram[VramAddress(rect.x + x, rect.y + y)]);
+            core::WriteLe16(bytes, row[(rx + x) & kXMask]);
         }
     }
 }
 
 void PsxRasterizer::MoveImage(const psx::VideoRect& rect, unsigned int dst_x, unsigned int dst_y)
 {
+    using namespace psx_raster_detail;
     const int width = std::min<int>(rect.w, kWidth);
     const int height = std::min<int>(rect.h, kHeight);
     if (width <= 0 || height <= 0)
@@ -542,302 +604,38 @@ void PsxRasterizer::MoveImage(const psx::VideoRect& rect, unsigned int dst_x, un
     const int dy = static_cast<int>(dst_y & static_cast<unsigned int>(kYMask));
     const bool reverse_y =
         dy > sy && dy < sy + height && sy + height <= kHeight && dy + height <= kHeight;
-    if (m_check_mask == 0 && m_set_mask == 0 && sx + width <= kWidth && dx + width <= kWidth)
-    {
-        const std::size_t row_bytes = static_cast<std::size_t>(width) * sizeof(Pixel);
-        for (int j = 0; j < height; ++j)
-        {
-            const int row = reverse_y ? (height - 1 - j) : j;
-            const Pixel* src_row =
-                m_vram.data() + (static_cast<std::size_t>((sy + row) & kYMask) * kWidth) + sx;
-            Pixel* dst_row =
-                m_vram.data() + (static_cast<std::size_t>((dy + row) & kYMask) * kWidth) + dx;
-            std::memmove(dst_row, src_row, row_bytes);
-        }
-        return;
-    }
-    std::array<Pixel, kWidth> scratch{};
+    const bool fast =
+        m_check_mask == 0 && m_set_mask == 0 && sx + width <= kWidth && dx + width <= kWidth;
+    std::array<Pixel, static_cast<std::size_t>(kWidth)> scratch{};
     for (int j = 0; j < height; ++j)
     {
-        const int row = reverse_y ? (height - 1 - j) : j;
-        for (int i = 0; i < width; ++i)
+        const int r = reverse_y ? (height - 1 - j) : j;
+        const Pixel* src_row = RowPtr(m_vram.data(), sy + r);
+        Pixel* dst_row = RowPtr(m_vram.data(), dy + r);
+        if (fast)
         {
-            scratch[static_cast<std::size_t>(i)] = m_vram[VramAddress(sx + i, sy + row)];
-        }
-        for (int i = 0; i < width; ++i)
-        {
-            WritePixel(dx + i, dy + row, scratch[static_cast<std::size_t>(i)]);
-        }
-    }
-}
-
-void PsxRasterizer::PlotLinePixel(int x, int y, const Attributes& attr, const Paint& paint,
-                                  const RasterState& st) noexcept
-{
-    Pixel& dest = m_vram[VramAddress(x, y)];
-    if ((dest & st.check_mask) != 0)
-    {
-        return;
-    }
-    const int d = paint.dither ? kDither[y & kDitherMask][x & kDitherMask] : 0;
-    const int r5 = ClampTo5(attr[0] + d);
-    const int g5 = ClampTo5(attr[1] + d);
-    const int b5 = ClampTo5(attr[2] + d);
-    dest = paint.semi ? BlendRgb(st.blend_mode, dest, r5, g5, b5, st.set_mask)
-                      : PackRgb5(r5, g5, b5, st.set_mask);
-}
-
-void PsxRasterizer::DrawRect(Vertex a, int w, int h, const Paint& paint) noexcept
-{
-    const int y0 = std::max(a.y, m_top);
-    const int y1 = std::min(m_bottom, a.y + h - 1);
-    const int x0 = std::max(a.x, m_left);
-    const int x1 = std::min(m_right, a.x + w - 1);
-    if (y0 > y1 || x0 > x1)
-    {
-        return;
-    }
-    const RasterState st = MakeRasterState(paint.clut);
-    const int cr = a.attributes[0];
-    const int cg = a.attributes[1];
-    const int cb = a.attributes[2];
-    if (!paint.textured)
-    {
-        const int r5 = ClampTo5(cr);
-        const int g5 = ClampTo5(cg);
-        const int b5 = ClampTo5(cb);
-        if (!paint.semi)
-        {
-            const Pixel solid = PackRgb5(r5, g5, b5, st.set_mask);
-            for (int y = y0; y <= y1; ++y)
-            {
-                WriteSolidSpan(m_vram.data() + (static_cast<std::size_t>(y) * kWidth), x0, x1,
-                               solid, st.check_mask);
-            }
-            return;
-        }
-        for (int y = y0; y <= y1; ++y)
-        {
-            Pixel* dst_row = m_vram.data() + (static_cast<std::size_t>(y) * kWidth);
-            for (int x = x0; x <= x1; ++x)
-            {
-                if (st.check_mask == 0 || (dst_row[x] & st.check_mask) == 0)
-                {
-                    dst_row[x] = BlendRgb(st.blend_mode, dst_row[x], r5, g5, b5, st.set_mask);
-                }
-            }
-        }
-        return;
-    }
-    Paint eff = paint;
-    eff.raw = paint.raw || (cr == kNeutralTint && cg == kNeutralTint && cb == kNeutralTint);
-    const int du = m_flip_x ? -1 : 1;
-    const int u0 = a.attributes[3] + (m_flip_x ? (1 + a.x - x0) : (x0 - a.x));
-    for (int y = y0; y <= y1; ++y)
-    {
-        const int v_raw = a.attributes[4] + (m_flip_y ? (a.y - y) : (y - a.y));
-        const int v = (v_raw & st.keep_v) | st.set_v;
-        const Pixel* tex_row =
-            m_vram.data() + (static_cast<std::size_t>((st.page_y + v) & kYMask) * kWidth);
-        Pixel* dst_row = m_vram.data() + (static_cast<std::size_t>(y) * kWidth);
-        int u = u0;
-        for (int x = x0; x <= x1; ++x, u += du)
-        {
-            Pixel& dest = dst_row[x];
-            if (st.check_mask != 0 && (dest & st.check_mask) != 0)
-            {
-                continue;
-            }
-            const Pixel texel = SampleTexelRow(st, tex_row, u);
-            if (texel != 0U)
-            {
-                ShadeTexel(dest, texel, cr, cg, cb, 0, eff, st);
-            }
-        }
-    }
-}
-
-void PsxRasterizer::DrawTriangle(Vertex a, Vertex b, Vertex c, const Paint& paint) noexcept
-{
-    const int left = std::min({a.x, b.x, c.x});
-    const int right = std::max({a.x, b.x, c.x});
-    const int top = std::min({a.y, b.y, c.y});
-    const int bottom = std::max({a.y, b.y, c.y});
-    if (right - left >= kWidth || bottom - top >= kHeight)
-    {
-        return;
-    }
-    const int y0 = std::max(top, m_top);
-    const int y1 = std::min(bottom, m_bottom);
-    const int min_x = std::max(left, m_left);
-    const int max_x = std::min(right, m_right);
-    if (y0 > y1 || min_x > max_x)
-    {
-        return;
-    }
-    if (std::pair{b.x, b.y} < std::pair{a.x, a.y})
-    {
-        std::swap(a, b);
-    }
-    if (std::pair{c.x, c.y} < std::pair{a.x, a.y})
-    {
-        std::swap(a, c);
-    }
-    int area = ((b.x - a.x) * (c.y - a.y)) - ((b.y - a.y) * (c.x - a.x));
-    if (area == 0)
-    {
-        return;
-    }
-    if (area < 0)
-    {
-        std::swap(b, c);
-        area = -area;
-    }
-
-    const RasterState st = MakeRasterState(paint.clut);
-    Paint eff = paint;
-    if (paint.textured && !paint.raw && !paint.shaded && !paint.dither &&
-        a.attributes[0] == kNeutralTint && a.attributes[1] == kNeutralTint &&
-        a.attributes[2] == kNeutralTint)
-    {
-        eff.raw = true;
-    }
-
-    const Plane u_plane = paint.textured ? AttributePlane(a, b, c, area, 3U) : Plane{};
-    const Plane v_plane = paint.textured ? AttributePlane(a, b, c, area, 4U) : Plane{};
-    const Plane r_plane = paint.shaded ? AttributePlane(a, b, c, area, 0U) : Plane{};
-    const Plane g_plane = paint.shaded ? AttributePlane(a, b, c, area, 1U) : Plane{};
-    const Plane b_plane = paint.shaded ? AttributePlane(a, b, c, area, 2U) : Plane{};
-    const Pixel flat_solid = (!paint.textured && !paint.semi && !paint.dither && !paint.shaded)
-                                 ? PackRgb5(ClampTo5(a.attributes[0]), ClampTo5(a.attributes[1]),
-                                            ClampTo5(a.attributes[2]), st.set_mask)
-                                 : static_cast<Pixel>(0U);
-
-    EdgeStepper e0 = MakeEdgeStepper(a, b, y0);
-    EdgeStepper e1 = MakeEdgeStepper(b, c, y0);
-    EdgeStepper e2 = MakeEdgeStepper(c, a, y0);
-    for (int y = y0; y <= y1; ++y)
-    {
-        int start = min_x;
-        int end = max_x;
-        e0.Clip(start, end);
-        e1.Clip(start, end);
-        e2.Clip(start, end);
-        if (start <= end)
-        {
-            Pixel* dst_row = m_vram.data() + (static_cast<std::size_t>(y) * kWidth);
-            const int* dither_row = kDither[y & kDitherMask];
-            if (!paint.textured && !paint.semi && !paint.dither && !paint.shaded)
-            {
-                WriteSolidSpan(dst_row, start, end, flat_solid, st.check_mask);
-            }
-            else
-            {
-                std::int64_t r_cur = paint.shaded
-                                         ? (r_plane.base + (r_plane.dx * start) + (r_plane.dy * y))
-                                         : a.attributes[0];
-                std::int64_t g_cur = paint.shaded
-                                         ? (g_plane.base + (g_plane.dx * start) + (g_plane.dy * y))
-                                         : a.attributes[1];
-                std::int64_t b_cur = paint.shaded
-                                         ? (b_plane.base + (b_plane.dx * start) + (b_plane.dy * y))
-                                         : a.attributes[2];
-                std::int64_t u_cur =
-                    paint.textured ? (u_plane.base + (u_plane.dx * start) + (u_plane.dy * y)) : 0;
-                std::int64_t v_cur =
-                    paint.textured ? (v_plane.base + (v_plane.dx * start) + (v_plane.dy * y)) : 0;
-                for (int x = start; x <= end; ++x)
-                {
-                    Pixel& dest = dst_row[x];
-                    if (st.check_mask == 0 || (dest & st.check_mask) == 0)
-                    {
-                        const int cr =
-                            paint.shaded ? static_cast<int>(r_cur >> kFracBits) : a.attributes[0];
-                        const int cg =
-                            paint.shaded ? static_cast<int>(g_cur >> kFracBits) : a.attributes[1];
-                        const int cb =
-                            paint.shaded ? static_cast<int>(b_cur >> kFracBits) : a.attributes[2];
-                        const int d = eff.dither ? dither_row[x & kDitherMask] : 0;
-                        if (paint.textured)
-                        {
-                            const int v =
-                                (static_cast<int>(v_cur >> kFracBits) & st.keep_v) | st.set_v;
-                            const Pixel* tex_row =
-                                st.vram +
-                                (static_cast<std::size_t>((st.page_y + v) & kYMask) * kWidth);
-                            const Pixel texel =
-                                SampleTexelRow(st, tex_row, static_cast<int>(u_cur >> kFracBits));
-                            if (texel != 0U)
-                            {
-                                ShadeTexel(dest, texel, cr, cg, cb, d, eff, st);
-                            }
-                        }
-                        else
-                        {
-                            const int r5 = ClampTo5(cr + d);
-                            const int g5 = ClampTo5(cg + d);
-                            const int b5 = ClampTo5(cb + d);
-                            dest = paint.semi
-                                       ? BlendRgb(st.blend_mode, dest, r5, g5, b5, st.set_mask)
-                                       : PackRgb5(r5, g5, b5, st.set_mask);
-                        }
-                    }
-                    if (paint.shaded)
-                    {
-                        r_cur += r_plane.dx;
-                        g_cur += g_plane.dx;
-                        b_cur += b_plane.dx;
-                    }
-                    if (paint.textured)
-                    {
-                        u_cur += u_plane.dx;
-                        v_cur += v_plane.dx;
-                    }
-                }
-            }
-        }
-        e0.Step();
-        e1.Step();
-        e2.Step();
-    }
-}
-
-void PsxRasterizer::DrawLine(Vertex a, Vertex b, const Paint& paint) noexcept
-{
-    const int dx = b.x - a.x;
-    const int dy = b.y - a.y;
-    if (std::abs(dx) >= kWidth || std::abs(dy) >= kHeight)
-    {
-        return;
-    }
-    const int steps = std::max(std::abs(dx), std::abs(dy));
-    const auto step = [steps](std::int64_t d) noexcept
-    { return steps == 0 ? 0 : ((d * (1LL << 32)) + (d < 0 ? 1 - steps : steps - 1)) / steps; };
-    const std::int64_t step_x = step(dx);
-    const std::int64_t step_y = step(dy);
-    const std::int64_t bias_y = dy < 0 ? 1024 : 0;
-    const RasterState st = MakeRasterState(paint.clut);
-    for (int i = 0; i <= steps; ++i)
-    {
-        const int x = a.x + static_cast<int>(((step_x * i) + (1LL << 31) - 1024) >> 32);
-        const int y = a.y + static_cast<int>(((step_y * i) + (1LL << 31) - bias_y) >> 32);
-        if (x < m_left || x > m_right || y < m_top || y > m_bottom)
-        {
+            std::memmove(dst_row + dx, src_row + sx,
+                         static_cast<std::size_t>(width) * sizeof(Pixel));
             continue;
         }
-        Attributes attr = a.attributes;
-        for (std::size_t j = 0U; j < 3U; ++j)
+        for (int i = 0; i < width; ++i)
         {
-            attr[j] +=
-                (((b.attributes[j] - attr[j]) * kOne / std::max(1, steps)) * i + (kOne / 2)) >>
-                kFracBits;
+            scratch[static_cast<std::size_t>(i)] = src_row[(sx + i) & kXMask];
         }
-        PlotLinePixel(x, y, attr, paint, st);
+        for (int i = 0; i < width; ++i)
+        {
+            Pixel& dst = dst_row[(dx + i) & kXMask];
+            if ((dst & m_check_mask) == 0)
+            {
+                dst = static_cast<Pixel>(scratch[static_cast<std::size_t>(i)] | m_set_mask);
+            }
+        }
     }
 }
 
 int PsxRasterizer::PushPrim(const std::uint32_t* packets, int max_len)
 {
+    using namespace psx_raster_detail;
     if (packets == nullptr || max_len <= 0)
     {
         return 0;
@@ -858,14 +656,12 @@ int PsxRasterizer::PushPrim(const std::uint32_t* packets, int max_len)
         return max_len;
     }
 
-    Paint paint{
-        .textured = textured,
-        .raw = raw,
-        .semi = (code & 2U) != 0U,
-        .dither = m_dither && !is_rect && !raw && (is_line || textured || shaded),
-        .shaded = shaded,
-        .clut = 0,
-    };
+    Paint paint{textured,
+                raw,
+                (code & 2U) != 0U,
+                m_dither && !is_rect && !raw && (is_line || textured || shaded),
+                shaded,
+                0};
     std::array<Vertex, 4> v{};
     std::uint32_t rgb = packets[0];
     int at = 1;
@@ -885,14 +681,32 @@ int PsxRasterizer::PushPrim(const std::uint32_t* packets, int max_len)
         {
             m_page = static_cast<int>((uv >> 16U) & 511U);
         }
-        v[i] = {
-            .x = core::SignExtend<11U>(xy) + m_offset_x,
-            .y = core::SignExtend<11U>(xy >> 16U) + m_offset_y,
-            .attributes = {static_cast<int>(rgb & 255U), static_cast<int>((rgb >> 8U) & 255U),
-                           static_cast<int>((rgb >> 16U) & 255U), static_cast<int>(uv & 255U),
-                           static_cast<int>((uv >> 8U) & 255U)},
-        };
+        v[i] = {core::SignExtend<11U>(xy) + m_offset_x,
+                core::SignExtend<11U>(xy >> 16U) + m_offset_y,
+                {static_cast<int>(rgb & 255U), static_cast<int>((rgb >> 8U) & 255U),
+                 static_cast<int>((rgb >> 16U) & 255U), static_cast<int>(uv & 255U),
+                 static_cast<int>((uv >> 8U) & 255U)}};
     }
+
+    const RasterState st{m_vram.data(),
+                         RowPtr(m_vram.data(), paint.clut >> 6),
+                         (paint.clut & 63) * 16,
+                         (m_page & 15) * 64,
+                         (m_page & 16) != 0 ? 256 : 0,
+                         m_keep_u,
+                         m_keep_v,
+                         m_set_u,
+                         m_set_v,
+                         m_set_mask,
+                         m_check_mask,
+                         (m_page >> 5) & 3,
+                         std::min((m_page >> 7) & 3, 2),
+                         m_left,
+                         m_top,
+                         m_right,
+                         m_bottom,
+                         m_flip_x,
+                         m_flip_y};
 
     if (is_rect)
     {
@@ -903,14 +717,14 @@ int PsxRasterizer::PushPrim(const std::uint32_t* packets, int max_len)
             return max_len;
         }
         const std::uint32_t wh = size != 0 ? 0U : packets[at++];
-        DrawRect(v[0], size != 0 ? size : static_cast<int>(wh & 1023U),
+        DrawRect(st, v[0], size != 0 ? size : static_cast<int>(wh & 1023U),
                  size != 0 ? size : static_cast<int>((wh >> 16U) & 511U), paint);
     }
     else if (is_line)
     {
         for (unsigned int i = 1U; i < vertices; ++i)
         {
-            DrawLine(v[i - 1U], v[i], paint);
+            DrawLine(st, v[i - 1U], v[i], paint);
         }
         if (line_count > 1U && at < max_len)
         {
@@ -919,79 +733,54 @@ int PsxRasterizer::PushPrim(const std::uint32_t* packets, int max_len)
     }
     else
     {
-        DrawTriangle(v[0], v[1], v[2], paint);
+        DrawTriangle(st, v[0], v[1], v[2], paint);
         if (vertices == 4U)
         {
-            DrawTriangle(v[1], v[2], v[3], paint);
+            DrawTriangle(st, v[1], v[2], v[3], paint);
         }
     }
     return at;
 }
 
-std::uint32_t PsxRasterizer::DisplayPixel24(int x, int y) const noexcept
-{
-    const int row = m_frame.display_y + y;
-    const auto byte = [&](int i) noexcept -> std::uint32_t
-    {
-        const int pos = (x * 3) + i;
-        return (static_cast<std::uint32_t>(
-                    m_vram[VramAddress(m_frame.display_x + (pos / 2), row)]) >>
-                static_cast<unsigned int>((pos & 1) * 8)) &
-               255U;
-    };
-    return (byte(0) << 16U) | (byte(1) << 8U) | byte(2);
-}
-
 void PsxRasterizer::ScanoutXrgb8888(std::uint32_t* dst, int pitch_bytes) const noexcept
 {
+    using namespace psx_raster_detail;
     if (dst == nullptr || pitch_bytes <= 0 || m_frame.display_w <= 0 || m_frame.display_h <= 0)
     {
         return;
     }
-    const int w = m_frame.display_w;
-    const int h = m_frame.display_h;
-    auto* out_bytes = reinterpret_cast<std::uint8_t*>(dst);
-    if (m_frame.color_24bit)
-    {
-        for (int y = 0; y < h; ++y)
-        {
-            auto* row = reinterpret_cast<std::uint32_t*>(
-                out_bytes + (static_cast<std::ptrdiff_t>(y) * pitch_bytes));
-            for (int x = 0; x < w; ++x)
-            {
-                row[x] = DisplayPixel24(x, y);
-            }
-        }
-        return;
-    }
     const int dx = m_frame.display_x & kXMask;
-    const bool wraps = dx + w > kWidth;
-    for (int y = 0; y < h; ++y)
+    auto* out_bytes = reinterpret_cast<std::uint8_t*>(dst);
+    for (int y = 0; y < m_frame.display_h; ++y)
     {
         auto* row = reinterpret_cast<std::uint32_t*>(
             out_bytes + (static_cast<std::ptrdiff_t>(y) * pitch_bytes));
-        const Pixel* src_row =
-            m_vram.data() + (static_cast<std::size_t>((m_frame.display_y + y) & kYMask) * kWidth);
-        if (!wraps)
+        const Pixel* src_row = RowPtr(m_vram.data(), m_frame.display_y + y);
+        if (m_frame.color_24bit)
         {
-            for (int x = 0; x < w; ++x)
+            const auto byte = [&](int pos) noexcept -> std::uint32_t
             {
-                row[x] = ExpandRgb5551(src_row[dx + x]);
+                return (static_cast<std::uint32_t>(src_row[(dx + (pos / 2)) & kXMask]) >>
+                        static_cast<unsigned int>((pos & 1) * 8)) &
+                       255U;
+            };
+            for (int x = 0; x < m_frame.display_w; ++x)
+            {
+                const int p = x * 3;
+                row[x] = (byte(p) << 16U) | (byte(p + 1) << 8U) | byte(p + 2);
             }
         }
         else
         {
-            for (int x = 0; x < w; ++x)
+            for (int x = 0; x < m_frame.display_w; ++x)
             {
-                row[x] = ExpandRgb5551(src_row[(dx + x) & kXMask]);
+                const std::uint32_t w = src_row[(dx + x) & kXMask];
+                const std::uint32_t rgb =
+                    ((w & 31U) << 19U) | ((w & 992U) << 6U) | ((w & 31744U) >> 7U);
+                row[x] = rgb | ((rgb >> 5U) & 0x070707U);
             }
         }
     }
-}
-
-float PsxRasterizer::DisplayAspect() const noexcept
-{
-    return ConsoleDisplayAspect(m_horizontal, m_vertical, m_pal);
 }
 
 }

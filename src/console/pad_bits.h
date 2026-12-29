@@ -1,64 +1,10 @@
 #pragma once
 
 #include <array>
-#include <cstddef>
 #include <cstdint>
-#include <string_view>
 
 namespace psx
 {
-
-enum class PadKind : std::uint8_t
-{
-    Other,
-    PlayStation,
-    Xbox,
-    Switch,
-};
-
-enum class PadToken : std::uint8_t
-{
-    None = 0,
-    South,
-    East,
-    West,
-    North,
-    DpadUp,
-    DpadDown,
-    DpadLeft,
-    DpadRight,
-    LeftShoulder,
-    RightShoulder,
-    LeftTrigger,
-    RightTrigger,
-    LeftStick,
-    RightStick,
-    Start,
-    Back,
-    Guide,
-    LeftStickUp,
-    LeftStickDown,
-    LeftStickLeft,
-    LeftStickRight,
-    RightStickUp,
-    RightStickDown,
-    RightStickLeft,
-    RightStickRight,
-    Count,
-};
-
-inline constexpr std::size_t kPadTokenCount = static_cast<std::size_t>(PadToken::Count);
-
-struct PadDeviceState
-{
-    std::array<bool, kPadTokenCount> buttons{};
-    float left_x = 0.0F;
-    float left_y = 0.0F;
-    float right_x = 0.0F;
-    float right_y = 0.0F;
-    float left_trigger = 0.0F;
-    float right_trigger = 0.0F;
-};
 
 namespace PadBit // NOLINT(readability-identifier-naming)
 {
@@ -83,7 +29,7 @@ inline constexpr std::uint16_t kSquare = 1U << 15U;
 struct DefaultPadBinding
 {
     std::uint16_t bit;
-    std::string_view key;
+    const char* key;
 };
 
 inline constexpr std::array<DefaultPadBinding, 16> kDefaultPadBindings = {{

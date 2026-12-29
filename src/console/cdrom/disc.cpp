@@ -1,6 +1,7 @@
 #include "console/cdrom/disc.h"
 
 #include "base/strings.h"
+#include "console/cdrom/bcd.h"
 
 #include <algorithm>
 #include <array>
@@ -22,7 +23,6 @@ namespace psx
 {
 namespace
 {
-constexpr std::uint32_t kDiscDataOffset = 24;
 
 std::optional<std::filesystem::path> SingleCueIn(const std::filesystem::path& folder)
 {
@@ -49,21 +49,20 @@ std::unique_ptr<IDiscSource> OpenCandidate(const std::filesystem::path& candidat
     std::error_code ec;
     if (std::filesystem::is_regular_file(candidate, ec))
     {
-        const auto extension = candidate.extension().string();
-        if (core::EqualsIgnoreCaseAscii(extension, ".bin") ||
-            core::EqualsIgnoreCaseAscii(extension, ".iso") ||
-            core::EqualsIgnoreCaseAscii(extension, ".img") ||
-            core::EqualsIgnoreCaseAscii(extension, ".bfs"))
+        const auto ext = candidate.extension().string();
+        for (const std::string_view bin_ext : {".bin", ".iso", ".img", ".bfs"})
         {
-            return OpenBinImage(candidate);
+            if (core::EqualsIgnoreCaseAscii(ext, bin_ext))
+            {
+                return OpenBinImage(candidate);
+            }
         }
-        return core::EqualsIgnoreCaseAscii(extension, ".cue") ? OpenCueImage(candidate) : nullptr;
+        return core::EqualsIgnoreCaseAscii(ext, ".cue") ? OpenCueImage(candidate) : nullptr;
     }
     if (!std::filesystem::is_directory(candidate, ec))
     {
         return nullptr;
     }
-
     if (HoldsExtractedDisc(candidate, boot_exe))
     {
         return OpenExtractedTree(candidate, boot_exe);
@@ -81,26 +80,23 @@ std::optional<std::vector<std::uint8_t>> IDiscSource::ReadFile(std::string_view 
     {
         return std::nullopt;
     }
-
     const std::uint32_t last_sector = file->size == 0U ? 0U : (file->size - 1U) / kSectorSize;
     if (last_sector > std::numeric_limits<std::uint32_t>::max() - file->lba)
     {
         return std::nullopt;
     }
-
     std::vector<std::uint8_t> data;
     std::array<std::uint8_t, kRawSectorSize> scratch{};
-    std::uint32_t offset = 0U;
-    while (offset < file->size)
+    for (std::uint32_t offset = 0U; offset < file->size;)
     {
         const std::uint32_t count = std::min(kSectorSize, file->size - offset);
         const std::span<const std::uint8_t> view =
             SectorView(file->lba + (offset / kSectorSize), scratch);
-        if (view.size() < kDiscDataOffset + count)
+        if (view.size() < kXaUserOffset + count)
         {
             return std::nullopt;
         }
-        const auto payload = view.subspan(kDiscDataOffset, count);
+        const auto payload = view.subspan(kXaUserOffset, count);
         data.insert(data.end(), payload.begin(), payload.end());
         offset += count;
     }
@@ -112,13 +108,12 @@ std::unique_ptr<IDiscSource> LocateDisc(std::span<const std::filesystem::path> c
 {
     for (const std::filesystem::path& candidate : candidates)
     {
-        if (candidate.empty())
+        if (!candidate.empty())
         {
-            continue;
-        }
-        if (auto source = OpenCandidate(candidate, boot_exe))
-        {
-            return source;
+            if (auto source = OpenCandidate(candidate, boot_exe))
+            {
+                return source;
+            }
         }
     }
     return nullptr;
@@ -126,75 +121,29 @@ std::unique_ptr<IDiscSource> LocateDisc(std::span<const std::filesystem::path> c
 
 std::string NormalizeDiscPath(std::string_view path)
 {
-    if (const std::size_t version = path.find(';'); version != std::string_view::npos)
-    {
-        path = path.substr(0, version);
-    }
-    while (!path.empty() && (path.front() == '/' || path.front() == '\\'))
-    {
-        path.remove_prefix(1U);
-    }
-
-    std::string out;
-    out.reserve(path.size());
-    for (const char c : path)
-    {
-        const auto byte = static_cast<unsigned char>(c);
-        out += c == '\\' ? '/' : static_cast<char>(std::toupper(byte));
-    }
+    std::string out(path.size(), '\0');
+    out.resize(NormalizeDiscPathInto(path, out.data(), out.size()));
     return out;
-}
-
-namespace
-{
-
-bool MatchesSerialChar(char ch, char pattern) noexcept
-{
-    const auto uc = static_cast<unsigned char>(ch);
-    if (pattern == 'A')
-    {
-        return std::isalpha(uc) != 0;
-    }
-    if (pattern == '0')
-    {
-        return std::isdigit(uc) != 0;
-    }
-    return ch == pattern;
-}
-
-bool FitsSerialAt(std::string_view text, std::size_t at) noexcept
-{
-    constexpr std::string_view kShape = "AAAA_000.00";
-    if (at + kShape.size() > text.size())
-    {
-        return false;
-    }
-    for (std::size_t i = 0; i < kShape.size(); ++i)
-    {
-        if (!MatchesSerialChar(text[at + i], kShape[i]))
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
 }
 
 std::optional<std::string> SerialInSystemCnf(std::string_view text)
 {
-    constexpr std::size_t kLetters = 4U;
-    constexpr std::size_t kMidDigits = 3U;
-    constexpr std::size_t kTailOffset = 9U;
-    constexpr std::size_t kTailDigits = 2U;
-
-    for (std::size_t at = 0U; at < text.size(); ++at)
+    constexpr std::string_view kShape = "AAAA_000.00";
+    for (std::size_t at = 0U; at + kShape.size() <= text.size(); ++at)
     {
-        if (FitsSerialAt(text, at))
+        bool ok = true;
+        for (std::size_t i = 0U; i < kShape.size() && ok; ++i)
         {
-            return std::format("{}-{}{}", text.substr(at, kLetters),
-                               text.substr(at + kLetters + 1U, kMidDigits),
-                               text.substr(at + kTailOffset, kTailDigits));
+            const char ch = text[at + i];
+            const auto uc = static_cast<unsigned char>(ch);
+            const char pat = kShape[i];
+            ok = pat == 'A' ? (std::isalpha(uc) != 0)
+                            : (pat == '0' ? (std::isdigit(uc) != 0) : (ch == pat));
+        }
+        if (ok)
+        {
+            return std::format("{}-{}{}", text.substr(at, 4U), text.substr(at + 5U, 3U),
+                               text.substr(at + 9U, 2U));
         }
     }
     return std::nullopt;

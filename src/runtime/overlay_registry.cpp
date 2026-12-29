@@ -44,14 +44,23 @@ const OverlayRegistry* OverlayRegistry::Active() noexcept
 
 std::string OverlayRegistry::FormatUnboundCall(std::uint32_t address, const char* name) const
 {
+    return machine::FormatUnboundCall(this, address, name);
+}
+
+std::string FormatUnboundCall(const OverlayRegistry* registry, std::uint32_t address,
+                              const char* name)
+{
     std::string loaded;
-    for (const ProgramImage* image : m_installed)
+    if (registry != nullptr)
     {
-        if (!loaded.empty())
+        for (const ProgramImage* image : registry->Installed())
         {
-            loaded += ", ";
+            if (!loaded.empty())
+            {
+                loaded += ", ";
+            }
+            loaded += (image != nullptr && image->name != nullptr) ? image->name : "<unnamed>";
         }
-        loaded += (image != nullptr && image->name != nullptr) ? image->name : "<unnamed>";
     }
     if (loaded.empty())
     {
@@ -60,18 +69,6 @@ std::string OverlayRegistry::FormatUnboundCall(std::uint32_t address, const char
     const char* sym = (name != nullptr && name[0] != '\0') ? name : "<unknown>";
     return std::format("unbound overlay call to {} (0x{:08X}); loaded images: [{}]", sym, address,
                        loaded);
-}
-
-std::string FormatUnboundCall(const OverlayRegistry* registry, std::uint32_t address,
-                              const char* name)
-{
-    if (registry != nullptr)
-    {
-        return registry->FormatUnboundCall(address, name);
-    }
-    const char* sym = (name != nullptr && name[0] != '\0') ? name : "<unknown>";
-    return std::format("unbound overlay call to {} (0x{:08X}); loaded images: [none]", sym,
-                       address);
 }
 
 std::optional<std::uint32_t> OverlayRegistry::ImageIndex(const ProgramImage& image) const

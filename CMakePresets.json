@@ -62,8 +62,8 @@
             "displayName": "Linux x86_64 (ASan + UBSan)",
             "inherits": "linux-x64",
             "cacheVariables": {
-                "CMAKE_C_FLAGS_DEBUG": "-Og -g1 -fno-omit-frame-pointer",
-                "CMAKE_CXX_FLAGS_DEBUG": "-Og -g1 -fno-omit-frame-pointer",
+                "CMAKE_C_FLAGS_DEBUG": "-Og -g1",
+                "CMAKE_CXX_FLAGS_DEBUG": "-Og -g1",
                 "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fsanitize-recover=address,undefined -fno-omit-frame-pointer",
                 "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fsanitize-recover=address,undefined -fno-omit-frame-pointer",
                 "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined",
@@ -85,9 +85,9 @@
         },
         {
             "name": "windows-x64-mingw-release",
-            "displayName": "Windows x64 (MSYS2 MinGW64 Release -O2, LTO)",
+            "displayName": "Windows x64 (MSYS2 MinGW64 Release -O2)",
             "inherits": "windows-x64-mingw",
-            "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "BOF3_LTO": "ON" }
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "BOF3_LTO": "OFF" }
         },
         {
             "name": "windows-x64-msvc",

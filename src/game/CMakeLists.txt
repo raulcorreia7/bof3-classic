@@ -55,7 +55,6 @@ set_target_properties(bof3_game bof3_native_bindings bof3_native_runtime native_
 if(NOT BOF3_ANDROID_APP)
     add_library(bof3_game_module SHARED module_entry.cpp)
     bof3_enable_release_lto(bof3_game_module)
-    bof3_serialize_final_link(bof3_game_module)
     set_target_properties(bof3_game_module PROPERTIES OUTPUT_NAME "game" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
     target_compile_definitions(bof3_game_module PRIVATE BOF3_VERSION="${PROJECT_VERSION}")
     bof3_rescan_group(_mod_archives $<TARGET_FILE:bof3_game> bof3_code)

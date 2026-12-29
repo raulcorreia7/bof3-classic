@@ -62,10 +62,9 @@ To put Classic on a new display API or handheld screen:
 `CreateVideoBackend` in `src/platform/video/sdl_presenter.cpp` chooses a renderer using
 `ResolveRendererFallbackPlan`:
 
-- `vulkan` (`src/platform/video/gpu_sdl3_device.cpp`, `gpu_sdl3_draw.cpp`, `gpu_sdl3_present.cpp`,
-  `gpu_sdl3_vram.cpp`): GPU-accelerated PlayStation renderer built on SDL3's GPU API with SPIR-V
-  shaders from `src/platform/video/shaders/`. Tries Vulkan 1.1 then 1.0, with and without
-  anisotropy.
+- `vulkan` (`src/platform/video/gpu_sdl3_video.cpp`, `gpu_sdl3_draw.cpp`): GPU-accelerated
+  PlayStation renderer built on SDL3's GPU API with SPIR-V shaders from
+  `src/platform/video/shaders/`. Tries Vulkan 1.1 then 1.0, with and without anisotropy.
 - `opengles` (`src/platform/video/sdl_presenter.cpp`): runs `PsxRasterizer` on the CPU and uploads
   the output to an SDL `opengles2` renderer texture on any platform with OpenGL ES support. Rejects
   silent fallback to SDL's software driver.

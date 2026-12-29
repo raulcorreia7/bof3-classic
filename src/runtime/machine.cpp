@@ -35,13 +35,7 @@ Machine* s_active_machine = nullptr;
 
 std::int32_t RunProgram(const psx::ExecHeader& header)
 {
-    if (s_active_machine == nullptr || psx::AttachedDisc() == nullptr)
-    {
-        std::fprintf(stderr, "engine: Exec of 0x%08X: no native replacement for that program\n",
-                     header.pc0);
-        return 0;
-    }
-    if (!Machine::PlayLogoMovie())
+    if (s_active_machine == nullptr || psx::AttachedDisc() == nullptr || !Machine::PlayLogoMovie())
     {
         std::fprintf(stderr, "engine: Exec of 0x%08X: no native replacement for that program\n",
                      header.pc0);
@@ -215,21 +209,12 @@ bool Machine::PlayLogoMovie()
     return s_active_machine != nullptr && s_active_machine->PlayLogoMovieImpl();
 }
 
-void Machine::OnFrameBoundary() {}
-
 }
 
 // NOLINTBEGIN(readability-identifier-naming)
-extern "C"
+extern "C" int Port_PlayLogoMovie(void)
 {
-    int Port_PlayLogoMovie(void)
-    {
-        return machine::Machine::PlayLogoMovie() ? 1 : 0;
-    }
-
-    void Port_OnFrameBoundary(void)
-    {
-        machine::Machine::OnFrameBoundary();
-    }
+    return machine::Machine::PlayLogoMovie() ? 1 : 0;
 }
+
 // NOLINTEND(readability-identifier-naming)

@@ -7,10 +7,8 @@ Usage: build_info.py --source-dir DIR --output HEADER [--git PATH] [--commit SHA
 from __future__ import annotations
 
 import argparse
-import os
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 
@@ -21,8 +19,7 @@ def resolve_commit(source: Path, git: str, override: str) -> str:
         return "unknown"
     try:
         result = subprocess.run(
-            [git, "--git-dir=.git", "rev-parse", "HEAD"],
-            cwd=source,
+            [git, "-C", str(source), "rev-parse", "HEAD"],
             capture_output=True,
             text=True,
             check=False,
@@ -31,11 +28,8 @@ def resolve_commit(source: Path, git: str, override: str) -> str:
         return "unknown"
     if result.returncode != 0:
         return "unknown"
-    for line in result.stdout.splitlines():
-        commit = line.strip()
-        if commit:
-            return commit
-    return "unknown"
+    commit = result.stdout.strip()
+    return commit.splitlines()[0] if commit else "unknown"
 
 
 def c_string(value: str) -> str:
@@ -47,16 +41,12 @@ def write_if_changed(path: Path, text: str) -> None:
     if path.is_file() and path.read_bytes() == data:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(
-        dir=path.parent, prefix=f".{path.name}.", suffix=".tmp", delete=False
-    ) as temp:
-        temp.write(data)
-        temporary = Path(temp.name)
+    tmp = path.with_name(f".{path.name}.tmp")
     try:
-        os.chmod(temporary, 0o644)
-        temporary.replace(path)
+        tmp.write_bytes(data)
+        tmp.replace(path)
     except BaseException:
-        temporary.unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)
         raise
 
 

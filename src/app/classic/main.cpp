@@ -35,6 +35,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace classic
 {
@@ -48,39 +49,6 @@ bool EnvEqualsOne(const char* name) noexcept
 {
     const char* value = core::GetEnv(name);
     return value != nullptr && std::string_view(value) == "1";
-}
-
-void TraceVBlankAudio(const host::AudioOut& audio, const machine::VBlankStep& step, unsigned speed)
-{
-    if (!core::Trace::Get().Enabled())
-    {
-        return;
-    }
-    const psx::AudioStats as = audio.Stats();
-    core::Trace::Get().Event(
-        "audio",
-        "vblank={} factor={} fill_ms={:.2f} target_ms={:.2f} drc={:.5f} under={} over={} rate={}",
-        step.vsync, speed, as.ring_fill_ms, as.target_fill_ms, as.drc_ratio, as.underruns,
-        as.overflows, as.device_sample_rate);
-}
-
-void ConfigureCards(const Options& opt, const Config& cfg, const std::filesystem::path& cfg_dir)
-{
-    const std::filesystem::path save_dir =
-        !opt.save_dir.empty()
-            ? opt.save_dir
-            : (!cfg.save_dir.empty() ? cfg.save_dir : psx::ResolveSaveDir(cfg_dir, false));
-    psx::ConfigureMemCards(save_dir);
-    const std::filesystem::path card1 = !opt.card1.empty() ? opt.card1 : cfg.card1;
-    const std::filesystem::path card2 = !opt.card2.empty() ? opt.card2 : cfg.card2;
-    if (!card1.empty())
-    {
-        psx::SetMemCardPath(0, card1);
-    }
-    if (!card2.empty())
-    {
-        psx::SetMemCardPath(1, card2);
-    }
 }
 
 #ifdef BOF3_ANDROID_APP
@@ -103,9 +71,8 @@ void RunPaced(const GameModuleBinding& module, machine::Machine& machine, host::
     auto close_audio = core::MakeScopeExit([&audio] { audio.Close(); });
     (void)audio.Open();
 
-    const machine::Game& game = module.GameDescriptor();
     const bool quick_title = !retail_timing;
-    host::PacedLoop loop(game.is_pal);
+    host::PacedLoop loop(module.GameDescriptor().is_pal);
     while (!host::QuitRequested() && !video.NeedsQuit())
     {
         host::PollHostEvents();
@@ -127,7 +94,16 @@ void RunPaced(const GameModuleBinding& module, machine::Machine& machine, host::
             if (running)
             {
                 audio.PushVBlank(machine.Audio(), speed);
-                TraceVBlankAudio(audio, step, speed);
+                if (core::Trace::Get().Enabled())
+                {
+                    const psx::AudioStats as = audio.Stats();
+                    core::Trace::Get().Event(
+                        "audio",
+                        "vblank={} factor={} fill_ms={:.2f} target_ms={:.2f} drc={:.5f} under={} "
+                        "over={} rate={}",
+                        step.vsync, speed, as.ring_fill_ms, as.target_fill_ms, as.drc_ratio,
+                        as.underruns, as.overflows, as.device_sample_rate);
+                }
             }
             if (loading_title && !(quick_title && module.IsLoadingTitle()))
             {
@@ -142,25 +118,20 @@ void RunPaced(const GameModuleBinding& module, machine::Machine& machine, host::
     }
 }
 
-std::unique_ptr<psx::IDiscSource> TryLocateVerified(std::span<const std::filesystem::path> paths,
-                                                    const machine::Game& game)
-{
-    auto disc = psx::LocateDisc(paths, game.boot_exe);
-    if (!disc || !psx::VerifyDisc(*disc, game.serial, game.boot_exe).ok)
-    {
-        return nullptr;
-    }
-    return disc;
-}
-
 std::unique_ptr<psx::IDiscSource> ResolveDisc(const Options& opt, const Config& cfg,
                                               const std::filesystem::path& exe_dir,
                                               const machine::Game& game)
 {
+    const auto locate =
+        [&](std::span<const std::filesystem::path> paths) -> std::unique_ptr<psx::IDiscSource>
+    {
+        auto disc = psx::LocateDisc(paths, game.boot_exe);
+        return (disc && psx::VerifyDisc(*disc, game.serial, game.boot_exe).ok) ? std::move(disc)
+                                                                               : nullptr;
+    };
     if (!opt.disc.empty())
     {
-        const std::array selected = {opt.disc};
-        return TryLocateVerified(selected, game);
+        return locate(std::span(&opt.disc, 1U));
     }
     std::error_code ec;
     const char* env_disc = core::GetEnv("BOF3_DISC");
@@ -171,18 +142,13 @@ std::unique_ptr<psx::IDiscSource> ResolveDisc(const Options& opt, const Config& 
         exe_dir,
         std::filesystem::current_path(ec),
     };
-    if (auto disc = TryLocateVerified(defaults, game))
+    if (auto disc = locate(defaults))
     {
         return disc;
     }
     const std::filesystem::path picked =
         host::PickDiscFileDialog("Select Breath of Fire III disc (.cue or .bin)");
-    if (!picked.empty())
-    {
-        const std::array chosen = {picked};
-        return TryLocateVerified(chosen, game);
-    }
-    return nullptr;
+    return !picked.empty() ? locate(std::span(&picked, 1U)) : nullptr;
 }
 
 int ReportInitFailure(std::string_view title)
@@ -214,12 +180,12 @@ int RunApp(int argc, char** argv)
     }
     if (!opt.trace_path.empty())
     {
-        core::Trace::Get().Open(opt.trace_path.string());
+        (void)core::Trace::Get().Open(opt.trace_path);
     }
     const std::filesystem::path exe_dir = host::ExecutableDir();
 #ifdef BOF3_ANDROID_APP
-    const GameModuleBinding game_module{};
-    const machine::Game& game = game_module.GameDescriptor();
+    const GameModuleBinding module_storage{};
+    const GameModuleBinding& module = module_storage;
 #else
     const std::filesystem::path module_path =
         machine::LoadedGameModule::ResolvePath(exe_dir, opt.game_module);
@@ -237,31 +203,28 @@ int RunApp(int argc, char** argv)
         std::fprintf(stderr, "bof3-classic: %s\n", module_error.c_str());
         return kUsageExitCode;
     }
-    const machine::Game& game = game_module->GameDescriptor();
+    const GameModuleBinding& module = *game_module;
 #endif
+    const machine::Game& game = module.GameDescriptor();
     const std::filesystem::path cfg_dir =
         host::ResolveConfigDir(game.config_name, FindConfigName(exe_dir));
     const Config cfg = LoadConfig(exe_dir, cfg_dir, opt.config_path);
     auto disc = ResolveDisc(opt, cfg, exe_dir, game);
     if (!disc)
     {
-        const std::string msg = std::format(
-            "No valid {} ({}) disc image was found.\n\n"
-            "Pass --disc <path-to-.cue-or-.bin>, place your disc in the \"disc\" folder next to "
-            "the game, or set \"disc = ...\" in classic.cfg.",
-            game.title, game.serial);
-        host::ShowHostErrorDialog(game.title, msg);
+        host::ShowHostErrorDialog(
+            game.title,
+            std::format("No valid {} ({}) disc image was found.\n\n"
+                        "Pass --disc <path-to-.cue-or-.bin>, place your disc in the \"disc\" "
+                        "folder next to the game, or set \"disc = ...\" in classic.cfg.",
+                        game.title, game.serial));
         return kUsageExitCode;
     }
     ApplyFaithfulDefaults(opt.fullscreen || cfg.fullscreen,
                           std::format("{} (Classic)", game.title));
-    if (opt.renderer.has_value())
+    if (const auto renderer = opt.renderer.has_value() ? opt.renderer : cfg.renderer)
     {
-        host::SetRendererPreference(*opt.renderer);
-    }
-    else if (cfg.renderer.has_value())
-    {
-        host::SetRendererPreference(*cfg.renderer);
+        host::SetRendererPreference(*renderer);
     }
     host::SetGpuDebug(opt.gpu_debug || EnvEqualsOne("BOF3_GPU_DEBUG"));
     if (!host::InitHostPlatform())
@@ -274,16 +237,24 @@ int RunApp(int argc, char** argv)
     {
         return ReportInitFailure(game.title);
     }
-    ConfigureCards(opt, cfg, cfg_dir);
+    const std::filesystem::path save_dir =
+        !opt.save_dir.empty()
+            ? opt.save_dir
+            : (!cfg.save_dir.empty() ? cfg.save_dir : psx::ResolveSaveDir(cfg_dir, false));
+    psx::ConfigureMemCards(save_dir);
+    if (const auto& card1 = !opt.card1.empty() ? opt.card1 : cfg.card1; !card1.empty())
+    {
+        psx::SetMemCardPath(0, card1);
+    }
+    if (const auto& card2 = !opt.card2.empty() ? opt.card2 : cfg.card2; !card2.empty())
+    {
+        psx::SetMemCardPath(1, card2);
+    }
     const bool retail_timing =
         opt.retail_timing || cfg.retail_timing || EnvEqualsOne("BOF3_RETAIL_TITLE_TIMING");
     host::DefaultPadHost input;
     host::AudioOut audio;
-#ifdef BOF3_ANDROID_APP
-    RunPaced(game_module, *machine, video, audio, input, retail_timing);
-#else
-    RunPaced(*game_module, *machine, video, audio, input, retail_timing);
-#endif
+    RunPaced(module, *machine, video, audio, input, retail_timing);
     machine.reset();
     host::ShutdownHostPlatform();
     core::Log::Close();

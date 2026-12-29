@@ -1,4 +1,5 @@
 #include "base/endian.h"
+#include "base/fs.h"
 #include "base/raii.h"
 #include "base/strings.h"
 
@@ -13,6 +14,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <fcntl.h>
 #include <filesystem>
 #include <format>
 #include <limits>
@@ -24,17 +26,11 @@
 #include <system_error>
 #include <unordered_map>
 #include <unordered_set>
-#include <utility>
 #include <vector>
-#include <zconf.h>
 #include <zlib.h>
-
 #if defined(_WIN32)
-  #include <fcntl.h>
   #include <io.h>
 #else
-  #include <fcntl.h>
-  #include <stdio.h>
   #include <unistd.h>
 #endif
 
@@ -64,23 +60,37 @@ struct RedumpTrack
 {
     std::string_view name;
     std::uint64_t size;
-    std::string_view sha1_hex;
+    std::array<std::uint8_t, kSha1DigestBytes> sha1;
 };
 
 // Pinned Redump US (SLUS-00422) disc manifest from config/disc.toml.
 constexpr std::array<RedumpTrack, 3> kRedumpTracks = {{
     {.name = "Breath of Fire III (USA).cue",
      .size = 218ULL,
-     .sha1_hex = "046ea122a7720d758492ddc2545eb9e78d788461"},
+     .sha1 = {0x04, 0x6E, 0xA1, 0x22, 0xA7, 0x72, 0x0D, 0x75, 0x84, 0x92,
+              0xDD, 0xC2, 0x54, 0x5E, 0xB9, 0xE7, 0x8D, 0x78, 0x84, 0x61}},
     {.name = "Breath of Fire III (USA) (Track 1).bin",
      .size = 442938048ULL,
-     .sha1_hex = "5745d9dde965ed0ec673ba071deb762355fa3e1a"},
+     .sha1 = {0x57, 0x45, 0xD9, 0xDD, 0xE9, 0x65, 0xED, 0x0E, 0xC6, 0x73,
+              0xBA, 0x07, 0x1D, 0xEB, 0x76, 0x23, 0x55, 0xFA, 0x3E, 0x1A}},
     {.name = "Breath of Fire III (USA) (Track 2).bin",
      .size = 37396800ULL,
-     .sha1_hex = "d9f92af296360772e62caa4cb276de3fa74f5538"},
+     .sha1 = {0xD9, 0xF9, 0x2A, 0xF2, 0x96, 0x36, 0x07, 0x72, 0xE6, 0x2C,
+              0xAA, 0x4C, 0xB2, 0x76, 0xDE, 0x3F, 0xA7, 0x4F, 0x55, 0x38}},
 }};
 
-constexpr std::array<std::string_view, 4> kSingleImageExts = {".iso", ".img", ".bin", ".bfs"};
+struct ExtFormat
+{
+    std::string_view ext;
+    std::string_view label;
+};
+
+constexpr std::array<ExtFormat, 4> kSingleImageExts = {{
+    {.ext = ".iso", .label = "ISO"},
+    {.ext = ".img", .label = "IMG"},
+    {.ext = ".bin", .label = "BIN"},
+    {.ext = ".bfs", .label = "BFS"},
+}};
 
 struct Sha1State
 {
@@ -95,40 +105,23 @@ struct Sha1State
         std::array<std::uint32_t, 80> w{};
         for (std::size_t i = 0; i < 16U; ++i)
         {
-            const std::size_t o = i * 4U;
-            w[i] = (static_cast<std::uint32_t>(data[o]) << 24U) |
-                   (static_cast<std::uint32_t>(data[o + 1U]) << 16U) |
-                   (static_cast<std::uint32_t>(data[o + 2U]) << 8U) |
-                   static_cast<std::uint32_t>(data[o + 3U]);
+            w[i] = core::ReadBe32(data + (i * 4U));
         }
-        for (std::size_t i = 16U; i < 80U; ++i)
+        for (std::size_t i = 16; i < 80U; ++i)
         {
             w[i] = std::rotl(w[i - 3U] ^ w[i - 8U] ^ w[i - 14U] ^ w[i - 16U], 1);
         }
         std::uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];
         for (std::size_t i = 0; i < 80U; ++i)
         {
-            std::uint32_t f = 0U, k = 0U;
-            if (i < 20U)
-            {
-                f = (b & c) | ((~b) & d);
-                k = 0x5A827999U;
-            }
-            else if (i < 40U)
-            {
-                f = b ^ c ^ d;
-                k = 0x6ED9EBA1U;
-            }
-            else if (i < 60U)
-            {
-                f = (b & c) | (b & d) | (c & d);
-                k = 0x8F1BBCDCU;
-            }
-            else
-            {
-                f = b ^ c ^ d;
-                k = 0xCA62C1D6U;
-            }
+            const std::uint32_t f = i < 20U   ? ((b & c) | ((~b) & d))
+                                    : i < 40U ? (b ^ c ^ d)
+                                    : i < 60U ? ((b & c) | (b & d) | (c & d))
+                                              : (b ^ c ^ d);
+            const std::uint32_t k = i < 20U   ? 0x5A827999U
+                                    : i < 40U ? 0x6ED9EBA1U
+                                    : i < 60U ? 0x8F1BBCDCU
+                                              : 0xCA62C1D6U;
             const std::uint32_t temp = std::rotl(a, 5) + f + e + k + w[i];
             e = d;
             d = c;
@@ -163,12 +156,12 @@ struct Sha1State
     [[nodiscard]] std::array<std::uint8_t, kSha1DigestBytes> Finalize() noexcept
     {
         const std::uint64_t bit_len = total_bytes * 8ULL;
-        std::uint8_t pad = 0x80U;
-        Update({&pad, 1U});
-        pad = 0x00U;
+        const std::uint8_t marker = 0x80U;
+        const std::uint8_t zero = 0x00U;
+        Update({&marker, 1U});
         while (block_len != 56U)
         {
-            Update({&pad, 1U});
+            Update({&zero, 1U});
         }
         std::array<std::uint8_t, 8> len_bytes{};
         for (std::size_t i = 0; i < 8U; ++i)
@@ -179,52 +172,11 @@ struct Sha1State
         std::array<std::uint8_t, kSha1DigestBytes> digest{};
         for (std::size_t i = 0; i < h.size(); ++i)
         {
-            const std::size_t o = i * 4U;
-            digest[o] = static_cast<std::uint8_t>((h[i] >> 24U) & 0xFFU);
-            digest[o + 1U] = static_cast<std::uint8_t>((h[i] >> 16U) & 0xFFU);
-            digest[o + 2U] = static_cast<std::uint8_t>((h[i] >> 8U) & 0xFFU);
-            digest[o + 3U] = static_cast<std::uint8_t>(h[i] & 0xFFU);
+            core::WriteInt<std::uint32_t, true>(digest.data() + (i * 4U), h[i]);
         }
         return digest;
     }
 };
-
-std::optional<std::array<std::uint8_t, kSha1DigestBytes>>
-ParseHexSha1(std::string_view hex) noexcept
-{
-    if (hex.size() != kSha1DigestBytes * 2U)
-    {
-        return std::nullopt;
-    }
-    auto nibble = [](char ch) noexcept -> int
-    {
-        if (ch >= '0' && ch <= '9')
-        {
-            return ch - '0';
-        }
-        if (ch >= 'a' && ch <= 'f')
-        {
-            return 10 + (ch - 'a');
-        }
-        if (ch >= 'A' && ch <= 'F')
-        {
-            return 10 + (ch - 'A');
-        }
-        return -1;
-    };
-    std::array<std::uint8_t, kSha1DigestBytes> out{};
-    for (std::size_t i = 0; i < kSha1DigestBytes; ++i)
-    {
-        const int hi = nibble(hex[i * 2U]);
-        const int lo = nibble(hex[(i * 2U) + 1U]);
-        if (hi < 0 || lo < 0)
-        {
-            return std::nullopt;
-        }
-        out[i] = static_cast<std::uint8_t>((hi << 4) | lo);
-    }
-    return out;
-}
 
 void CopyCString(char* dst, std::size_t dst_len, std::string_view value) noexcept
 {
@@ -282,7 +234,7 @@ int SingleImageRank(std::string_view name) noexcept
 {
     for (std::size_t i = 0; i < kSingleImageExts.size(); ++i)
     {
-        if (EndsWithIgnoreCase(name, kSingleImageExts[i]))
+        if (EndsWithIgnoreCase(name, kSingleImageExts[i].ext))
         {
             return static_cast<int>(i);
         }
@@ -297,15 +249,8 @@ bool IsSupportedSingleImage(std::string_view name) noexcept
 
 std::string_view SingleImageFormat(std::string_view name) noexcept
 {
-    if (EndsWithIgnoreCase(name, ".iso"))
-    {
-        return "ISO";
-    }
-    if (EndsWithIgnoreCase(name, ".img"))
-    {
-        return "IMG";
-    }
-    return EndsWithIgnoreCase(name, ".bfs") ? "BFS" : "BIN";
+    const int rank = SingleImageRank(name);
+    return rank >= 0 ? kSingleImageExts[static_cast<std::size_t>(rank)].label : "BIN";
 }
 
 bool IsCancelled(const bof3_android_disc_callbacks* cb) noexcept
@@ -428,96 +373,93 @@ bool SyncAndCloseFile(core::UniqueFile& file) noexcept
     return flush_ok && sync_ok;
 }
 
-std::optional<std::vector<std::string>> SplitSafeRelParts(std::string_view raw_name,
-                                                          bool reject_abs)
+bool WriteSyncFile(const fs::path& dest, std::span<const std::uint8_t> data, std::string_view label,
+                   std::string& err)
 {
-    std::string normalized(core::TrimAscii(raw_name));
-    if (normalized.empty() || normalized.find('\0') != std::string::npos)
+    core::UniqueFile out(std::fopen(dest.string().c_str(), "wb"));
+    if (!out ||
+        (!data.empty() && std::fwrite(data.data(), 1U, data.size(), out.get()) != data.size()) ||
+        !SyncAndCloseFile(out))
     {
-        return std::nullopt;
+        err = std::format("Cannot write {}", label);
+        return false;
     }
-    std::ranges::replace(normalized, '\\', '/');
-    const bool win_drive = normalized.size() >= 2U &&
-                           std::isalpha(static_cast<unsigned char>(normalized[0])) != 0 &&
-                           normalized[1] == ':';
-    if (win_drive || (reject_abs && normalized.starts_with('/')))
-    {
-        return std::nullopt;
-    }
-    std::vector<std::string> parts;
-    for (std::size_t start = 0U; start <= normalized.size();)
-    {
-        const std::size_t slash = normalized.find('/', start);
-        const std::string_view part =
-            slash == std::string_view::npos
-                ? std::string_view(normalized).substr(start)
-                : std::string_view(normalized).substr(start, slash - start);
-        if (part == "..")
-        {
-            return std::nullopt;
-        }
-        if (!part.empty() && part != ".")
-        {
-            parts.emplace_back(part);
-        }
-        if (slash == std::string_view::npos)
-        {
-            break;
-        }
-        start = slash + 1U;
-    }
-    return parts;
+    return true;
 }
 
-std::optional<std::string> SafeCueLeafName(std::string_view raw_ref)
+std::optional<std::string> NormalizeSafeRelPath(std::string_view raw_name, bool reject_abs,
+                                                std::string* err = nullptr)
 {
-    const auto parts = SplitSafeRelParts(raw_ref, false);
-    if (!parts || parts->empty())
+    std::string norm(core::TrimAscii(raw_name));
+    if (norm.empty() || norm.find('\0') != std::string::npos)
     {
+        if (err != nullptr)
+        {
+            *err = raw_name.empty()
+                       ? "Unsafe archive entry name."
+                       : std::format("Rejected unsafe path in zip archive: {}", raw_name);
+        }
         return std::nullopt;
     }
-    const std::string_view leaf = core::TrimAscii(parts->back());
-    return (leaf.empty() || leaf == "." || leaf == "..") ? std::nullopt
-                                                         : std::optional<std::string>(leaf);
-}
-
-std::optional<std::string> ValidateZipEntryPath(std::string_view raw_name, std::string& err)
-{
-    const auto parts = SplitSafeRelParts(raw_name, true);
-    if (!parts)
+    std::ranges::replace(norm, '\\', '/');
+    const bool win_drive = norm.size() >= 2U &&
+                           std::isalpha(static_cast<unsigned char>(norm[0])) != 0 && norm[1] == ':';
+    if (win_drive || (reject_abs && norm.starts_with('/')))
     {
-        err = raw_name.empty() ? "Unsafe archive entry name."
-                               : std::format("Rejected unsafe path in zip archive: {}", raw_name);
+        if (err != nullptr)
+        {
+            *err = std::format("Rejected unsafe path in zip archive: {}", raw_name);
+        }
         return std::nullopt;
     }
     std::string rel;
-    for (std::size_t i = 0; i < parts->size(); ++i)
+    for (const std::string_view part : core::SplitTrimmed(norm, '/', true))
     {
-        if (i > 0U)
+        if (part == "..")
         {
-            rel += '/';
+            if (err != nullptr)
+            {
+                *err = std::format("Rejected unsafe path in zip archive: {}", raw_name);
+            }
+            return std::nullopt;
         }
-        rel += (*parts)[i];
+        if (part != ".")
+        {
+            if (!rel.empty())
+            {
+                rel += '/';
+            }
+            rel += part;
+        }
     }
     return rel;
 }
 
+std::optional<std::string> SafeCueLeafName(std::string_view raw_ref)
+{
+    const auto rel = NormalizeSafeRelPath(raw_ref, false);
+    if (!rel || rel->empty())
+    {
+        return std::nullopt;
+    }
+    const std::size_t slash = rel->rfind('/');
+    const std::string_view leaf =
+        core::TrimAscii(slash == std::string::npos ? std::string_view(*rel)
+                                                   : std::string_view(*rel).substr(slash + 1U));
+    return (leaf.empty() || leaf == "." || leaf == "..") ? std::nullopt
+                                                         : std::optional<std::string>(leaf);
+}
+
 std::vector<std::string> ParseCueTrackFilesFromText(std::string_view cue_content)
 {
-    std::vector<std::string> out;
-    std::unordered_set<std::string> seen_lower;
     if (cue_content.starts_with("\xEF\xBB\xBF"))
     {
         cue_content.remove_prefix(3U);
     }
-    for (std::size_t pos = 0U; pos < cue_content.size();)
+    std::vector<std::string> out;
+    std::unordered_set<std::string> seen_lower;
+    for (const std::string_view line : core::SplitTrimmed(cue_content, '\n'))
     {
-        const std::size_t eol = cue_content.find('\n', pos);
-        const std::string_view raw_line = eol == std::string_view::npos
-                                              ? cue_content.substr(pos)
-                                              : cue_content.substr(pos, eol - pos);
-        pos = eol == std::string_view::npos ? cue_content.size() : eol + 1U;
-        const std::string_view line = core::TrimAscii(raw_line);
         if (line.size() < 5U || !core::StartsWithIgnoreCaseAscii(line, "FILE") ||
             (line[4] != ' ' && line[4] != '\t'))
         {
@@ -548,15 +490,15 @@ std::vector<std::string> ParseCueTrackFilesFromText(std::string_view cue_content
     return out;
 }
 
-template <typename ReadFn>
-std::optional<std::vector<std::uint8_t>> ReadBounded(ReadFn&& read_fn, std::size_t max_bytes,
-                                                     std::string_view label, std::string& err)
+std::optional<std::vector<std::uint8_t>> ReadBoundedFd(int fd, std::size_t max_bytes,
+                                                       std::string_view label, std::string& err)
 {
+    (void)SeekFdStart(fd);
     std::vector<std::uint8_t> out;
     std::array<std::uint8_t, 8192> buf{};
     while (true)
     {
-        const std::int64_t n = read_fn(buf.data(), buf.size());
+        const std::int64_t n = ReadFd(fd, buf.data(), buf.size());
         if (n < 0)
         {
             err = std::format("Cannot read {}", label);
@@ -577,48 +519,41 @@ std::optional<std::vector<std::uint8_t>> ReadBounded(ReadFn&& read_fn, std::size
     return out;
 }
 
-std::optional<std::vector<std::uint8_t>> ReadBoundedFd(int fd, std::size_t max_bytes,
-                                                       std::string_view label, std::string& err)
-{
-    (void)SeekFdStart(fd);
-    return ReadBounded([fd](std::uint8_t* dst, std::size_t cap) { return ReadFd(fd, dst, cap); },
-                       max_bytes, label, err);
-}
-
 std::optional<std::vector<std::uint8_t>> ReadBoundedFile(const fs::path& path,
                                                          std::size_t max_bytes, std::string& err)
 {
-    core::UniqueFile file(std::fopen(path.string().c_str(), "rb"));
-    if (!file)
+    std::error_code ec;
+    const std::uint64_t size = fs::file_size(path, ec);
+    if (ec)
     {
         err = std::format("Cannot open {}", path.filename().string());
         return std::nullopt;
     }
-    return ReadBounded(
-        [&file](std::uint8_t* dst, std::size_t cap) -> std::int64_t
-        {
-            const std::size_t n = std::fread(dst, 1U, cap, file.get());
-            if (n == 0U && std::ferror(file.get()) != 0)
-            {
-                return -1;
-            }
-            return static_cast<std::int64_t>(n);
-        },
-        max_bytes, path.filename().string(), err);
+    if (size > max_bytes)
+    {
+        err = std::format("File is too large: {}", path.filename().string());
+        return std::nullopt;
+    }
+    return core::ReadFileBytes(path, &err);
 }
 
-template <typename ReadFn>
-bool StreamCopy(ReadFn&& read_fn, std::FILE* out, std::uint64_t max_bytes, std::uint64_t size_limit,
-                Sha1State* sha1, int index, int count, const std::string& label,
-                std::uint64_t base_done, std::uint64_t total_bytes,
-                const bof3_android_disc_callbacks* cb, std::string_view cancel_msg,
-                std::uint64_t& out_copied, std::string& err)
+bool CopyOrVerifyFd(int fd, std::FILE* out, const RedumpTrack* redump, std::uint64_t max_bytes,
+                    bool require_non_empty, int index, int count, const std::string& label,
+                    std::uint64_t base_done, std::uint64_t total_bytes,
+                    const bof3_android_disc_callbacks* cb, std::string_view cancel_msg,
+                    std::string& err)
 {
+    if (max_bytes == 0ULL)
+    {
+        (void)SeekFdStart(fd);
+    }
+    Sha1State sha1;
+    const std::uint64_t size_limit = redump != nullptr ? redump->size : 0ULL;
     std::vector<std::uint8_t> buf(kIoBufferBytes);
-    std::uint64_t done = 0ULL;
+    std::uint64_t copied = 0ULL;
     std::uint64_t next_report = 0ULL;
     ReportProgress(cb, index, count, label, base_done, total_bytes);
-    while (size_limit == 0ULL || done < size_limit)
+    while (size_limit == 0ULL || copied < size_limit)
     {
         if (IsCancelled(cb))
         {
@@ -627,9 +562,9 @@ bool StreamCopy(ReadFn&& read_fn, std::FILE* out, std::uint64_t max_bytes, std::
         }
         const std::size_t want =
             size_limit > 0ULL
-                ? static_cast<std::size_t>(std::min<std::uint64_t>(size_limit - done, buf.size()))
+                ? static_cast<std::size_t>(std::min<std::uint64_t>(size_limit - copied, buf.size()))
                 : buf.size();
-        const std::int64_t n = read_fn(buf.data(), want);
+        const std::int64_t n = ReadFd(fd, buf.data(), want);
         if (n < 0)
         {
             err = std::format("Read failed for {}", label);
@@ -640,30 +575,107 @@ bool StreamCopy(ReadFn&& read_fn, std::FILE* out, std::uint64_t max_bytes, std::
             break;
         }
         const auto got = static_cast<std::size_t>(n);
-        if (max_bytes > 0ULL && done + got > max_bytes)
+        if (max_bytes > 0ULL && copied + got > max_bytes)
         {
             err = "Archive exceeds maximum supported size.";
             return false;
         }
-        if (sha1 != nullptr)
+        if (redump != nullptr)
         {
-            sha1->Update({buf.data(), got});
+            sha1.Update({buf.data(), got});
         }
         if (out != nullptr && std::fwrite(buf.data(), 1U, got, out) != got)
         {
             err = std::format("Write failed for {}", label);
             return false;
         }
-        done += got;
-        if (done >= next_report || (size_limit > 0ULL && done == size_limit))
+        copied += got;
+        if (copied >= next_report || (size_limit > 0ULL && copied == size_limit))
         {
-            const std::uint64_t prog_total = total_bytes > 0ULL ? total_bytes : done;
-            ReportProgress(cb, index, count, label, base_done + done, prog_total);
-            next_report = done + kProgressStepBytes;
+            ReportProgress(cb, index, count, label, base_done + copied,
+                           total_bytes > 0ULL ? total_bytes : copied);
+            next_report = copied + kProgressStepBytes;
         }
     }
-    out_copied = done;
+    if (redump != nullptr)
+    {
+        if (copied != redump->size)
+        {
+            err = std::format("Wrong size for {} (expected {} bytes, got {} bytes).", redump->name,
+                              redump->size, copied);
+            return false;
+        }
+        std::uint8_t extra = 0U;
+        if (ReadFd(fd, &extra, 1U) > 0)
+        {
+            err = std::format("Wrong size for {} (file is larger than expected {} bytes).",
+                              redump->name, redump->size);
+            return false;
+        }
+        if (sha1.Finalize() != redump->sha1)
+        {
+            err = std::format("Checksum mismatch for {}. Please select the Redump US disc image.",
+                              redump->name);
+            return false;
+        }
+        return true;
+    }
+    if (require_non_empty && copied == 0ULL)
+    {
+        err = std::format("File is empty: {}", label);
+        return false;
+    }
+    if (out != nullptr && max_bytes == 0ULL)
+    {
+        ReportProgress(cb, index, count, label, copied, copied);
+    }
     return true;
+}
+
+bool CopyFdToNewFile(int fd, const fs::path& dest, const RedumpTrack* redump, int index, int count,
+                     const std::string& label, std::uint64_t base_done, std::uint64_t total_bytes,
+                     const bof3_android_disc_callbacks* cb, std::string& err)
+{
+    core::UniqueFile out(std::fopen(dest.string().c_str(), "wb"));
+    if (!out)
+    {
+        err = std::format("Cannot write {}", label);
+        return false;
+    }
+    if (!CopyOrVerifyFd(fd, out.get(), redump, 0ULL, redump == nullptr, index, count, label,
+                        base_done, total_bytes, cb, "Import cancelled.", err))
+    {
+        return false;
+    }
+    if (!SyncAndCloseFile(out))
+    {
+        err = std::format("Failed to finalize {}", label);
+        return false;
+    }
+    return true;
+}
+
+bool VerifySingleFile(const fs::path& path, int index, int count, std::uint64_t base_done,
+                      std::uint64_t total_bytes, const bof3_android_disc_callbacks* cb,
+                      std::string& err)
+{
+    std::error_code ec;
+    const std::string label = path.filename().string();
+    const std::uint64_t size = fs::is_regular_file(path, ec) ? fs::file_size(path, ec) : 0ULL;
+    if (ec || size == 0ULL)
+    {
+        err = std::format("Disc file is missing or empty: {}", label);
+        return false;
+    }
+    const int fd = OpenReadFd(path);
+    if (fd < 0)
+    {
+        err = std::format("Cannot open {}", label);
+        return false;
+    }
+    const auto close_fd = core::MakeScopeExit([fd]() noexcept { CloseFd(fd); });
+    return CopyOrVerifyFd(fd, nullptr, nullptr, 0ULL, true, index, count, label, base_done,
+                          total_bytes, cb, "Verification cancelled.", err);
 }
 
 std::unordered_map<std::string, fs::path> IndexDirectoryFiles(const fs::path& dir)
@@ -714,14 +726,11 @@ std::optional<fs::path> FindPrimaryDiscFile(const fs::path& dir)
             images.push_back(entry.path());
         }
     }
+    auto by_name = [](const fs::path& a, const fs::path& b)
+    { return core::LowerAscii(a.filename().string()) < core::LowerAscii(b.filename().string()); };
     if (!cues.empty())
     {
-        std::ranges::sort(cues,
-                          [](const fs::path& a, const fs::path& b)
-                          {
-                              return core::LowerAscii(a.filename().string()) <
-                                     core::LowerAscii(b.filename().string());
-                          });
+        std::ranges::sort(cues, by_name);
         for (const fs::path& cue : cues)
         {
             if (core::EqualsIgnoreCaseAscii(cue.filename().string(), kRedumpTracks[0].name))
@@ -748,120 +757,156 @@ std::optional<fs::path> FindPrimaryDiscFile(const fs::path& dir)
     return std::nullopt;
 }
 
-bool VerifyRedumpStream(const RedumpTrack& track, int fd, std::FILE* out, int index, int count,
-                        std::uint64_t base_done, std::uint64_t total_bytes,
-                        const bof3_android_disc_callbacks* cb, std::string& err)
+enum class DiscKind : std::uint8_t
 {
-    const auto expected_hash = ParseHexSha1(track.sha1_hex);
-    if (!expected_hash)
-    {
-        err = "Internal Redump manifest error.";
-        return false;
-    }
-    (void)SeekFdStart(fd);
-    Sha1State sha1;
-    std::uint64_t read_total = 0ULL;
-    const std::string label(track.name);
-    if (!StreamCopy([fd](std::uint8_t* dst, std::size_t cap) { return ReadFd(fd, dst, cap); }, out,
-                    0ULL, track.size, &sha1, index, count, label, base_done, total_bytes, cb,
-                    "Import cancelled.", read_total, err))
-    {
-        return false;
-    }
-    if (read_total != track.size)
-    {
-        err = std::format("Wrong size for {} (expected {} bytes, got {} bytes).", track.name,
-                          track.size, read_total);
-        return false;
-    }
-    std::uint8_t extra = 0U;
-    if (ReadFd(fd, &extra, 1U) > 0)
-    {
-        err = std::format("Wrong size for {} (file is larger than expected {} bytes).", track.name,
-                          track.size);
-        return false;
-    }
-    if (sha1.Finalize() != *expected_hash)
-    {
-        err = std::format("Checksum mismatch for {}. Please select the Redump US disc image.",
-                          track.name);
-        return false;
-    }
-    return true;
-}
+    None,
+    RedumpComplete,
+    RedumpDamaged,
+    CustomCue,
+    SingleImage,
+};
 
-bool VerifySingleFile(const fs::path& path, int index, int count, std::uint64_t base_done,
-                      std::uint64_t total_bytes, const bof3_android_disc_callbacks* cb,
-                      std::string& err)
+struct DiscClassification
 {
+    DiscKind kind = DiscKind::None;
+    int redump_present = 0;
+    int redump_exact = 0;
+    std::uint64_t redump_bytes = 0ULL;
+    fs::path primary;
+};
+
+DiscClassification ClassifyInstalledDisc(const fs::path& dir)
+{
+    DiscClassification out;
     std::error_code ec;
-    const std::uint64_t size = fs::is_regular_file(path, ec) ? fs::file_size(path, ec) : 0ULL;
-    if (ec || size == 0ULL)
+    if (!fs::is_directory(dir, ec))
     {
-        err = std::format("Disc file is missing or empty: {}", path.filename().string());
-        return false;
+        return out;
     }
-    core::UniqueFile file(std::fopen(path.string().c_str(), "rb"));
-    if (!file)
+    const int total_tracks = static_cast<int>(kRedumpTracks.size());
+    for (const RedumpTrack& track : kRedumpTracks)
     {
-        err = std::format("Cannot open {}", path.filename().string());
-        return false;
-    }
-    std::uint64_t read_total = 0ULL;
-    const std::string label = path.filename().string();
-    const bool ok = StreamCopy(
-        [&file](std::uint8_t* dst, std::size_t cap) -> std::int64_t
+        const fs::path path = dir / track.name;
+        if (!fs::is_regular_file(path, ec))
         {
-            const std::size_t n = std::fread(dst, 1U, cap, file.get());
-            if (n == 0U && std::ferror(file.get()) != 0)
+            continue;
+        }
+        ++out.redump_present;
+        const std::uint64_t len = fs::file_size(path, ec);
+        if (!ec)
+        {
+            out.redump_bytes += len;
+            if (len == track.size)
             {
-                return -1;
+                ++out.redump_exact;
             }
-            return static_cast<std::int64_t>(n);
-        },
-        nullptr, 0ULL, 0ULL, nullptr, index, count, label, base_done, total_bytes, cb,
-        "Verification cancelled.", read_total, err);
-    if (!ok)
-    {
-        return false;
+        }
     }
-    if (read_total == 0ULL)
+    if (out.redump_exact == total_tracks)
     {
-        err = std::format("Disc file is empty: {}", label);
-        return false;
+        out.kind = DiscKind::RedumpComplete;
+        out.primary = dir / kRedumpTracks[0].name;
+        return out;
     }
-    return true;
+    if (out.redump_present == total_tracks)
+    {
+        out.kind = DiscKind::RedumpDamaged;
+        out.primary = dir / kRedumpTracks[0].name;
+        return out;
+    }
+    if (const auto primary = FindPrimaryDiscFile(dir))
+    {
+        const std::string name = primary->filename().string();
+        if (IsCueFile(name))
+        {
+            out.kind = DiscKind::CustomCue;
+            out.primary = *primary;
+            return out;
+        }
+        if (IsSupportedSingleImage(name))
+        {
+            out.kind = DiscKind::SingleImage;
+            out.primary = *primary;
+            return out;
+        }
+    }
+    if (out.redump_present > 0)
+    {
+        out.kind = DiscKind::RedumpDamaged;
+        out.primary = dir / kRedumpTracks[0].name;
+    }
+    return out;
 }
 
-bool CopyFdNonEmpty(int fd, const fs::path& dest, int index, int count, const std::string& label,
-                    const bof3_android_disc_callbacks* cb, std::string& err)
+struct CueScan
 {
-    (void)SeekFdStart(fd);
-    core::UniqueFile out(std::fopen(dest.string().c_str(), "wb"));
-    if (!out)
+    bool readable = false;
+    std::vector<std::string> refs;
+    std::vector<fs::path> found_paths;
+    std::uint64_t total_bytes = 0ULL;
+};
+
+CueScan CountCueTracks(const fs::path& dir, const fs::path& cue_path, bool require_all,
+                       std::string& err)
+{
+    CueScan scan;
+    std::error_code ec;
+    if (require_all && (!fs::is_regular_file(cue_path, ec) || fs::file_size(cue_path, ec) == 0ULL))
     {
-        err = std::format("Cannot write {}", label);
-        return false;
+        err = std::format("CUE sheet is empty: {}", cue_path.filename().string());
+        return scan;
     }
-    std::uint64_t copied = 0ULL;
-    if (!StreamCopy([fd](std::uint8_t* dst, std::size_t cap) { return ReadFd(fd, dst, cap); },
-                    out.get(), 0ULL, 0ULL, nullptr, index, count, label, 0ULL, 0ULL, cb,
-                    "Import cancelled.", copied, err))
+    const auto cue_bytes = ReadBoundedFile(cue_path, kMaxCueBytes, err);
+    if (!cue_bytes)
     {
-        return false;
+        return scan;
     }
-    if (!SyncAndCloseFile(out))
+    scan.readable = true;
+    scan.refs = ParseCueTrackFilesFromText(
+        {reinterpret_cast<const char*>(cue_bytes->data()), cue_bytes->size()});
+    if (scan.refs.empty() || cue_bytes->empty())
     {
-        err = std::format("Failed to finalize {}", label);
-        return false;
+        if (require_all)
+        {
+            err = std::format("CUE sheet lists no FILE tracks: {}", cue_path.filename().string());
+        }
+        return scan;
     }
-    if (copied == 0ULL)
+    scan.total_bytes = cue_bytes->size();
+    if (require_all)
     {
-        err = std::format("File is empty: {}", label);
-        return false;
+        scan.found_paths.push_back(cue_path);
     }
-    ReportProgress(cb, index, count, label, copied, copied);
-    return true;
+    const auto by_lower = IndexDirectoryFiles(dir);
+    for (const std::string& ref : scan.refs)
+    {
+        const auto it = by_lower.find(core::LowerAscii(ref));
+        std::error_code file_ec;
+        if (it == by_lower.end() || !fs::is_regular_file(it->second, file_ec))
+        {
+            if (require_all)
+            {
+                err = std::format("Missing track referenced by CUE: {}", ref);
+                scan.found_paths.clear();
+                return scan;
+            }
+            continue;
+        }
+        const std::uint64_t len = fs::file_size(it->second, file_ec);
+        if (file_ec || len == 0ULL)
+        {
+            if (require_all)
+            {
+                err = std::format("Track file is empty: {}", it->second.filename().string());
+                scan.found_paths.clear();
+                return scan;
+            }
+            continue;
+        }
+        scan.found_paths.push_back(it->second);
+        scan.total_bytes += len;
+    }
+    return scan;
 }
 
 template <typename BodyFn>
@@ -898,8 +943,8 @@ bool RunStagingImport(const fs::path& files_dir, const bof3_android_disc_callbac
     const fs::path target = files_dir / kDiscDir;
     const fs::path backup = files_dir / kBackupDir;
     RemoveTree(backup);
-    bool backed_up = false;
-    if (fs::exists(target, ec))
+    const bool had_target = fs::exists(target, ec);
+    if (had_target)
     {
         fs::rename(target, backup, ec);
         if (ec)
@@ -907,12 +952,11 @@ bool RunStagingImport(const fs::path& files_dir, const bof3_android_disc_callbac
             err = "Cannot replace the existing disc folder.";
             return false;
         }
-        backed_up = true;
     }
     fs::rename(staging, target, ec);
     if (ec)
     {
-        if (backed_up)
+        if (had_target)
         {
             std::error_code restore_ec;
             fs::rename(backup, target, restore_ec);
@@ -1059,6 +1103,11 @@ bool InflateZipEntry(int zip_fd, const ZipEntryMeta& meta, const fs::path& dest,
                      std::uint64_t& total_extracted, const bof3_android_disc_callbacks* cb,
                      std::string& err)
 {
+    if (meta.method != 0U && meta.method != 8U)
+    {
+        err = "Unsupported compression method in zip archive.";
+        return false;
+    }
     std::array<std::uint8_t, 30> lfh{};
     if (SeekFdPos(zip_fd, meta.local_header_offset) < 0 ||
         !ReadExactFd(zip_fd, lfh.data(), lfh.size()) ||
@@ -1082,8 +1131,6 @@ bool InflateZipEntry(int zip_fd, const ZipEntryMeta& meta, const fs::path& dest,
         return false;
     }
     const std::string label = dest.filename().string();
-    std::vector<std::uint8_t> in_buf(kZipBufferBytes);
-    std::uint64_t comp_rem = meta.comp_size;
     std::uint64_t entry_bytes = 0ULL;
     std::uint64_t next_report = 0ULL;
     const auto emit_bytes = [&](const std::uint8_t* ptr, std::size_t len) -> bool
@@ -1108,88 +1155,74 @@ bool InflateZipEntry(int zip_fd, const ZipEntryMeta& meta, const fs::path& dest,
         return true;
     };
 
-    if (meta.method == 0U)
+    const bool deflated = meta.method == 8U;
+    z_stream zs{};
+    if (deflated && inflateInit2(&zs, -MAX_WBITS) != Z_OK)
     {
-        while (comp_rem > 0ULL)
+        err = "Failed to initialize zlib inflate.";
+        return false;
+    }
+    const auto cleanup = core::MakeScopeExit(
+        [deflated, &zs]() noexcept
         {
-            if (IsCancelled(cb))
+            if (deflated)
             {
-                err = "Import cancelled.";
-                return false;
+                (void)inflateEnd(&zs);
             }
+        });
+    std::vector<std::uint8_t> in_buf(kZipBufferBytes);
+    std::vector<std::uint8_t> out_buf(deflated ? kZipBufferBytes : 0U);
+    std::uint64_t comp_rem = meta.comp_size;
+    int rc = Z_OK;
+    while (deflated ? (rc != Z_STREAM_END) : (comp_rem > 0ULL))
+    {
+        if (IsCancelled(cb))
+        {
+            err = "Import cancelled.";
+            return false;
+        }
+        if ((!deflated || zs.avail_in == 0U) && comp_rem > 0ULL)
+        {
             const auto want =
                 static_cast<std::size_t>(std::min<std::uint64_t>(comp_rem, in_buf.size()));
             const std::int64_t n = ReadFd(zip_fd, in_buf.data(), want);
             if (n <= 0)
             {
-                err = "Unexpected end of zip archive.";
+                err = deflated ? "Unexpected end of compressed zip entry."
+                               : "Unexpected end of zip archive.";
                 return false;
             }
             comp_rem -= static_cast<std::uint64_t>(n);
-            if (!emit_bytes(in_buf.data(), static_cast<std::size_t>(n)))
+            if (!deflated)
             {
-                return false;
-            }
-        }
-    }
-    else if (meta.method == 8U)
-    {
-        z_stream zs{};
-        if (inflateInit2(&zs, -MAX_WBITS) != Z_OK)
-        {
-            err = "Failed to initialize zlib inflate.";
-            return false;
-        }
-        const auto cleanup = core::MakeScopeExit([&zs]() noexcept { (void)inflateEnd(&zs); });
-        std::vector<std::uint8_t> out_buf(kZipBufferBytes);
-        int rc = Z_OK;
-        while (rc != Z_STREAM_END)
-        {
-            if (IsCancelled(cb))
-            {
-                err = "Import cancelled.";
-                return false;
-            }
-            if (zs.avail_in == 0U && comp_rem > 0ULL)
-            {
-                const auto want =
-                    static_cast<std::size_t>(std::min<std::uint64_t>(comp_rem, in_buf.size()));
-                const std::int64_t n = ReadFd(zip_fd, in_buf.data(), want);
-                if (n <= 0)
+                if (!emit_bytes(in_buf.data(), static_cast<std::size_t>(n)))
                 {
-                    err = "Unexpected end of compressed zip entry.";
                     return false;
                 }
-                zs.next_in = in_buf.data();
-                zs.avail_in = static_cast<uInt>(n);
-                comp_rem -= static_cast<std::uint64_t>(n);
+                continue;
             }
-            zs.next_out = out_buf.data();
-            zs.avail_out = static_cast<uInt>(out_buf.size());
-            rc = inflate(&zs, Z_NO_FLUSH);
-            if (rc != Z_OK && rc != Z_STREAM_END)
-            {
-                err = "Corrupt deflate stream in zip archive.";
-                return false;
-            }
-            const std::size_t produced = out_buf.size() - zs.avail_out;
-            if (produced > 0U && !emit_bytes(out_buf.data(), produced))
-            {
-                return false;
-            }
-            if (rc != Z_STREAM_END && zs.avail_in == 0U && comp_rem == 0ULL && produced == 0U)
-            {
-                err = "Truncated deflate stream in zip archive.";
-                return false;
-            }
+            zs.next_in = in_buf.data();
+            zs.avail_in = static_cast<uInt>(n);
+        }
+        zs.next_out = out_buf.data();
+        zs.avail_out = static_cast<uInt>(out_buf.size());
+        rc = inflate(&zs, Z_NO_FLUSH);
+        if (rc != Z_OK && rc != Z_STREAM_END)
+        {
+            err = "Corrupt deflate stream in zip archive.";
+            return false;
+        }
+        const std::size_t produced = out_buf.size() - zs.avail_out;
+        if (produced > 0U && !emit_bytes(out_buf.data(), produced))
+        {
+            return false;
+        }
+        if (rc != Z_STREAM_END && zs.avail_in == 0U && comp_rem == 0ULL && produced == 0U)
+        {
+            err = "Truncated deflate stream in zip archive.";
+            return false;
         }
     }
-    else
-    {
-        err = "Unsupported compression method in zip archive.";
-        return false;
-    }
-
     if (!SyncAndCloseFile(out))
     {
         err = "Failed to finalize extracted archive entry.";
@@ -1231,12 +1264,9 @@ bool ImportFromZipFd(const fs::path& files_dir, int raw_zip_fd,
     {
         const fs::path spill_path = extract_canon / ".archive.zip";
         core::UniqueFile spill(std::fopen(spill_path.string().c_str(), "wb"));
-        std::uint64_t written = 0ULL;
         if (!spill ||
-            !StreamCopy([raw_zip_fd](std::uint8_t* dst, std::size_t cap)
-                        { return ReadFd(raw_zip_fd, dst, cap); }, spill.get(), kMaxZipBytes, 0ULL,
-                        nullptr, 1, 1, ".archive.zip", 0ULL, 0ULL, cb, "Import cancelled.", written,
-                        err) ||
+            !CopyOrVerifyFd(raw_zip_fd, spill.get(), nullptr, kMaxZipBytes, false, 1, 1,
+                            ".archive.zip", 0ULL, 0ULL, cb, "Import cancelled.", err) ||
             !SyncAndCloseFile(spill))
         {
             if (err.empty())
@@ -1361,7 +1391,7 @@ bool ImportFromZipFd(const fs::path& files_dir, int raw_zip_fd,
             err = std::format("Rejected symlink in zip archive: {}", meta.name);
             return false;
         }
-        const auto safe_rel = ValidateZipEntryPath(meta.name, err);
+        const auto safe_rel = NormalizeSafeRelPath(meta.name, true, &err);
         if (!safe_rel)
         {
             return false;
@@ -1370,8 +1400,7 @@ bool ImportFromZipFd(const fs::path& files_dir, int raw_zip_fd,
         {
             continue;
         }
-        const std::size_t first_slash = safe_rel->find('/');
-        if (std::string_view(*safe_rel).substr(0U, first_slash) == "__MACOSX")
+        if (std::string_view(*safe_rel).substr(0U, safe_rel->find('/')) == "__MACOSX")
         {
             continue;
         }
@@ -1446,21 +1475,11 @@ bool ImportRedump(const fs::path& files_dir,
                     err = std::format("Missing {}", track.name);
                     return false;
                 }
-                core::UniqueFile out(std::fopen((staging / track.name).string().c_str(), "wb"));
-                if (!out)
+                if (!CopyFdToNewFile(it->second->fd, staging / track.name, &track,
+                                     static_cast<int>(i + 1U),
+                                     static_cast<int>(kRedumpTracks.size()),
+                                     std::string(track.name), done_before, expected_total, cb, err))
                 {
-                    err = std::format("Cannot write {}", track.name);
-                    return false;
-                }
-                if (!VerifyRedumpStream(track, it->second->fd, out.get(), static_cast<int>(i + 1U),
-                                        static_cast<int>(kRedumpTracks.size()), done_before,
-                                        expected_total, cb, err))
-                {
-                    return false;
-                }
-                if (!SyncAndCloseFile(out))
-                {
-                    err = std::format("Failed to finalize {}", track.name);
                     return false;
                 }
                 done_before += track.size;
@@ -1484,13 +1503,8 @@ bool ImportCustomCue(const fs::path& files_dir, const OwnedEntry& cue_entry,
         files_dir, cb, err,
         [&](const fs::path& staging)
         {
-            core::UniqueFile out(std::fopen((staging / *cue_leaf).string().c_str(), "wb"));
-            if (!out ||
-                std::fwrite(cue_bytes.data(), 1U, cue_bytes.size(), out.get()) !=
-                    cue_bytes.size() ||
-                !SyncAndCloseFile(out))
+            if (!WriteSyncFile(staging / *cue_leaf, cue_bytes, *cue_leaf, err))
             {
-                err = std::format("Cannot write {}", *cue_leaf);
                 return false;
             }
             const int total_files = static_cast<int>(tracks.size() + 1U);
@@ -1502,9 +1516,9 @@ bool ImportCustomCue(const fs::path& files_dir, const OwnedEntry& cue_entry,
                     err = "Import cancelled.";
                     return false;
                 }
-                if (!CopyFdNonEmpty(tracks[i].entry->fd, staging / tracks[i].target_name,
-                                    static_cast<int>(i + 2U), total_files, tracks[i].target_name,
-                                    cb, err))
+                if (!CopyFdToNewFile(tracks[i].entry->fd, staging / tracks[i].target_name, nullptr,
+                                     static_cast<int>(i + 2U), total_files, tracks[i].target_name,
+                                     0ULL, 0ULL, cb, err))
                 {
                     return false;
                 }
@@ -1522,9 +1536,12 @@ bool ImportSingleImage(const fs::path& files_dir, const OwnedEntry& image,
         err = std::format("Invalid filename: {}", image.name);
         return false;
     }
-    return RunStagingImport(
-        files_dir, cb, err, [&](const fs::path& staging)
-        { return CopyFdNonEmpty(image.fd, staging / *leaf, 1, 1, *leaf, cb, err); });
+    return RunStagingImport(files_dir, cb, err,
+                            [&](const fs::path& staging)
+                            {
+                                return CopyFdToNewFile(image.fd, staging / *leaf, nullptr, 1, 1,
+                                                       *leaf, 0ULL, 0ULL, cb, err);
+                            });
 }
 
 bool ImportUniversal(const fs::path& files_dir, const std::vector<OwnedEntry>& entries,
@@ -1667,68 +1684,13 @@ bool VerifyRedumpInstalled(const fs::path& dir, const bof3_android_disc_callback
             return false;
         }
         const auto close_fd = core::MakeScopeExit([fd]() noexcept { CloseFd(fd); });
-        if (!VerifyRedumpStream(track, fd, nullptr, static_cast<int>(i + 1U),
-                                static_cast<int>(kRedumpTracks.size()), done_before, expected_total,
-                                cb, err))
+        if (!CopyOrVerifyFd(fd, nullptr, &track, 0ULL, true, static_cast<int>(i + 1U),
+                            static_cast<int>(kRedumpTracks.size()), std::string(track.name),
+                            done_before, expected_total, cb, "Verification cancelled.", err))
         {
             return false;
         }
         done_before += track.size;
-    }
-    return true;
-}
-
-bool VerifyCustomCueInstalled(const fs::path& dir, const fs::path& cue_path,
-                              const bof3_android_disc_callbacks* cb, std::string& err)
-{
-    std::error_code ec;
-    if (!fs::is_regular_file(cue_path, ec) || fs::file_size(cue_path, ec) == 0ULL)
-    {
-        err = std::format("CUE sheet is empty: {}", cue_path.filename().string());
-        return false;
-    }
-    const auto cue_bytes = ReadBoundedFile(cue_path, kMaxCueBytes, err);
-    if (!cue_bytes)
-    {
-        return false;
-    }
-    const auto refs = ParseCueTrackFilesFromText(
-        {reinterpret_cast<const char*>(cue_bytes->data()), cue_bytes->size()});
-    if (refs.empty())
-    {
-        err = std::format("CUE sheet lists no FILE tracks: {}", cue_path.filename().string());
-        return false;
-    }
-    const auto by_lower = IndexDirectoryFiles(dir);
-    std::vector<fs::path> files_to_check{cue_path};
-    std::uint64_t total_bytes = cue_bytes->size();
-    for (const std::string& ref : refs)
-    {
-        const auto it = by_lower.find(core::LowerAscii(ref));
-        std::error_code file_ec;
-        if (it == by_lower.end() || !fs::is_regular_file(it->second, file_ec))
-        {
-            err = std::format("Missing track referenced by CUE: {}", ref);
-            return false;
-        }
-        const std::uint64_t len = fs::file_size(it->second, file_ec);
-        if (file_ec || len == 0ULL)
-        {
-            err = std::format("Track file is empty: {}", it->second.filename().string());
-            return false;
-        }
-        files_to_check.push_back(it->second);
-        total_bytes += len;
-    }
-    std::uint64_t done = 0ULL;
-    for (std::size_t i = 0; i < files_to_check.size(); ++i)
-    {
-        if (!VerifySingleFile(files_to_check[i], static_cast<int>(i + 1U),
-                              static_cast<int>(files_to_check.size()), done, total_bytes, cb, err))
-        {
-            return false;
-        }
-        done += fs::file_size(files_to_check[i], ec);
     }
     return true;
 }
@@ -1765,115 +1727,75 @@ extern "C"
         const fs::path dir = fs::path(files_dir) / kDiscDir;
         const int total_tracks = static_cast<int>(kRedumpTracks.size());
         const std::uint64_t expected = TotalRedumpBytes();
+        const DiscClassification disc = ClassifyInstalledDisc(dir);
         std::error_code ec;
-        if (!fs::is_directory(dir, ec))
-        {
-            FillStatus(out_status, 0, 0, "None", "", 0, total_tracks, 0ULL, expected,
-                       "No disc image installed yet.");
-            return 0;
-        }
 
-        int redump_present = 0, redump_exact = 0;
-        std::uint64_t redump_bytes = 0ULL;
-        for (const RedumpTrack& track : kRedumpTracks)
+        switch (disc.kind)
         {
-            const fs::path path = dir / track.name;
-            if (!fs::is_regular_file(path, ec))
-            {
-                continue;
-            }
-            ++redump_present;
-            const std::uint64_t len = fs::file_size(path, ec);
-            if (!ec)
-            {
-                redump_bytes += len;
-                if (len == track.size)
-                {
-                    ++redump_exact;
-                }
-            }
-        }
-        if (redump_exact == total_tracks)
-        {
-            FillStatus(out_status, 1, 1, "Redump US", kRedumpTracks[0].name, redump_present,
-                       total_tracks, redump_bytes, expected,
-                       std::format("{}/{} Redump US tracks ready ({})", redump_present,
-                                   total_tracks, FormatMb(redump_bytes)));
+        case DiscKind::RedumpComplete:
+            FillStatus(out_status, 1, 1, "Redump US", kRedumpTracks[0].name, disc.redump_present,
+                       total_tracks, disc.redump_bytes, expected,
+                       std::format("{}/{} Redump US tracks ready ({})", disc.redump_present,
+                                   total_tracks, FormatMb(disc.redump_bytes)));
             return 0;
-        }
-        if (redump_present == total_tracks)
-        {
-            FillStatus(out_status, 0, 0, "Redump US", kRedumpTracks[0].name, redump_present,
-                       total_tracks, redump_bytes, expected,
+        case DiscKind::RedumpDamaged:
+            FillStatus(out_status, 0, 0, "Redump US", kRedumpTracks[0].name, disc.redump_present,
+                       total_tracks, disc.redump_bytes, expected,
                        std::format("Incomplete or damaged disc ({}/{} tracks match size).",
-                                   redump_exact, total_tracks));
+                                   disc.redump_exact, total_tracks));
             return 0;
-        }
-
-        const auto primary = FindPrimaryDiscFile(dir);
-        if (primary && IsCueFile(primary->filename().string()))
+        case DiscKind::CustomCue:
         {
-            const std::string cue_name = primary->filename().string();
+            const std::string cue_name = disc.primary.filename().string();
             std::string read_err;
-            const auto cue_bytes = ReadBoundedFile(*primary, kMaxCueBytes, read_err);
-            if (!cue_bytes)
+            const CueScan scan = CountCueTracks(dir, disc.primary, false, read_err);
+            if (!scan.readable)
             {
-                const std::uint64_t cue_len = fs::file_size(*primary, ec);
-                FillStatus(out_status, 0, 0, "CUE + BIN", cue_name, 1, 1, ec ? 0ULL : cue_len,
-                           ec ? 0ULL : cue_len,
+                const std::uint64_t cue_len = fs::file_size(disc.primary, ec);
+                const std::uint64_t bytes = ec ? 0ULL : cue_len;
+                FillStatus(out_status, 0, 0, "CUE + BIN", cue_name, 1, 1, bytes, bytes,
                            std::format("Could not read CUE sheet: {}", cue_name));
                 return 0;
             }
-            const auto refs = ParseCueTrackFilesFromText(
-                {reinterpret_cast<const char*>(cue_bytes->data()), cue_bytes->size()});
-            if (!refs.empty() && !cue_bytes->empty())
+            if (!scan.refs.empty() && scan.total_bytes > 0ULL)
             {
-                int found = 0;
-                std::uint64_t total = cue_bytes->size();
-                const auto by_lower = IndexDirectoryFiles(dir);
-                for (const std::string& ref : refs)
-                {
-                    const auto it = by_lower.find(core::LowerAscii(ref));
-                    std::error_code file_ec;
-                    if (it != by_lower.end() && fs::is_regular_file(it->second, file_ec))
-                    {
-                        const std::uint64_t len = fs::file_size(it->second, file_ec);
-                        if (!file_ec && len > 0ULL)
-                        {
-                            ++found;
-                            total += len;
-                        }
-                    }
-                }
-                const bool complete = found == static_cast<int>(refs.size());
+                const auto found = static_cast<int>(scan.found_paths.size());
+                const bool complete = scan.found_paths.size() == scan.refs.size();
                 const std::string summary =
-                    complete ? std::format("{} ({} {}, {})", cue_name, refs.size(),
-                                           refs.size() == 1U ? "track" : "tracks", FormatMb(total))
+                    complete ? std::format("{} ({} {}, {})", cue_name, scan.refs.size(),
+                                           scan.refs.size() == 1U ? "track" : "tracks",
+                                           FormatMb(scan.total_bytes))
                              : std::format("Incomplete CUE disc ({}/{} referenced tracks present).",
-                                           found, refs.size());
+                                           found, scan.refs.size());
                 FillStatus(out_status, complete ? 1 : 0, 0, "CUE + BIN", cue_name, found + 1,
-                           static_cast<int>(refs.size() + 1U), total, total, summary);
+                           static_cast<int>(scan.refs.size() + 1U), scan.total_bytes,
+                           scan.total_bytes, summary);
                 return 0;
             }
+            if (disc.redump_present > 0)
+            {
+                FillStatus(out_status, 0, 0, "Redump US", kRedumpTracks[0].name,
+                           disc.redump_present, total_tracks, disc.redump_bytes, expected,
+                           std::format("Incomplete or damaged disc ({}/{} tracks match size).",
+                                       disc.redump_exact, total_tracks));
+                return 0;
+            }
+            break;
         }
-        if (primary && IsSupportedSingleImage(primary->filename().string()))
+        case DiscKind::SingleImage:
         {
-            const std::string name = primary->filename().string();
-            const std::uint64_t len = fs::file_size(*primary, ec);
+            const std::string name = disc.primary.filename().string();
+            const std::uint64_t len = fs::file_size(disc.primary, ec);
             const bool valid = !ec && len > 0ULL;
-            FillStatus(out_status, valid ? 1 : 0, 0, SingleImageFormat(name), name, 1, 1,
-                       valid ? len : 0ULL, valid ? len : 0ULL,
+            const std::uint64_t bytes = valid ? len : 0ULL;
+            FillStatus(out_status, valid ? 1 : 0, 0, SingleImageFormat(name), name, 1, 1, bytes,
+                       bytes,
                        valid ? std::format("{} ({})", name, FormatMb(len))
                              : std::format("Installed image is empty: {}", name));
             return 0;
         }
-        if (redump_present > 0)
-        {
-            FillStatus(out_status, 0, 0, "Redump US", kRedumpTracks[0].name, redump_present,
-                       total_tracks, redump_bytes, expected,
-                       std::format("Incomplete or damaged disc ({}/{} tracks match size).",
-                                   redump_exact, total_tracks));
-            return 0;
+        case DiscKind::None:
+            break;
         }
         FillStatus(out_status, 0, 0, "None", "", 0, total_tracks, 0ULL, expected,
                    "No disc image installed yet.");
@@ -1897,42 +1819,45 @@ extern "C"
             SetError(err_buf, err_buf_len, "No disc image is installed.");
             return -ENOENT;
         }
-        bool all_redump = true;
-        int any_redump = 0;
-        for (const RedumpTrack& track : kRedumpTracks)
-        {
-            if (fs::is_regular_file(dir / track.name, ec))
-            {
-                ++any_redump;
-            }
-            else
-            {
-                all_redump = false;
-            }
-        }
+        const DiscClassification disc = ClassifyInstalledDisc(dir);
         std::string err;
         bool ok = false;
-        if (all_redump)
+        switch (disc.kind)
         {
+        case DiscKind::RedumpComplete:
+        case DiscKind::RedumpDamaged:
             ok = VerifyRedumpInstalled(dir, callbacks, err);
-        }
-        else if (const auto primary = FindPrimaryDiscFile(dir);
-                 primary && IsCueFile(primary->filename().string()))
+            break;
+        case DiscKind::CustomCue:
         {
-            ok = VerifyCustomCueInstalled(dir, *primary, callbacks, err);
+            const CueScan scan = CountCueTracks(dir, disc.primary, true, err);
+            if (!scan.found_paths.empty())
+            {
+                ok = true;
+                std::uint64_t done = 0ULL;
+                for (std::size_t i = 0; i < scan.found_paths.size(); ++i)
+                {
+                    if (!VerifySingleFile(scan.found_paths[i], static_cast<int>(i + 1U),
+                                          static_cast<int>(scan.found_paths.size()), done,
+                                          scan.total_bytes, callbacks, err))
+                    {
+                        ok = false;
+                        break;
+                    }
+                    done += fs::file_size(scan.found_paths[i], ec);
+                }
+            }
+            break;
         }
-        else if (primary && IsSupportedSingleImage(primary->filename().string()))
+        case DiscKind::SingleImage:
         {
-            const std::uint64_t len = fs::file_size(*primary, ec);
-            ok = VerifySingleFile(*primary, 1, 1, 0ULL, ec ? 0ULL : len, callbacks, err);
+            const std::uint64_t len = fs::file_size(disc.primary, ec);
+            ok = VerifySingleFile(disc.primary, 1, 1, 0ULL, ec ? 0ULL : len, callbacks, err);
+            break;
         }
-        else if (any_redump > 0)
-        {
-            ok = VerifyRedumpInstalled(dir, callbacks, err);
-        }
-        else
-        {
+        case DiscKind::None:
             err = "No disc image is installed.";
+            break;
         }
         if (!ok)
         {

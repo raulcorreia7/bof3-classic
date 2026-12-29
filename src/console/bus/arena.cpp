@@ -7,14 +7,13 @@
 #include <cstring>
 #include <memory>
 #include <span>
+#include <utility>
 
 namespace psx
 {
 namespace
 {
 MemoryArenas* s_active_arenas = nullptr;
-constexpr std::uint32_t kScratchAfterAreaLoadPs1Offset = 0x14U;
-constexpr std::uint32_t kScratchAfterSelfPs1Offset = 0x48U;
 #if CORE_PTR32
 constexpr std::uint32_t kScratchPtrDelta1 = 0U;
 constexpr std::uint32_t kScratchPtrDelta2 = 0U;
@@ -22,10 +21,24 @@ constexpr std::uint32_t kScratchPtrDelta2 = 0U;
 constexpr std::uint32_t kScratchPtrDelta1 = 4U;
 constexpr std::uint32_t kScratchPtrDelta2 = 8U;
 #endif
-constexpr std::uint32_t kScratchAfterAreaLoadHostOffset =
-    kScratchAfterAreaLoadPs1Offset + kScratchPtrDelta1;
-constexpr std::uint32_t kScratchAfterSelfHostOffset =
-    kScratchAfterSelfPs1Offset + kScratchPtrDelta2;
+
+std::uint32_t AdjustScratchOffset(std::uint32_t off, bool external, bool to_host) noexcept
+{
+    if (!external || (to_host && off == kArenaScratchpadBytes))
+    {
+        return off;
+    }
+    constexpr std::uint32_t kAfterArea = 0x14U;
+    constexpr std::uint32_t kAfterSelf = 0x48U;
+    if (to_host)
+    {
+        return off >= kAfterSelf ? off + kScratchPtrDelta2
+                                 : (off >= kAfterArea ? off + kScratchPtrDelta1 : off);
+    }
+    return off >= kAfterSelf + kScratchPtrDelta2
+               ? off - kScratchPtrDelta2
+               : (off >= kAfterArea + kScratchPtrDelta1 ? off - kScratchPtrDelta1 : off);
+}
 
 }
 
@@ -57,11 +70,6 @@ void BindDefaultArenas(std::uint8_t* slab, std::uint8_t* scratchpad) noexcept
 static_assert(kArenaTotalBytes % kArenaAlign == 0U);
 static_assert(kArenaScratchpadBytes % kArenaAlign == 0U);
 
-MemoryArenas::MemoryArenas(std::uint8_t* external_slab, std::uint8_t* external_scratchpad) noexcept
-    : m_external_slab(external_slab), m_external_scratchpad(external_scratchpad)
-{
-}
-
 void MemoryArenas::EnsureOwnSlab() const
 {
     if (m_external_slab == nullptr && !m_slab)
@@ -70,21 +78,15 @@ void MemoryArenas::EnsureOwnSlab() const
     }
 }
 
-std::uint8_t* MemoryArenas::SlabData() noexcept
-{
-    EnsureOwnSlab();
-    return m_external_slab != nullptr ? m_external_slab : m_slab[0].bytes.data();
-}
-
 const std::uint8_t* MemoryArenas::SlabData() const noexcept
 {
     EnsureOwnSlab();
     return m_external_slab != nullptr ? m_external_slab : m_slab[0].bytes.data();
 }
 
-std::uint8_t* MemoryArenas::ScratchpadData() noexcept
+std::uint8_t* MemoryArenas::SlabData() noexcept
 {
-    return m_external_scratchpad != nullptr ? m_external_scratchpad : m_scratchpad.data();
+    return const_cast<std::uint8_t*>(std::as_const(*this).SlabData());
 }
 
 const std::uint8_t* MemoryArenas::ScratchpadData() const noexcept
@@ -92,22 +94,23 @@ const std::uint8_t* MemoryArenas::ScratchpadData() const noexcept
     return m_external_scratchpad != nullptr ? m_external_scratchpad : m_scratchpad.data();
 }
 
+std::uint8_t* MemoryArenas::ScratchpadData() noexcept
+{
+    return const_cast<std::uint8_t*>(std::as_const(*this).ScratchpadData());
+}
+
 void MemoryArenas::Reset() noexcept
 {
-    if (m_external_slab != nullptr)
+    if (m_external_slab != nullptr || m_slab != nullptr)
     {
-        std::memset(m_external_slab, 0, kArenaTotalBytes);
-    }
-    else if (m_slab != nullptr)
-    {
-        std::memset(m_slab[0].bytes.data(), 0, kArenaTotalBytes);
+        std::memset(SlabData(), 0, kArenaTotalBytes);
     }
     std::memset(ScratchpadData(), 0, kArenaScratchpadBytes + kArenaAlign);
 }
 
 std::span<std::uint8_t> MemoryArenas::Region(ArenaId id) noexcept
 {
-    const auto view = static_cast<const MemoryArenas*>(this)->Region(id);
+    const auto view = std::as_const(*this).Region(id);
     return {const_cast<std::uint8_t*>(view.data()), view.size()};
 }
 
@@ -134,27 +137,7 @@ std::span<const std::uint8_t> MemoryArenas::Scratchpad() const noexcept
 
 std::uint8_t* MemoryArenas::Resolve(std::uint32_t ps1_addr) noexcept
 {
-    return const_cast<std::uint8_t*>(static_cast<const MemoryArenas*>(this)->Resolve(ps1_addr));
-}
-
-namespace
-{
-std::uint32_t ScratchGuestToHostOffset(std::uint32_t off, bool external) noexcept
-{
-    if (!external || off == kArenaScratchpadBytes)
-    {
-        return off;
-    }
-    if (off >= kScratchAfterSelfPs1Offset)
-    {
-        return off + kScratchPtrDelta2;
-    }
-    if (off >= kScratchAfterAreaLoadPs1Offset)
-    {
-        return off + kScratchPtrDelta1;
-    }
-    return off;
-}
+    return const_cast<std::uint8_t*>(std::as_const(*this).Resolve(ps1_addr));
 }
 
 const std::uint8_t* MemoryArenas::Resolve(std::uint32_t ps1_addr) const noexcept
@@ -166,30 +149,10 @@ const std::uint8_t* MemoryArenas::Resolve(std::uint32_t ps1_addr) const noexcept
     if (ps1_addr >= kArenaScratchpadBase &&
         ps1_addr - kArenaScratchpadBase <= kArenaScratchpadBytes)
     {
-        const std::uint32_t off = ps1_addr - kArenaScratchpadBase;
-        return ScratchpadData() + ScratchGuestToHostOffset(off, m_external_scratchpad != nullptr);
+        return ScratchpadData() + AdjustScratchOffset(ps1_addr - kArenaScratchpadBase,
+                                                      m_external_scratchpad != nullptr, true);
     }
     return nullptr;
-}
-
-namespace
-{
-std::uint32_t ScratchHostToGuestOffset(std::uint32_t host_off, bool external) noexcept
-{
-    if (!external)
-    {
-        return host_off;
-    }
-    if (host_off >= kScratchAfterSelfHostOffset)
-    {
-        return host_off - kScratchPtrDelta2;
-    }
-    if (host_off >= kScratchAfterAreaLoadHostOffset)
-    {
-        return host_off - kScratchPtrDelta1;
-    }
-    return host_off;
-}
 }
 
 std::uint32_t MemoryArenas::GuestAddress(const void* host) const noexcept
@@ -210,7 +173,7 @@ std::uint32_t MemoryArenas::GuestAddress(const void* host) const noexcept
     if (addr >= sp_base && addr - sp_base <= sp_limit)
     {
         const auto host_off = static_cast<std::uint32_t>(addr - sp_base);
-        return kArenaScratchpadBase + ScratchHostToGuestOffset(host_off, external);
+        return kArenaScratchpadBase + AdjustScratchOffset(host_off, external, false);
     }
     return 0U;
 }
@@ -226,9 +189,7 @@ MemoryArenas* ActiveArenas()
 
 MemoryArenas* SetActiveArenas(MemoryArenas* arenas) noexcept
 {
-    MemoryArenas* prev = s_active_arenas;
-    s_active_arenas = arenas;
-    return prev;
+    return std::exchange(s_active_arenas, arenas);
 }
 
 }

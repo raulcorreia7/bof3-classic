@@ -17,7 +17,6 @@ public:
     {
         void (*on_activate)(std::uint32_t image_index, bool reset_mutable) = nullptr;
         void (*on_forget)(std::uint32_t image_index) = nullptr;
-        void (*on_forget_all)() = nullptr;
     };
 
     explicit OverlayRegistry(std::span<const ProgramImage> images);
@@ -41,11 +40,6 @@ public:
     void ForgetOverlapping(std::uint32_t begin, std::uint32_t end);
 
     [[nodiscard]] std::span<const ProgramImage* const> Installed() const { return m_installed; }
-
-    // No-op shims kept until src/game/emi.cpp drops these calls.
-    void SetPendingTransferImage(std::optional<std::uint32_t> /*index*/) noexcept {}
-
-    void NotifyChanged() const noexcept {}
 
     void SetSlotHooks(SlotHooks hooks) { m_slot_hooks = hooks; }
 

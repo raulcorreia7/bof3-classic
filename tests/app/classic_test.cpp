@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <initializer_list>
 #include <memory>
 #include <span>
 #include <string>
@@ -56,6 +57,63 @@ void Check(bool ok, const char* expr, const char* file, int line)
         std::fprintf(stderr, "%s:%d: FAILED: %s\n", file, line, expr);
         ++g_failures;
     }
+}
+
+Options ParseArgs(std::initializer_list<std::string_view> args)
+{
+    std::vector<std::string> storage;
+    std::vector<char*> argv;
+    storage.reserve(args.size());
+    argv.reserve(args.size());
+    for (const std::string_view arg : args)
+    {
+        storage.emplace_back(arg);
+    }
+    for (std::string& arg : storage)
+    {
+        argv.push_back(arg.data());
+    }
+    return ParseOptions(static_cast<int>(argv.size()), argv.data());
+}
+
+void CheckGpuBasics(auto& gpu)
+{
+    gpu.HardReset();
+    const auto pixel = [&gpu](std::int16_t x, std::int16_t y)
+    {
+        std::uint32_t pair{};
+        gpu.StoreImage({x, y, 1, 1}, &pair);
+        return core::ReadLe16(reinterpret_cast<const std::uint8_t*>(&pair));
+    };
+
+    // Translucent quad shared diagonal must be blended exactly once.
+    constexpr std::uint32_t kQuad[] = {0x2A0000F8, 0, 4, 0x40000, 0x40004};
+    CHECK(gpu.PushPrim(kQuad, 5) == 5);
+    CHECK(pixel(0, 0) == 15 && pixel(2, 2) == 15 && pixel(3, 3) == 15);
+    CHECK(pixel(4, 4) == 0);
+
+    // Textured sprite + mask bit set/check.
+    gpu.ClearImage({64, 0, 1, 1}, 8, 0, 0);
+    gpu.ClearImage({1, 8, 1, 1}, 0, 248, 0);
+    gpu.SetTexpageMode({.tex_x = 1});
+    gpu.SetMask(1, 0);
+    constexpr std::uint32_t kSprite[] = {0x6D000000, 0x100010, 0x02000000};
+    CHECK(gpu.PushPrim(kSprite, 3) == 3);
+    CHECK(pixel(16, 16) == 0x83E0);
+    gpu.SetMask(0, 1);
+    constexpr std::uint32_t kPoint[] = {0x68FF0000, 0x100010};
+    CHECK(gpu.PushPrim(kPoint, 2) == 2);
+    CHECK(pixel(16, 16) == 0x83E0);
+
+    // MoveImage + clipping/offset.
+    gpu.Reset();
+    gpu.MoveImage({16, 16, 1, 1}, 17, 16);
+    CHECK(pixel(17, 16) == 0x83E0);
+    gpu.SetAreaEnd(3, 3);
+    gpu.SetOffset(16, 16);
+    CHECK(gpu.PushPrim(kQuad, 5) == 5);
+    CHECK(pixel(16, 16) == 0x83E0);
+    CHECK(gpu.PushPrim(kQuad, 3) == 3);
 }
 
 void TestPlainConfigAndStrictCli()
@@ -87,42 +145,17 @@ void TestPlainConfigAndStrictCli()
     ParsePlainConfig("renderer = software\n", ren_cfg);
     CHECK(ren_cfg.renderer == host::RendererMode::Software);
 
-    char arg0[] = "bof3-classic";
-    char arg1[] = "/tmp/disc.cue";
-    char arg2[] = "--fullscreen";
-    char* argv_ok[] = {arg0, arg1, arg2};
-    const Options ok = ParseOptions(3, argv_ok);
+    const Options ok = ParseArgs({"bof3-classic", "/tmp/disc.cue", "--fullscreen"});
     CHECK(!ok.invalid && !ok.help && !ok.version && ok.fullscreen);
     CHECK(ok.disc == std::filesystem::path("/tmp/disc.cue"));
-    char bin[] = "missing/bIn/";
-    char* argv_bin[] = {arg0, bin};
-    CHECK(ParseOptions(2, argv_bin).disc == bin);
-    char empty[] = "";
-    char* argv_empty[] = {arg0, empty};
-    CHECK(ParseOptions(2, argv_empty).invalid);
+    CHECK(ParseArgs({"bof3-classic", "missing/bIn/"}).disc == "missing/bIn/");
+    CHECK(ParseArgs({"bof3-classic", ""}).invalid);
 
-    char arg_disc_flag[] = "--disc";
-    char arg_disc_val[] = "/games/bof3.cue";
-    char arg_f[] = "-f";
-    char arg_cfg[] = "--config";
-    char arg_cfg_val[] = "/etc/classic.cfg";
-    char arg_save[] = "--save-dir";
-    char arg_save_val[] = "/saves";
-    char arg_c1[] = "--card1";
-    char arg_c1_val[] = "/saves/1.mcr";
-    char arg_c2[] = "--card2";
-    char arg_c2_val[] = "/saves/2.mcr";
-    char arg_retail[] = "--retail-timing";
-    char arg_mod[] = "--game-module";
-    char arg_mod_val[] = "/lib/game.so";
-    char arg_trace[] = "--trace";
-    char arg_trace_val[] = "/tmp/trace.log";
-    char arg_gpu_dbg[] = "--gpu-debug";
-    char* argv_all[] = {arg0,        arg_disc_flag, arg_disc_val, arg_f,   arg_cfg,
-                        arg_cfg_val, arg_save,      arg_save_val, arg_c1,  arg_c1_val,
-                        arg_c2,      arg_c2_val,    arg_retail,   arg_mod, arg_mod_val,
-                        arg_trace,   arg_trace_val, arg_gpu_dbg};
-    const Options all = ParseOptions(static_cast<int>(std::size(argv_all)), argv_all);
+    const Options all =
+        ParseArgs({"bof3-classic", "--disc", "/games/bof3.cue", "-f", "--config",
+                   "/etc/classic.cfg", "--save-dir", "/saves", "--card1", "/saves/1.mcr", "--card2",
+                   "/saves/2.mcr", "--retail-timing", "--game-module", "/lib/game.so", "--trace",
+                   "/tmp/trace.log", "--gpu-debug"});
     CHECK(!all.invalid);
     CHECK(all.disc == std::filesystem::path("/games/bof3.cue"));
     CHECK(all.fullscreen);
@@ -135,18 +168,10 @@ void TestPlainConfigAndStrictCli()
     CHECK(all.trace_path == std::filesystem::path("/tmp/trace.log"));
     CHECK(all.gpu_debug);
 
-    char arg_v[] = "-v";
-    char* argv_v[] = {arg0, arg_v};
-    CHECK(ParseOptions(2, argv_v).version);
-    char arg_ver[] = "--version";
-    char* argv_ver[] = {arg0, arg_ver};
-    CHECK(ParseOptions(2, argv_ver).version);
-    char arg_build[] = "--build-info";
-    char* argv_build[] = {arg0, arg_build};
-    CHECK(ParseOptions(2, argv_build).build_info);
-    char arg_h[] = "-h";
-    char* argv_h[] = {arg0, arg_h};
-    CHECK(ParseOptions(2, argv_h).help);
+    CHECK(ParseArgs({"bof3-classic", "-v"}).version);
+    CHECK(ParseArgs({"bof3-classic", "--version"}).version);
+    CHECK(ParseArgs({"bof3-classic", "--build-info"}).build_info);
+    CHECK(ParseArgs({"bof3-classic", "-h"}).help);
 
     const BuildInfo& build = GetBuildInfo();
     CHECK(VersionText().starts_with("bof3-classic "));
@@ -194,34 +219,20 @@ void TestPlainConfigAndStrictCli()
     const auto only_sw = host::ResolveRendererFallbackPlan(host::RendererMode::Software);
     CHECK(only_sw.count == 1U && only_sw.steps[0] == host::RendererFallbackStep::Software);
 
-    char arg_ren_eq[] = "--renderer=opengles";
-    char* argv_ren_eq[] = {arg0, arg_ren_eq};
-    const Options ren_eq = ParseOptions(2, argv_ren_eq);
+    const Options ren_eq = ParseArgs({"bof3-classic", "--renderer=opengles"});
     CHECK(!ren_eq.invalid && ren_eq.renderer == host::RendererMode::OpenGLES);
 
-    char arg_ren[] = "--renderer";
-    char arg_ren_val[] = "software";
-    char* argv_ren_sep[] = {arg0, arg_ren, arg_ren_val};
-    const Options ren_sep = ParseOptions(3, argv_ren_sep);
+    const Options ren_sep = ParseArgs({"bof3-classic", "--renderer", "software"});
     CHECK(!ren_sep.invalid && ren_sep.renderer == host::RendererMode::Software);
 
-    char arg_ren_bad[] = "--renderer=invalid";
-    char* argv_ren_bad[] = {arg0, arg_ren_bad};
-    CHECK(ParseOptions(2, argv_ren_bad).invalid);
-
-    char* argv_ren_missing[] = {arg0, arg_ren};
-    CHECK(ParseOptions(2, argv_ren_missing).invalid);
-
-    char arg_help[] = "--help";
-    char* argv_help[] = {arg0, arg_help};
-    CHECK(ParseOptions(2, argv_help).help);
+    CHECK(ParseArgs({"bof3-classic", "--renderer=invalid"}).invalid);
+    CHECK(ParseArgs({"bof3-classic", "--renderer"}).invalid);
+    CHECK(ParseArgs({"bof3-classic", "--help"}).help);
 
     for (const char* bad_flag :
          {"--integer-scale", "--headless", "--frames", "--shot", "--vanilla"})
     {
-        std::string copy(bad_flag);
-        char* argv_bad[] = {arg0, copy.data()};
-        CHECK(ParseOptions(2, argv_bad).invalid);
+        CHECK(ParseArgs({"bof3-classic", bad_flag}).invalid);
     }
 }
 
@@ -333,42 +344,7 @@ void TestSpuHardwareAccuracy()
 void TestPsxRasterizerStandalone()
 {
     host::PsxRasterizer raster;
-    raster.HardReset();
-    const auto pixel = [&raster](std::int16_t x, std::int16_t y)
-    {
-        std::uint32_t pair{};
-        raster.StoreImage({x, y, 1, 1}, &pair);
-        return core::ReadLe16(reinterpret_cast<const std::uint8_t*>(&pair));
-    };
-
-    // Translucent quad shared diagonal must be blended exactly once.
-    constexpr std::uint32_t kQuad[] = {0x2A0000F8, 0, 4, 0x40000, 0x40004};
-    CHECK(raster.PushPrim(kQuad, 5) == 5);
-    CHECK(pixel(0, 0) == 15 && pixel(2, 2) == 15 && pixel(3, 3) == 15);
-    CHECK(pixel(4, 4) == 0);
-
-    // Textured sprite + mask bit set/check.
-    raster.ClearImage({64, 0, 1, 1}, 8, 0, 0);
-    raster.ClearImage({1, 8, 1, 1}, 0, 248, 0);
-    raster.SetTexpageMode({.tex_x = 1});
-    raster.SetMask(1, 0);
-    constexpr std::uint32_t kSprite[] = {0x6D000000, 0x100010, 0x02000000};
-    CHECK(raster.PushPrim(kSprite, 3) == 3);
-    CHECK(pixel(16, 16) == 0x83E0);
-    raster.SetMask(0, 1);
-    constexpr std::uint32_t kPoint[] = {0x68FF0000, 0x100010};
-    CHECK(raster.PushPrim(kPoint, 2) == 2);
-    CHECK(pixel(16, 16) == 0x83E0);
-
-    // MoveImage + clipping/offset.
-    raster.Reset();
-    raster.MoveImage({16, 16, 1, 1}, 17, 16);
-    CHECK(pixel(17, 16) == 0x83E0);
-    raster.SetAreaEnd(3, 3);
-    raster.SetOffset(16, 16);
-    CHECK(raster.PushPrim(kQuad, 5) == 5);
-    CHECK(pixel(16, 16) == 0x83E0);
-    CHECK(raster.PushPrim(kQuad, 3) == 3);
+    CheckGpuBasics(raster);
 
     // 15-bit and 24-bit scanout without SDL.
     raster.DisplayArea(0U, 0U);
@@ -409,40 +385,7 @@ void TestSoftwareVideo()
     CHECK(video.RendererName() == "software");
     CHECK(psx::ActiveVideo() == &video);
     CHECK(!video.NeedsQuit());
-    video.HardReset();
-    const auto pixel = [&video](std::int16_t x, std::int16_t y)
-    {
-        std::uint32_t pair{};
-        video.StoreImage({x, y, 1, 1}, &pair);
-        return core::ReadLe16(reinterpret_cast<const std::uint8_t*>(&pair));
-    };
-
-    // The translucent quad's shared diagonal must be blended exactly once.
-    constexpr std::uint32_t kQuad[] = {0x2A0000F8, 0, 4, 0x40000, 0x40004};
-    CHECK(video.PushPrim(kQuad, 5) == 5);
-    CHECK(pixel(0, 0) == 15 && pixel(2, 2) == 15 && pixel(3, 3) == 15);
-    CHECK(pixel(4, 4) == 0);
-
-    video.ClearImage({64, 0, 1, 1}, 8, 0, 0);
-    video.ClearImage({1, 8, 1, 1}, 0, 248, 0);
-    video.SetTexpageMode({.tex_x = 1});
-    video.SetMask(1, 0);
-    constexpr std::uint32_t kSprite[] = {0x6D000000, 0x100010, 0x02000000};
-    CHECK(video.PushPrim(kSprite, 3) == 3);
-    CHECK(pixel(16, 16) == 0x83E0);
-    video.SetMask(0, 1);
-    constexpr std::uint32_t kPoint[] = {0x68FF0000, 0x100010};
-    CHECK(video.PushPrim(kPoint, 2) == 2);
-    CHECK(pixel(16, 16) == 0x83E0);
-
-    video.Reset();
-    video.MoveImage({16, 16, 1, 1}, 17, 16);
-    CHECK(pixel(17, 16) == 0x83E0);
-    video.SetAreaEnd(3, 3);
-    video.SetOffset(16, 16);
-    CHECK(video.PushPrim(kQuad, 5) == 5);
-    CHECK(pixel(16, 16) == 0x83E0);
-    CHECK(video.PushPrim(kQuad, 3) == 3);
+    CheckGpuBasics(video);
 
     video.SetDisplayMode({.horizontal_resolution = 1});
     video.DisplayEnable(true);

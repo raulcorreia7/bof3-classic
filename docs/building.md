@@ -9,8 +9,9 @@ download prebuilt releases from
 - A 64-bit C and C++23 compiler with `std::format` (GCC 14+, Clang, or MSVC)
 - Git, CMake 3.28+, and Ninja
 - Python 3.12+ with PyYAML
-- `glslangValidator` (optional; rebuilds the six GLSL shaders, otherwise Classic uses the checked-in
-  precompiled shader header `src/platform/video/psx_spv.h`)
+- `glslangValidator` (optional; rebuilds the four GLSL shaders `psx.{vert,frag}.glsl` and
+  `present.{vert,frag}.glsl`, otherwise Classic uses the checked-in precompiled shader header
+  `src/platform/video/psx_spv.h`)
 
 Classic needs only its three pinned submodules (`third_party/psyz`, `third_party/SDL`, and
 `third_party/bof3-decomp`) plus the vendored `third_party/minicoro` header. After fetching the

@@ -94,12 +94,8 @@ LoadedGameModule::~LoadedGameModule()
 }
 
 LoadedGameModule::LoadedGameModule(LoadedGameModule&& other) noexcept
-    : m_handle(other.m_handle), m_ops(other.m_ops), m_descriptor(other.m_descriptor),
-      m_path(std::move(other.m_path))
 {
-    other.m_handle = nullptr;
-    other.m_ops = {};
-    other.m_descriptor = {};
+    *this = std::move(other);
 }
 
 LoadedGameModule& LoadedGameModule::operator=(LoadedGameModule&& other) noexcept
@@ -110,13 +106,10 @@ LoadedGameModule& LoadedGameModule::operator=(LoadedGameModule&& other) noexcept
         {
             m_ops.close(m_handle);
         }
-        m_handle = other.m_handle;
-        m_ops = other.m_ops;
-        m_descriptor = other.m_descriptor;
+        m_handle = std::exchange(other.m_handle, nullptr);
+        m_ops = std::exchange(other.m_ops, {});
+        m_descriptor = std::exchange(other.m_descriptor, {});
         m_path = std::move(other.m_path);
-        other.m_handle = nullptr;
-        other.m_ops = {};
-        other.m_descriptor = {};
     }
     return *this;
 }

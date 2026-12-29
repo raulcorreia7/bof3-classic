@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOTS = tuple((ROOT / folder).resolve() for folder in ("src", "tests"))
 CACHE_FILENAME = ".lint-cache.json"
 CACHE_VERSION = 2
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.MULTILINE)
@@ -113,17 +114,13 @@ def _strip_pch_entry(entry: dict[str, Any]) -> tuple[dict[str, Any], bool]:
 
 
 @contextlib.contextmanager
-def cpp_compile_database(build: Path) -> Iterator[Path]:
+def cpp_compile_database(build: Path, commands: list[dict[str, Any]]) -> Iterator[Path]:
     resolved = build.resolve()
-    roots = tuple((ROOT / folder).resolve() for folder in ("src", "tests"))
-    commands: list[dict[str, Any]] = json.loads(
-        (resolved / "compile_commands.json").read_text()
-    )
     cpp_only: list[dict[str, Any]] = []
     modified = False
     for entry in commands:
         src = (Path(entry["directory"]) / entry["file"]).resolve()
-        if not is_project_cpp_source(src, resolved, roots):
+        if not is_project_cpp_source(src, resolved, PROJECT_ROOTS):
             modified = True
             continue
         cleaned, changed = _strip_pch_entry(entry)
@@ -138,10 +135,7 @@ def cpp_compile_database(build: Path) -> Iterator[Path]:
         yield db_dir
 
 
-def _command_map(build: Path) -> dict[str, str]:
-    commands: list[dict[str, Any]] = json.loads(
-        (build / "compile_commands.json").read_text()
-    )
+def _command_map(commands: list[dict[str, Any]]) -> dict[str, str]:
     out: dict[str, str] = {}
     for raw_entry in commands:
         entry, _ = _strip_pch_entry(raw_entry)
@@ -151,18 +145,13 @@ def _command_map(build: Path) -> dict[str, str]:
     return out
 
 
-def _source_files(build: Path) -> list[str]:
-    resolved = build.resolve()
-    roots = tuple((ROOT / folder).resolve() for folder in ("src", "tests"))
-    commands: list[dict[str, Any]] = json.loads(
-        (resolved / "compile_commands.json").read_text()
-    )
+def _source_files(resolved: Path, commands: list[dict[str, Any]]) -> list[str]:
     return sorted(
         {
             str(src)
             for entry in commands
             for src in [(Path(entry["directory"]) / entry["file"]).resolve()]
-            if is_project_cpp_source(src, resolved, roots)
+            if is_project_cpp_source(src, resolved, PROJECT_ROOTS)
         }
     )
 
@@ -296,7 +285,10 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     resolved = args.build.resolve()
-    all_sources = _source_files(resolved)
+    commands: list[dict[str, Any]] = json.loads(
+        (resolved / "compile_commands.json").read_text()
+    )
+    all_sources = _source_files(resolved, commands)
     if not all_sources:
         print(
             f"lint: no C++ sources in {args.build}/compile_commands.json",
@@ -332,16 +324,19 @@ def main(argv: list[str] | None = None) -> int:
     cached_hits = 0
 
     if use_cache:
-        roots = tuple((ROOT / folder).resolve() for folder in ("src", "tests"))
         cfg_file = ROOT / ".clang-tidy"
         cfg_bytes = cfg_file.read_bytes() if cfg_file.is_file() else b""
         base_digest = _sha256_bytes(executable.encode("utf-8") + b"\0" + cfg_bytes)
-        cmd_by_src = _command_map(resolved)
+        cmd_by_src = _command_map(commands)
         file_cache: dict[Path, tuple[str, list[Path]]] = {}
         to_run = []
         for source in sources:
             fp = _tu_fingerprint(
-                Path(source), cmd_by_src.get(source, ""), base_digest, roots, file_cache
+                Path(source),
+                cmd_by_src.get(source, ""),
+                base_digest,
+                PROJECT_ROOTS,
+                file_cache,
             )
             fingerprints[source] = fp
             if cache_entries.get(source) == fp:
@@ -351,7 +346,7 @@ def main(argv: list[str] | None = None) -> int:
 
     results: list[tuple[str, int, str]] = []
     if to_run:
-        with cpp_compile_database(resolved) as db_dir:
+        with cpp_compile_database(resolved, commands) as db_dir:
 
             def tidy(source: str) -> tuple[str, int, str]:
                 res = subprocess.run(

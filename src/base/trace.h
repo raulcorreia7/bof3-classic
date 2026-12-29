@@ -1,6 +1,8 @@
 #pragma once
 
+#include "base/fs.h"
 #include "base/os.h"
+#include "base/raii.h"
 
 #include <array>
 #include <chrono>
@@ -33,23 +35,16 @@ public:
         {
             return false;
         }
-        m_file = OpenFilePlatform(path, "wb");
+        m_file = OpenFile(path, "wb");
         return m_file != nullptr;
     }
 
-    void Close() noexcept
-    {
-        if (m_file != nullptr)
-        {
-            (void)std::fclose(m_file);
-            m_file = nullptr;
-        }
-    }
+    void Close() noexcept { m_file.reset(); }
 
     template <typename... Args>
     void Event(std::string_view kind, std::format_string<Args...> fmt, Args&&... args)
     {
-        if (m_file == nullptr)
+        if (!m_file)
         {
             return;
         }
@@ -60,7 +55,7 @@ public:
         const auto result =
             std::format_to_n(detail.data(), detail.size() - 1U, fmt, std::forward<Args>(args)...);
         *result.out = '\0';
-        std::fprintf(m_file, "%lld\t%.*s\t%.*s\n", static_cast<long long>(now),
+        std::fprintf(m_file.get(), "%lld\t%.*s\t%.*s\n", static_cast<long long>(now),
                      static_cast<int>(kind.size()), kind.data(),
                      static_cast<int>(result.out - detail.data()), detail.data());
     }
@@ -77,7 +72,7 @@ private:
 
     ~Trace() { Close(); }
 
-    std::FILE* m_file = nullptr;
+    UniqueFile m_file;
 };
 
 } // namespace core
