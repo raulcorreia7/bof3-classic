@@ -256,7 +256,10 @@ void ResetGuestRam() noexcept
 void SeedKernelRam()
 {
     constexpr std::uint32_t kTcbTable = 0x8000E000U;
-    std::memcpy(HostPointer(0x80000110U), &kTcbTable, sizeof(kTcbTable));
+    if (std::uint8_t* const dst = HostPointer(0x80000110U); dst != nullptr)
+    {
+        std::memcpy(dst, &kTcbTable, sizeof(kTcbTable));
+    }
 }
 
 }

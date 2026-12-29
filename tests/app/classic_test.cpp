@@ -394,13 +394,23 @@ void TestPsxRasterizerStandalone()
     raster.DisplayEnable(true);
     const psx::FrameInfo info15 = raster.GetFrameInfo();
     CHECK(info15.display_w == 320 && info15.display_h == 240 && !info15.color_24bit);
-    std::vector<std::uint32_t> xrgb(static_cast<std::size_t>(info15.display_w) *
-                                        static_cast<std::size_t>(info15.display_h),
-                                    0U);
+    if (info15.display_w < 17 || info15.display_h < 17)
+    {
+        return;
+    }
+    const auto display_w = static_cast<std::size_t>(info15.display_w);
+    const auto display_h = static_cast<std::size_t>(info15.display_h);
+    std::vector<std::uint32_t> xrgb(display_w * display_h, 0U);
+    const std::size_t sample_idx = (16U * display_w) + 16U;
+    CHECK(xrgb.size() > sample_idx);
+    if (xrgb.size() <= sample_idx)
+    {
+        return;
+    }
     const int pitch = info15.display_w * static_cast<int>(sizeof(std::uint32_t));
     raster.ScanoutXrgb8888(xrgb.data(), pitch);
     CHECK(xrgb[0] != 0U);
-    CHECK(xrgb[(16U * static_cast<std::size_t>(info15.display_w)) + 16U] != 0U);
+    CHECK(xrgb[sample_idx] != 0U);
 
     raster.SetDisplayMode({.horizontal_resolution = 1, .rgb24 = 1});
     const psx::FrameInfo info24 = raster.GetFrameInfo();

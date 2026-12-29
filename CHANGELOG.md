@@ -12,31 +12,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **Android**
-  - Fixed the `NativeDisc.Status.<init>` JNI descriptor mismatch that caused crashes on Android
-    devices such as Galaxy A54 (#86, #88), and added unit tests validating `NativeDisc` JNI
-    signatures directly against `android/NativeDisc.java`.
-  - Enforced 16 KB ELF page alignment (`-Wl,-z,max-page-size=16384`) on `SDL3-shared` alongside
-    `bof3-classic` for Android 15+ compatibility (#88).
-- **PlayStation 1 Faithfulness**
-  - Restored authentic 1x PlayStation timing by default, unified exact NTSC (`59.8173 Hz`) and PAL
-    (`49.7468 Hz`) VBlank periods, and restored click-free audio priming, smooth DRC, and pause/resume
-    fade ramps (#89).
-  - Fixed GPU, SPU, and CD faithfulness bugs including `VulkanVideo::MoveImage` downward overlap
-    corruption, `PsxRasterizer::DrawRect` `flip_x` off-by-1 texel, `VulkanVideo::PushPrim`
-    `cur_tpage` latching, `ClearImage` `1024x512` clamping, and `_SsInit()` state reset (#89).
-  - Restored smooth 8-way isometric analog stick mapping and prevented `Alt+Enter` fullscreen
-    toggles from triggering `Start` (#89).
+  - Fixed a startup crash on Android devices such as the Galaxy A54 caused by a mismatched disc
+    status signature between native code and Java, and added tests that check those signatures
+    against `android/NativeDisc.java` (#86, #88).
+  - Enabled 16 KB page alignment for the bundled SDL3 library alongside the app binary so it loads
+    properly on Android 15 and newer (#88).
+- **PlayStation 1 Accuracy**
+  - Restored original 1x PlayStation timing by default with accurate NTSC (59.8173 Hz) and PAL
+    (49.7468 Hz) refresh rates (#89).
+  - Fixed audio startup clicks, smoothed volume limiting, and added fade ramps when pausing and
+    resuming (#89).
+  - Fixed several graphics, sound, and disc handling bugs, including overlapping VRAM copies,
+    horizontally flipped sprites sampling an extra texel, stale texture page state, full-VRAM
+    clears, and sound state resets (#89).
+  - Improved 8-way isometric analog stick movement and stopped `Alt+Enter` fullscreen toggles from
+    also pressing `Start` (#89).
 
 ### Changed
 
-- **Architecture & Portability**
-  - Trimmed Classic to a minimal 5-seam core with universal Vulkan, OpenGL ES, and software
-    rendering support, and adopted a DOOM-style `host::IPlatform` seam (#86, #87, #89).
-- **Build, CI & Docs**
-  - Capped link/LTO pools, shrunk ASan debuginfo, and added load limits and CI `ccache` support
-    (#84).
-  - Updated `AGENTS.md` with parity, zero-sprawl, verification, and PR evidence guidelines (#90),
-    and refreshed `README.md` and `docs/porting.md`.
+- **Portability & Builds**
+  - Simplified the internal host layer around a single platform interface supporting Vulkan,
+    OpenGL ES, and software rendering across desktop and Android (#86, #87, #89).
+  - Fixed compiler warnings treated as errors on Linux, Windows, and Android release builds.
+  - Lowered peak memory and CPU usage during builds and CI by capping link and LTO concurrency,
+    shrinking sanitizer debug symbols, and enabling build caching (#84).
+  - Refreshed `README.md`, `docs/porting.md`, and contributor guidelines in `AGENTS.md` (#90).
 
 ## [0.4.18] - 2026-12-25
 
