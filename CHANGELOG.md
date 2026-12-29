@@ -7,7 +7,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [0.4.19] - 2026-12-29
+## [0.4.20] - 2026-12-29
 
 ### Fixed
 
@@ -33,7 +33,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Portability & Builds**
   - Simplified the internal host layer around a single platform interface supporting Vulkan,
     OpenGL ES, and software rendering across desktop and Android (#86, #87, #89).
-  - Fixed compiler warnings treated as errors on Linux, Windows, and Android release builds.
+  - Fixed release build errors on Linux, Windows, and Android and fixed the macOS packaging smoke
+    check (#92).
   - Lowered peak memory and CPU usage during builds and CI by capping link and LTO concurrency,
     shrinking sanitizer debug symbols, and enabling build caching (#84).
   - Refreshed `README.md`, `docs/porting.md`, and contributor guidelines in `AGENTS.md` (#90).
