@@ -17,19 +17,17 @@ final class NativeDisc {
 
     static final class Status {
         final boolean installed, redumpExact;
-        final int presentTracks, totalTracks, saveCount, modCount;
+        final int presentTracks, totalTracks;
         final long installedBytes, expectedBytes;
         final String formatLabel, primaryName, summary;
 
         Status(boolean installed, boolean redumpExact, int presentTracks, int totalTracks,
-               int saveCount, int modCount, long installedBytes, long expectedBytes,
+               long installedBytes, long expectedBytes,
                String formatLabel, String primaryName, String summary) {
             this.installed = installed;
             this.redumpExact = redumpExact;
             this.presentTracks = presentTracks;
             this.totalTracks = totalTracks;
-            this.saveCount = saveCount;
-            this.modCount = modCount;
             this.installedBytes = installedBytes;
             this.expectedBytes = expectedBytes;
             this.formatLabel = formatLabel;

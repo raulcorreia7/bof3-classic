@@ -1,6 +1,5 @@
 #include "console/cdrom/disc.h"
 
-#include "base/arena.h"
 #include "base/strings.h"
 
 #include <algorithm>
@@ -125,7 +124,7 @@ std::unique_ptr<IDiscSource> LocateDisc(std::span<const std::filesystem::path> c
     return nullptr;
 }
 
-std::string_view NormalizeDiscPathInto(std::string_view path, core::Arena& arena) noexcept
+std::string NormalizeDiscPath(std::string_view path)
 {
     if (const std::size_t version = path.find(';'); version != std::string_view::npos)
     {
@@ -135,33 +134,6 @@ std::string_view NormalizeDiscPathInto(std::string_view path, core::Arena& arena
     {
         path.remove_prefix(1U);
     }
-    char* dst = arena.Alloc<char>(path.size() + 1U);
-    if (dst == nullptr)
-    {
-        return {};
-    }
-    for (std::size_t i = 0; i < path.size(); ++i)
-    {
-        const char c = path[i];
-        dst[i] = c == '\\' ? '/' : static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    }
-    dst[path.size()] = '\0';
-    return {dst, path.size()};
-}
-
-std::string NormalizeDiscPath(std::string_view path)
-{
-    constexpr std::size_t kDiscPathScratchBytes = 512U;
-    core::StackArena<kDiscPathScratchBytes> scratch;
-    if (const std::string_view normalized = NormalizeDiscPathInto(path, scratch.Get());
-        !normalized.empty() || path.empty())
-    {
-        return std::string(normalized);
-    }
-    if (const std::size_t version = path.find(';'); version != std::string_view::npos)
-    {
-        path = path.substr(0, version);
-    }
 
     std::string out;
     out.reserve(path.size());
@@ -170,8 +142,6 @@ std::string NormalizeDiscPath(std::string_view path)
         const auto byte = static_cast<unsigned char>(c);
         out += c == '\\' ? '/' : static_cast<char>(std::toupper(byte));
     }
-
-    out.erase(0, out.find_first_not_of('/'));
     return out;
 }
 

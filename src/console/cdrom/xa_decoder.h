@@ -31,8 +31,6 @@ public:
     void SetMute(bool mute);
     std::size_t PullSamples(std::int16_t* out, std::size_t num_frames);
 
-    [[nodiscard]] std::size_t BufferedFrames37k() const { return m_ring_count; }
-
 private:
     struct History
     {

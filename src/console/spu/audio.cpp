@@ -17,11 +17,8 @@ extern "C"
 {
     long GetVideoMode(void);
     void PsxBackend_SpuSetVoiceAttr(SpuVoiceAttr* arg);
-    void PsxBackend_SpuGetVoiceAttr(SpuVoiceAttr* arg);
     void PsxBackend_SpuSetCommonAttr(SpuCommonAttr* attr);
     long PsxBackend_SpuSetReverbModeParam(SpuReverbAttr* attr);
-    void PsxBackend_SpuGetReverbModeParam(SpuReverbAttr* attr);
-    long PsxBackend_SpuSetReverbDepth(SpuReverbAttr* attr);
 }
 
 // NOLINTEND(readability-identifier-naming)
@@ -80,26 +77,6 @@ void PumpAudioVBlank(std::vector<std::int16_t>& out)
     const int frames = FramesForOneVBlank();
     out.resize(static_cast<std::size_t>(frames) * kChannels);
     PullSpuSamples(out.data(), frames);
-}
-
-void SetAudioMusicVolume(float volume)
-{
-    GlobalSpu().SetMusicVolume(volume);
-}
-
-void SetAudioSfxVolume(float volume)
-{
-    GlobalSpu().SetSfxVolume(volume);
-}
-
-std::uint32_t ActiveSpuVoices() noexcept
-{
-    return GlobalSpu().ActiveVoiceCount();
-}
-
-void SetSpuWriteObserver(SpuWriteObserverFn observer, void* user)
-{
-    SetGlobalSpuWriteObserver(observer, user);
 }
 
 }
@@ -208,18 +185,6 @@ extern "C"
         PsxBackend_SpuSetVoiceAttr(&native);
     }
 
-    void SpuGetVoiceAttr(PsyqSpuVoiceAttr* arg)
-    {
-        if (arg == nullptr)
-        {
-            return;
-        }
-        SpuVoiceAttr native{};
-        CopyVoiceAttr(*arg, native);
-        PsxBackend_SpuGetVoiceAttr(&native);
-        CopyVoiceAttr(native, *arg);
-    }
-
     void SpuSetCommonAttr(PsyqSpuCommonAttr* attr)
     {
         if (attr == nullptr)
@@ -246,29 +211,6 @@ extern "C"
         SpuReverbAttr native{};
         CopyReverbAttr(*attr, native);
         return static_cast<std::int32_t>(PsxBackend_SpuSetReverbModeParam(&native));
-    }
-
-    void SpuGetReverbModeParam(PsyqSpuReverbAttr* attr)
-    {
-        if (attr == nullptr)
-        {
-            return;
-        }
-        SpuReverbAttr native{};
-        CopyReverbAttr(*attr, native);
-        PsxBackend_SpuGetReverbModeParam(&native);
-        CopyReverbAttr(native, *attr);
-    }
-
-    std::int32_t SpuSetReverbDepth(PsyqSpuReverbAttr* attr)
-    {
-        if (attr == nullptr)
-        {
-            return -1;
-        }
-        SpuReverbAttr native{};
-        CopyReverbAttr(*attr, native);
-        return static_cast<std::int32_t>(PsxBackend_SpuSetReverbDepth(&native));
     }
 }
 // NOLINTEND(readability-identifier-naming)

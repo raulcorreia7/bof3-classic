@@ -2,7 +2,6 @@
 
 #include "base/endian.h"
 #include "base/log.h"
-#include "base/memory.h"
 #include "console/bus/console.h"
 #include "console/cdrom/bcd.h"
 #include "console/cdrom/cd.h"
@@ -77,7 +76,7 @@ bool AppendVideoSector(const std::uint8_t* raw, FrameBuffer& frame)
     const std::size_t copy_bytes = std::min(kPayloadBytes, space);
     if (copy_bytes > 0U)
     {
-        core::MemoryCopy(frame.bytes.data() + frame.size, user + kStrHeaderBytes, copy_bytes);
+        std::memcpy(frame.bytes.data() + frame.size, user + kStrHeaderBytes, copy_bytes);
         frame.size += copy_bytes;
     }
     return index + 1U == count;
@@ -184,7 +183,7 @@ void WaitCyclesAsVSyncs(std::uint64_t cycles, bool is_pal)
 
 void PaceLogoExeLoad(psx::IDiscSource& disc, std::string_view exe_path)
 {
-    if (exe_path.empty() || psx::IsFastCdLoadEnabled())
+    if (exe_path.empty())
     {
         return;
     }
@@ -271,7 +270,7 @@ struct MovieDecoder
 
     bool DecodeAndPresent(FrameBuffer& frame, std::uint32_t last_frame)
     {
-        core::MemorySet(frame.bytes.data() + frame.size, 0, kFramePadBytes);
+        std::memset(frame.bytes.data() + frame.size, 0, kFramePadBytes);
         DecDCTvlc(reinterpret_cast<psyq_ulong_t*>(frame.bytes.data()),
                   reinterpret_cast<psyq_ulong_t*>(runlevel[slot].data()));
         DecodeCurrentSlot(page == 0U ? 0 : kScreenHeight);
@@ -285,17 +284,13 @@ struct MovieDecoder
 
 void PaceStreamStart(const Stream& stream, std::uint32_t file_lba, bool is_pal)
 {
-    if (!psx::IsFastCdLoadEnabled())
-    {
-        const std::uint32_t head = psx::ActiveConsole()->cd.HeadLba();
-        const std::uint64_t seek_cycles =
-            head != file_lba ? psx::CdDrive::SeekCycles(head, file_lba) : 0ULL;
-        const std::uint64_t prebuffer_cycles =
-            seek_cycles + psx::CdDrive::ReadStartOverheadCycles() +
-            (static_cast<std::uint64_t>(stream.SectorsConsumed()) *
-             psx::CdDrive::SectorCycles(true));
-        WaitCyclesAsVSyncs(prebuffer_cycles, is_pal);
-    }
+    const std::uint32_t head = psx::ActiveConsole()->cd.HeadLba();
+    const std::uint64_t seek_cycles =
+        head != file_lba ? psx::CdDrive::SeekCycles(head, file_lba) : 0ULL;
+    const std::uint64_t prebuffer_cycles =
+        seek_cycles + psx::CdDrive::ReadStartOverheadCycles() +
+        (static_cast<std::uint64_t>(stream.SectorsConsumed()) * psx::CdDrive::SectorCycles(true));
+    WaitCyclesAsVSyncs(prebuffer_cycles, is_pal);
     psx::ActiveConsole()->cd.SetHeadLba(stream.CurrentLba());
 }
 
@@ -337,10 +332,7 @@ bool PlayLogoMovie(IDiscSource& disc, const LogoMovieSpec& spec)
     }
     XaSetVolume({0, 0, 0, 0});
     XaReset();
-    if (!IsFastCdLoadEnabled())
-    {
-        WaitCyclesAsVSyncs(CdDrive::PauseCycles(true), spec.is_pal);
-    }
+    WaitCyclesAsVSyncs(CdDrive::PauseCycles(true), spec.is_pal);
     SetDispMask(0);
     decoder->env[0].isrgb24 = 0;
     PutDispEnv(decoder->env.data());

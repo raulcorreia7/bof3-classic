@@ -1,13 +1,12 @@
-#include "base/arena.h"
 #include "base/endian.h"
 #include "base/fs.h"
-#include "base/memory.h"
 #include "base/raii.h"
 #include "base/strings.h"
 #include "console/cdrom/disc.h"
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -40,7 +39,7 @@ constexpr std::uint32_t kRecordNameLength = 32;
 constexpr std::uint32_t kRecordName = 33;
 constexpr std::string_view kFilePrefix = "FILE ";
 constexpr std::size_t kMaxFindCacheEntries = 64U;
-constexpr std::size_t kCuePathScratchBytes = 512U;
+constexpr std::size_t kIsoNameBufferBytes = 256U;
 
 using File = core::UniqueFile;
 using RawSector = std::array<std::uint8_t, kRawSectorSize>;
@@ -65,10 +64,26 @@ bool ValidRecord(const std::uint8_t* record, std::uint32_t remaining)
            record[kRecordNameLength] <= length - kRecordName;
 }
 
-std::string_view RecordNameInto(const std::uint8_t* record, core::Arena& arena) noexcept
+std::string_view RecordNameInto(const std::uint8_t* record,
+                                std::array<char, kIsoNameBufferBytes>& buf) noexcept
 {
-    const auto* name = reinterpret_cast<const char*>(record + kRecordName);
-    return NormalizeDiscPathInto({name, record[kRecordNameLength]}, arena);
+    std::string_view path(reinterpret_cast<const char*>(record + kRecordName),
+                          record[kRecordNameLength]);
+    if (const std::size_t version = path.find(';'); version != std::string_view::npos)
+    {
+        path = path.substr(0, version);
+    }
+    while (!path.empty() && (path.front() == '/' || path.front() == '\\'))
+    {
+        path.remove_prefix(1U);
+    }
+    const std::size_t len = std::min(path.size(), buf.size());
+    for (std::size_t i = 0; i < len; ++i)
+    {
+        const char c = path[i];
+        buf[i] = c == '\\' ? '/' : static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    }
+    return {buf.data(), len};
 }
 
 class CCueImage final : public IDiscSource
@@ -99,10 +114,7 @@ public:
 
     std::optional<DiscFile> Find(std::string_view path) override
     {
-        core::StackArena<kCuePathScratchBytes> path_arena;
-        const std::string_view normalized = NormalizeDiscPathInto(path, path_arena.Get());
-        const std::string key = (!normalized.empty() || path.empty()) ? std::string(normalized)
-                                                                      : NormalizeDiscPath(path);
+        const std::string key = NormalizeDiscPath(path);
         if (const auto cached = m_find_cache.find(key); cached != m_find_cache.end())
         {
             return cached->second;
@@ -187,7 +199,7 @@ public:
         }
         if (view.data() != raw)
         {
-            core::MemoryCopy(raw, view.data(), kRawSectorSize);
+            std::memcpy(raw, view.data(), kRawSectorSize);
         }
         return true;
     }
@@ -202,7 +214,7 @@ private:
     std::optional<DiscFile> FindInDirectory(const DiscFile& directory, std::string_view name)
     {
         RawSector scratch{};
-        core::StackArena<kCuePathScratchBytes> entry_arena;
+        std::array<char, kIsoNameBufferBytes> name_buf{};
         auto remaining = directory.size;
         for (auto lba = directory.lba; remaining != 0U; ++lba)
         {
@@ -221,8 +233,7 @@ private:
                 {
                     return std::nullopt;
                 }
-                core::ArenaScope scope(entry_arena.Get());
-                if (RecordNameInto(records + pos, entry_arena.Get()) == name)
+                if (RecordNameInto(records + pos, name_buf) == name)
                 {
                     return RecordExtent(records + pos, m_total_sectors);
                 }

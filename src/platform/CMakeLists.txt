@@ -20,7 +20,7 @@ target_sources(
 )
 target_link_libraries(
     bof3_classic_io
-    PUBLIC bof3_psx bof3_core
+    PUBLIC bof3_classic_video bof3_psx bof3_core
     PRIVATE
         bof3_psx_backend_headers
         SDL3::SDL3
@@ -36,7 +36,8 @@ endif()
 add_library(
     bof3_classic_video
     STATIC
-    video/software_video.cpp
+    video/psx_raster.cpp
+    video/sdl_presenter.cpp
     video/gpu_sdl3_device.cpp
     video/gpu_sdl3_draw.cpp
     video/gpu_sdl3_present.cpp
@@ -47,7 +48,9 @@ target_sources(
     PUBLIC
         FILE_SET HEADERS
         BASE_DIRS "${PROJECT_SOURCE_DIR}/src"
-        FILES video/video.h
+        FILES
+            video/video.h
+            video/psx_raster.h
     PRIVATE
         FILE_SET internal_headers
         TYPE HEADERS

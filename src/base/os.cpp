@@ -11,6 +11,24 @@
 #include <string_view>
 #include <system_error>
 
+#if defined(_WIN32)
+  #define CORE_PLATFORM_WINDOWS 1
+#else
+  #define CORE_PLATFORM_WINDOWS 0
+#endif
+
+#if defined(__linux__)
+  #define CORE_PLATFORM_LINUX 1
+#else
+  #define CORE_PLATFORM_LINUX 0
+#endif
+
+#if defined(__APPLE__) && defined(__MACH__)
+  #define CORE_PLATFORM_MACOS 1
+#else
+  #define CORE_PLATFORM_MACOS 0
+#endif
+
 #if CORE_PLATFORM_LINUX
   #include <fcntl.h>
   #include <link.h>
@@ -352,22 +370,6 @@ ProcessImageRange MainExecutableImageRange() noexcept
 ProcessImageRange ImageRangeForAddress(const void* address) noexcept
 {
     return address != nullptr ? ComputeImageRange(address) : MainExecutableImageRange();
-}
-
-std::string SharedLibraryFilename(std::string_view stem)
-{
-#if CORE_PLATFORM_WINDOWS
-    constexpr std::string_view kSuffix = ".dll";
-#elif CORE_PLATFORM_MACOS
-    constexpr std::string_view kSuffix = ".dylib";
-#else
-    constexpr std::string_view kSuffix = ".so";
-#endif
-    std::string name;
-    name.reserve(stem.size() + kSuffix.size());
-    name.append(stem);
-    name.append(kSuffix);
-    return name;
 }
 
 const char* GetEnv(const char* name) noexcept

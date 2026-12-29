@@ -25,11 +25,6 @@ void XaSetVolume(const XaVolume& volume)
     ActiveConsole()->xa.SetVolume(volume);
 }
 
-void XaSetMute(bool mute)
-{
-    ActiveConsole()->xa.SetMute(mute);
-}
-
 std::size_t XaPullSamples(std::int16_t* out, std::size_t num_frames)
 {
     return ActiveConsole()->xa.PullSamples(out, num_frames);

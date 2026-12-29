@@ -1,10 +1,8 @@
 add_library(
     bof3_core
     STATIC
-    clock.cpp
     fs.cpp
     log.cpp
-    memory.cpp
     strings.cpp
 )
 target_sources(
@@ -13,16 +11,11 @@ target_sources(
         FILE_SET HEADERS
         BASE_DIRS "${PROJECT_SOURCE_DIR}/src"
         FILES
-            arena.h
             bits.h
-            clock.h
             endian.h
             fs.h
-            hash.h
             log.h
-            log_core.h
             math.h
-            memory.h
             raii.h
             strings.h
             trace.h

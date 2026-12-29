@@ -9,7 +9,6 @@ target_include_directories(
 set(_psx_sources
     bus/address_space.cpp
     bus/arena.cpp
-    spu/resampler.cpp
     cdrom/cd.cpp
     cdrom/cd_xa.cpp
     cdrom/xa_decoder.cpp
@@ -18,7 +17,6 @@ set(_psx_sources
     cdrom/disc_cue.cpp
     cdrom/disc_tree.cpp
     memcard.cpp
-    memcard_leaf.cpp
     spu/spu.cpp
 )
 
@@ -26,7 +24,6 @@ set(_psx_headers
     bus/address_space.h
     bus/arena.h
     cdrom/bcd.h
-    spu/resampler.h
     cdrom/cd.h
     cdrom/cd_xa.h
     cdrom/xa_decoder.h
@@ -56,6 +53,7 @@ list(
 )
 
 add_library(bof3_psx STATIC ${_psx_sources})
+set_source_files_properties(kernel/kernel.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 target_sources(
     bof3_psx
     PUBLIC
@@ -71,7 +69,6 @@ target_link_libraries(
         bof3_psx_backend_headers
         bof3_minicoro
 )
-target_link_libraries(bof3_psx PRIVATE formats::memcard)
 bof3_enable_stl_pch(bof3_psx)
 bof3_enable_release_lto(bof3_psx)
 if(WIN32 AND NOT MSVC)

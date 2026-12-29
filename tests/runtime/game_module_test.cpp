@@ -1,5 +1,3 @@
-#include "base/os.h"
-
 #include "platform/window/shared_library.h"
 #include "runtime/game_module.h"
 #include "runtime/game_module_loader.h"
@@ -48,11 +46,6 @@ int main(int argc, char** argv)
     {
         std::fprintf(stderr, "FAIL [default-name]: unexpected filename \"%s\"\n",
                      default_name.c_str());
-        return 1;
-    }
-    if (default_name != core::SharedLibraryFilename("game"))
-    {
-        std::fprintf(stderr, "FAIL [default-name]: mismatch with SharedLibraryFilename\n");
         return 1;
     }
 

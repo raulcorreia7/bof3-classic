@@ -284,9 +284,7 @@ void YieldAtVSync()
 
 void YieldOneVBlank()
 {
-    EventKernel& events = ActiveConsole()->events;
-    events.SetPendingVBlanks(1);
-    events.SetLastYieldMode(0);
+    ActiveConsole()->events.SetPendingVBlanks(1);
     YieldAtVSync();
 }
 
@@ -297,11 +295,6 @@ bool IsInGameFiber() noexcept
 #else
     return mco_running() != nullptr;
 #endif
-}
-
-int ActiveThreadIndex()
-{
-    return s_kernel.current;
 }
 
 void SetResumeSite(std::uint8_t site) noexcept

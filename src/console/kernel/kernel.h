@@ -34,8 +34,6 @@ void YieldOneVBlank();
 
 [[nodiscard]] bool IsInGameFiber() noexcept;
 
-[[nodiscard]] int ActiveThreadIndex();
-
 void SetResumeSite(std::uint8_t site) noexcept;
 [[nodiscard]] bool AnyThreadAtResumeSite(int (*matches)(std::uint8_t)) noexcept;
 

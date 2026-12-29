@@ -2,29 +2,13 @@
 
 #include "base/math.h"
 
-#include <algorithm>
 #include <bit>
 #include <concepts>
 #include <cstdint>
 #include <limits>
-#include <span>
 
 namespace core
 {
-
-template <std::unsigned_integral T>
-[[nodiscard]] constexpr T AlignDown(T value, T alignment) noexcept
-{
-    if (alignment == 0)
-    {
-        return value;
-    }
-    if (std::has_single_bit(alignment))
-    {
-        return static_cast<T>(value & static_cast<T>(~static_cast<T>(alignment - 1)));
-    }
-    return static_cast<T>((value / alignment) * alignment);
-}
 
 template <std::unsigned_integral T> [[nodiscard]] constexpr T AlignUp(T value, T alignment) noexcept
 {
@@ -57,16 +41,6 @@ template <unsigned Bits>
         const std::uint32_t masked = value & mask;
         return static_cast<std::int32_t>((masked ^ sign_bit) - sign_bit);
     }
-}
-
-[[nodiscard]] constexpr std::uint8_t XorChecksum(std::span<const std::uint8_t> data) noexcept
-{
-    std::uint8_t acc = 0;
-    for (const std::uint8_t byte : data)
-    {
-        acc = static_cast<std::uint8_t>(acc ^ byte);
-    }
-    return acc;
 }
 
 [[nodiscard]] constexpr std::int16_t Clamp16(std::int32_t value) noexcept

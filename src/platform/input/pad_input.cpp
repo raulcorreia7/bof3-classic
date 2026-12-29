@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string>
 
@@ -72,7 +73,6 @@ constexpr std::array<PadBtnEntry, 15> kGamepadTable = {{
     {SDL_GAMEPAD_BUTTON_BACK, psx::PadToken::Back, psx::PadBit::kSelect},
     {SDL_GAMEPAD_BUTTON_GUIDE, psx::PadToken::Guide, 0U},
 }};
-}
 
 std::uint16_t PollDefaultKeyboard()
 {
@@ -132,26 +132,6 @@ template <typename Fn> void ForEachGamepadId(Fn&& fn)
     }
 }
 
-psx::PadDeviceState SampleAnyGamepad()
-{
-    psx::PadDeviceState out{};
-    ForEachGamepadId(
-        [&](SDL_JoystickID id)
-        {
-            SDL_Gamepad* existing = SDL_GetGamepadFromID(id);
-            SDL_Gamepad* gp = existing != nullptr ? existing : SDL_OpenGamepad(id);
-            if (gp != nullptr)
-            {
-                MergeGamepadState(gp, out);
-                if (existing == nullptr)
-                {
-                    SDL_CloseGamepad(gp);
-                }
-            }
-        });
-    return out;
-}
-
 std::uint16_t PadStateToDigital(const psx::PadDeviceState& s) noexcept
 {
     std::uint16_t mask = 0U;
@@ -169,141 +149,135 @@ std::uint16_t PadStateToDigital(const psx::PadDeviceState& s) noexcept
     add(s.right_trigger > kDigitalThreshold, psx::PadBit::kR2);
     return mask;
 }
-
-void GamepadPool::Deleter::operator()(SDL_Gamepad* pad) const noexcept
-{
-    SDL_CloseGamepad(pad);
 }
 
-bool GamepadPool::OpenConnected(bool log_events)
+class GamepadPool
 {
-    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
-    DisableBrokenLinuxHidapiDrivers();
-    const bool already = SDL_WasInit(SDL_INIT_GAMEPAD) != 0U;
-    if (!already)
-    {
-        m_owns_gamepad = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
-    }
-    ForEachGamepadId([&](SDL_JoystickID id)
-                     { (void)Add(static_cast<std::uint32_t>(id), log_events); });
-    return already || m_owns_gamepad;
-}
+public:
+    static constexpr std::size_t kMaxGamepads = 4U;
 
-void GamepadPool::Close()
-{
-    m_pads = {};
-    m_count = 0U;
-    if (m_owns_gamepad)
-    {
-        SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
-        m_owns_gamepad = false;
-    }
-}
+    GamepadPool() = default;
 
-bool GamepadPool::HasId(std::uint32_t id) const noexcept
-{
-    return std::ranges::any_of(std::span(m_pads.data(), m_count),
-                               [id](const Slot& s) { return s.id == id; });
-}
+    ~GamepadPool() { Close(); }
 
-SDL_Gamepad* GamepadPool::Add(std::uint32_t id, bool log_events)
-{
-    if (HasId(id))
+    GamepadPool(const GamepadPool&) = delete;
+    GamepadPool& operator=(const GamepadPool&) = delete;
+
+    bool OpenConnected(bool log_events = false)
     {
-        return nullptr;
-    }
-    if (m_count >= kMaxGamepads)
-    {
-        if (log_events)
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+        DisableBrokenLinuxHidapiDrivers();
+        const bool already = SDL_WasInit(SDL_INIT_GAMEPAD) != 0U;
+        if (!already)
         {
-            core::Log::Warn("input", "ignoring gamepad {}: max {} pads connected", id,
-                            kMaxGamepads);
+            m_owns_gamepad = SDL_InitSubSystem(SDL_INIT_GAMEPAD);
         }
-        return nullptr;
+        ForEachGamepadId([&](SDL_JoystickID id)
+                         { (void)Add(static_cast<std::uint32_t>(id), log_events); });
+        return already || m_owns_gamepad;
     }
-    SDL_Gamepad* pad = SDL_OpenGamepad(static_cast<SDL_JoystickID>(id));
-    if (pad == nullptr)
-    {
-        if (log_events)
-        {
-            core::Log::Warn("input", "cannot open gamepad {}", id);
-        }
-        return nullptr;
-    }
-    if (log_events)
-    {
-        core::Log::Info("input", "gamepad connected: \"{}\"", PadName(pad));
-    }
-    m_pads[m_count++] = Slot{.id = id, .pad = core::UniqueHandle<SDL_Gamepad, Deleter>(pad)};
-    return pad;
-}
 
-bool GamepadPool::Remove(std::uint32_t id, bool log_events)
-{
-    for (std::size_t i = 0U; i < m_count; ++i)
+    void Close()
     {
-        if (m_pads[i].id != id)
+        m_pads = {};
+        m_count = 0U;
+        if (m_owns_gamepad)
         {
-            continue;
+            SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+            m_owns_gamepad = false;
+        }
+    }
+
+    [[nodiscard]] bool HasId(std::uint32_t id) const noexcept
+    {
+        return std::ranges::any_of(std::span(m_pads.data(), m_count),
+                                   [id](const Slot& s) { return s.id == id; });
+    }
+
+    SDL_Gamepad* Add(std::uint32_t id, bool log_events = false)
+    {
+        if (HasId(id))
+        {
+            return nullptr;
+        }
+        if (m_count >= kMaxGamepads)
+        {
+            if (log_events)
+            {
+                core::Log::Warn("input", "ignoring gamepad {}: max {} pads connected", id,
+                                kMaxGamepads);
+            }
+            return nullptr;
+        }
+        SDL_Gamepad* pad = SDL_OpenGamepad(static_cast<SDL_JoystickID>(id));
+        if (pad == nullptr)
+        {
+            if (log_events)
+            {
+                core::Log::Warn("input", "cannot open gamepad {}", id);
+            }
+            return nullptr;
         }
         if (log_events)
         {
-            core::Log::Info("input", "gamepad disconnected: \"{}\"", PadName(m_pads[i].pad.get()));
+            core::Log::Info("input", "gamepad connected: \"{}\"", PadName(pad));
         }
-        std::move(m_pads.begin() + static_cast<std::ptrdiff_t>(i + 1U),
-                  m_pads.begin() + static_cast<std::ptrdiff_t>(m_count),
-                  m_pads.begin() + static_cast<std::ptrdiff_t>(i));
-        m_pads[--m_count] = Slot{};
-        return true;
+        m_pads[m_count++] = Slot{.id = id, .pad = core::UniqueHandle<SDL_Gamepad, Deleter>(pad)};
+        return pad;
     }
-    return false;
-}
 
-int GamepadPool::ConnectedCount() const noexcept
-{
-    return static_cast<int>(
-        std::ranges::count_if(std::span(m_pads.data(), m_count), [](const Slot& s)
-                              { return s.pad && SDL_GamepadConnected(s.pad.get()); }));
-}
-
-psx::PadKind GamepadPool::ActiveKind() const noexcept
-{
-    if (m_count == 0U || !m_pads[0].pad)
+    bool Remove(std::uint32_t id, bool log_events = false)
     {
-        return psx::PadKind::Other;
-    }
-    switch (SDL_GetGamepadType(m_pads[0].pad.get()))
-    {
-    case SDL_GAMEPAD_TYPE_PS3:
-    case SDL_GAMEPAD_TYPE_PS4:
-    case SDL_GAMEPAD_TYPE_PS5:
-        return psx::PadKind::PlayStation;
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
-    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
-        return psx::PadKind::Switch;
-    case SDL_GAMEPAD_TYPE_XBOX360:
-    case SDL_GAMEPAD_TYPE_XBOXONE:
-        return psx::PadKind::Xbox;
-    default:
-        return psx::PadKind::Other;
-    }
-}
-
-int GamepadPool::Sample(psx::PadDeviceState& out) const
-{
-    int connected = 0;
-    for (std::size_t i = 0U; i < m_count; ++i)
-    {
-        if (m_pads[i].pad && SDL_GamepadConnected(m_pads[i].pad.get()))
+        for (std::size_t i = 0U; i < m_count; ++i)
         {
-            ++connected;
-            MergeGamepadState(m_pads[i].pad.get(), out);
+            if (m_pads[i].id != id)
+            {
+                continue;
+            }
+            if (log_events)
+            {
+                core::Log::Info("input", "gamepad disconnected: \"{}\"",
+                                PadName(m_pads[i].pad.get()));
+            }
+            std::move(m_pads.begin() + static_cast<std::ptrdiff_t>(i + 1U),
+                      m_pads.begin() + static_cast<std::ptrdiff_t>(m_count),
+                      m_pads.begin() + static_cast<std::ptrdiff_t>(i));
+            m_pads[--m_count] = Slot{};
+            return true;
         }
+        return false;
     }
-    return connected;
-}
+
+    int Sample(psx::PadDeviceState& out) const
+    {
+        int connected = 0;
+        for (std::size_t i = 0U; i < m_count; ++i)
+        {
+            if (m_pads[i].pad && SDL_GamepadConnected(m_pads[i].pad.get()))
+            {
+                ++connected;
+                MergeGamepadState(m_pads[i].pad.get(), out);
+            }
+        }
+        return connected;
+    }
+
+private:
+    struct Deleter
+    {
+        void operator()(SDL_Gamepad* pad) const noexcept { SDL_CloseGamepad(pad); }
+    };
+
+    struct Slot
+    {
+        std::uint32_t id = 0U;
+        core::UniqueHandle<SDL_Gamepad, Deleter> pad;
+    };
+
+    std::array<Slot, kMaxGamepads> m_pads{};
+    std::size_t m_count = 0U;
+    bool m_owns_gamepad = false;
+};
 
 namespace
 {
@@ -359,6 +333,27 @@ std::uint16_t MatchCrossZone(const TouchCrossZone& c, float x, float y) noexcept
     }
     return dy < 0.0F ? c.up : c.down;
 }
+
+void HandleHostKeyDown(const SDL_KeyboardEvent& key)
+{
+    if (key.repeat)
+    {
+        return;
+    }
+    const bool alt = (key.mod & SDL_KMOD_ALT) != 0U;
+    if (key.key == SDLK_ESCAPE
+#ifdef __ANDROID__
+        || key.key == SDLK_AC_BACK
+#endif
+    )
+    {
+        RequestQuit();
+    }
+    else if (key.key == SDLK_F11 || (alt && key.key == SDLK_RETURN))
+    {
+        ToggleFullscreen();
+    }
+}
 }
 
 std::uint16_t TouchPointToPadBit(float x, float y) noexcept
@@ -384,39 +379,15 @@ std::uint16_t TouchPointToPadBit(float x, float y) noexcept
     return 0U;
 }
 
-namespace
+DefaultPadHost::DefaultPadHost() : m_pads(std::make_unique<GamepadPool>())
 {
-void HandleHostKeyDown(const SDL_KeyboardEvent& key)
-{
-    if (key.repeat)
-    {
-        return;
-    }
-    const bool alt = (key.mod & SDL_KMOD_ALT) != 0U;
-    if (key.key == SDLK_ESCAPE
-#ifdef __ANDROID__
-        || key.key == SDLK_AC_BACK
-#endif
-    )
-    {
-        RequestQuit();
-    }
-    else if (key.key == SDLK_F11 || (alt && key.key == SDLK_RETURN))
-    {
-        ToggleFullscreen();
-    }
-}
-}
-
-DefaultPadHost::DefaultPadHost()
-{
-    (void)m_pads.OpenConnected();
-    SetHostEventListener(HostEventPriority::Input, this);
+    (void)m_pads->OpenConnected();
+    SetHostInputListener(this);
 }
 
 DefaultPadHost::~DefaultPadHost()
 {
-    RemoveHostEventListener(HostEventPriority::Input, this);
+    RemoveHostInputListener(this);
 }
 
 void DefaultPadHost::UpdateFinger(std::uint64_t id, float x, float y) noexcept
@@ -464,7 +435,7 @@ void DefaultPadHost::OnEvent(const SDL_Event& event)
     if (event.type == SDL_EVENT_GAMEPAD_ADDED)
     {
         const auto id = static_cast<std::uint32_t>(event.gdevice.which);
-        if (!m_pads.HasId(id))
+        if (!m_pads->HasId(id))
         {
             m_pending_pads.push_back(id);
         }
@@ -473,7 +444,7 @@ void DefaultPadHost::OnEvent(const SDL_Event& event)
     {
         const auto id = static_cast<std::uint32_t>(event.gdevice.which);
         std::erase(m_pending_pads, id);
-        (void)m_pads.Remove(id);
+        (void)m_pads->Remove(id);
     }
     else if (event.type == SDL_EVENT_KEY_DOWN)
     {
@@ -499,7 +470,7 @@ std::uint16_t DefaultPadHost::PollPort1() const
 {
     if (!m_pending_pads.empty())
     {
-        (void)m_pads.Add(m_pending_pads.front());
+        (void)m_pads->Add(m_pending_pads.front());
         m_pending_pads.erase(m_pending_pads.begin());
     }
     if (!IsWindowFocused())
@@ -507,7 +478,7 @@ std::uint16_t DefaultPadHost::PollPort1() const
         return 0U;
     }
     psx::PadDeviceState snap{};
-    const int connected = m_pads.Sample(snap);
+    const int connected = m_pads->Sample(snap);
     auto mask = static_cast<std::uint16_t>(PollDefaultKeyboard() | PadStateToDigital(snap));
     if (connected == 0 && m_finger_count > 0U)
     {

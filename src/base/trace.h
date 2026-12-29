@@ -1,9 +1,11 @@
 #pragma once
 
+#include "base/os.h"
+
 #include <array>
 #include <chrono>
 #include <cstdio>
-#include <cstdlib>
+#include <filesystem>
 #include <format>
 #include <string_view>
 #include <utility>
@@ -11,7 +13,7 @@
 namespace core
 {
 
-// Opt-in TSV trace (BOF3_TRACE=path): monotonic ns, event kind, detail.
+// Opt-in TSV trace (BOF3_TRACE=path or Open(path)): monotonic ns, event kind, detail.
 // Events are main-thread only so the audio callback stays allocation-free and lock-free.
 class Trace
 {
@@ -23,6 +25,26 @@ public:
     }
 
     [[nodiscard]] bool Enabled() const noexcept { return m_file != nullptr; }
+
+    bool Open(const std::filesystem::path& path)
+    {
+        Close();
+        if (path.empty())
+        {
+            return false;
+        }
+        m_file = OpenFilePlatform(path, "wb");
+        return m_file != nullptr;
+    }
+
+    void Close() noexcept
+    {
+        if (m_file != nullptr)
+        {
+            (void)std::fclose(m_file);
+            m_file = nullptr;
+        }
+    }
 
     template <typename... Args>
     void Event(std::string_view kind, std::format_string<Args...> fmt, Args&&... args)
@@ -46,20 +68,14 @@ public:
 private:
     Trace()
     {
-        const char* path = std::getenv("BOF3_TRACE");
+        const char* path = GetEnv("BOF3_TRACE");
         if (path != nullptr && *path != '\0')
         {
-            m_file = std::fopen(path, "wb");
+            (void)Open(path);
         }
     }
 
-    ~Trace()
-    {
-        if (m_file != nullptr)
-        {
-            std::fclose(m_file);
-        }
-    }
+    ~Trace() { Close(); }
 
     std::FILE* m_file = nullptr;
 };

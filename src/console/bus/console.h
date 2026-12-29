@@ -14,8 +14,6 @@ struct Console
 {
     Console();
 
-    void Init();
-    void SoftReset();
     void Shutdown();
 
     Spu spu{};

@@ -54,10 +54,7 @@ public:
 
     void SetSaveDir(std::filesystem::path save_dir) { m_save_dir = std::move(save_dir); }
 
-    void SetCardName(int port, std::string_view name);
     void SetCardPath(int port, std::filesystem::path path);
-    [[nodiscard]] static std::string NormalizeCardName(int port, std::string_view name);
-    [[nodiscard]] const std::string& CardName(int port) const noexcept;
 
     [[nodiscard]] bool Active() const noexcept
     {
@@ -72,7 +69,6 @@ public:
 
 private:
     std::filesystem::path m_save_dir;
-    std::array<std::string, kMemCardPortCount> m_card_names{"card1.mcr", "card2.mcr"};
     std::array<std::filesystem::path, kMemCardPortCount> m_card_paths{};
 };
 
@@ -91,15 +87,9 @@ public:
 
     void Configure(const std::filesystem::path& save_dir);
     void SetStore(ICardStore* store);
-    void SetCardName(int port, std::string_view name);
     void SetCardPath(int port, const std::filesystem::path& path);
-    void ReloadCard(int port);
 
     void SetEventSink(IEventSink* sink) noexcept { m_event_sink = sink; }
-
-    [[nodiscard]] std::uint64_t PacedVBlanks() const noexcept { return m_paced_vblanks; }
-
-    void ResetPacedVBlanks() noexcept { m_paced_vblanks = 0; }
 
     void Reset();
     void FlushDirty();
@@ -111,14 +101,8 @@ public:
     std::int32_t CardInfo(std::int32_t chan);
     std::int32_t CardLoad(std::int32_t chan);
 
-    [[nodiscard]] std::uint32_t LastChan() const noexcept
-    {
-        return static_cast<std::uint32_t>(m_last_chan);
-    }
-
     std::int32_t ReadSector(std::int32_t chan, std::int32_t block, std::uint8_t* buf);
     std::int32_t WriteSector(std::int32_t chan, std::int32_t block, const std::uint8_t* buf);
-    std::int32_t WriteSectorVerified(std::int32_t chan, std::int32_t block, std::uint8_t* buf);
 
     bool FirstFile(const char* dir_path, MemCardDirEntry& out_entry);
     bool NextFile(MemCardDirEntry& out_entry);
@@ -179,8 +163,6 @@ private:
     std::array<CardImage, kPortCount> m_cards{};
     std::array<OpenFile, kMaxOpenFiles> m_files{};
     SearchState m_search{};
-    std::int32_t m_last_chan = 0;
-    std::uint64_t m_paced_vblanks = 0;
     bool m_suppress_new = false;
     IEventSink* m_event_sink = nullptr;
 };
@@ -188,17 +170,6 @@ private:
 std::filesystem::path ResolveSaveDir(const std::filesystem::path& settings_dir, bool headless);
 
 void ConfigureMemCards(const std::filesystem::path& save_dir);
-void SetMemCardStore(ICardStore* store);
-void SetMemCardName(int port, std::string_view name);
 void SetMemCardPath(int port, const std::filesystem::path& path);
-
-std::uint8_t MemCardFrameChecksum(std::span<const std::uint8_t, kMemCardFrameSize> frame);
-
-[[nodiscard]] bool IsMemCardImage(std::span<const std::uint8_t> card) noexcept;
-void FormatBlankMemCard(std::vector<std::uint8_t>& card);
-[[nodiscard]] bool IsMemCardSlotOccupied(std::span<const std::uint8_t> card, int slot) noexcept;
-[[nodiscard]] bool CanWriteSingleBlockSlot(std::span<const std::uint8_t> card, int slot) noexcept;
-[[nodiscard]] std::string ReadMemCardSlotFilename(std::span<const std::uint8_t> card, int slot);
-void WriteMemCardSlotEntry(std::span<std::uint8_t> card, int slot, std::string_view filename);
 
 }

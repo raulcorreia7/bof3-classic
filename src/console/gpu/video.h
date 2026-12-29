@@ -13,8 +13,6 @@ namespace psx
 
 inline constexpr std::size_t kCanonicalVramWidth = 1024U;
 inline constexpr std::size_t kCanonicalVramHeight = 512U;
-inline constexpr std::size_t kCanonicalVramBytes =
-    kCanonicalVramWidth * kCanonicalVramHeight * sizeof(std::uint16_t);
 inline constexpr int kRetailViewportWidth = 320;
 
 struct FrameInfo
@@ -60,9 +58,6 @@ struct VideoRect
     std::int16_t h = 0;
 };
 
-using Gp0PacketObserverFn = void (*)(std::span<const std::uint32_t> words);
-
-void SetGp0PacketObserver(Gp0PacketObserverFn observer) noexcept;
 void ResetGpuGlobals() noexcept;
 
 class IVideo

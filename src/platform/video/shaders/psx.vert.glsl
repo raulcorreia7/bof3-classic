@@ -42,7 +42,7 @@ void main()
     rawUV = isPoly ? vec2(uv) : (vec2(uv) - halfPixel);
     clut = tc.x;
     tpage = texWord & 0x21FFu;
-    dither = ((texWord & 0x4000u) != 0u ? 1u : 0u) | ((texWord & 0x1000u) != 0u ? 2u : 0u);
+    dither = (texWord & 0x4000u) != 0u ? 1u : 0u;
     subPixelMask = 0u;
     texelShift = 0u;
     indexShift = 0u;

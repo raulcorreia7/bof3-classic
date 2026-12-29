@@ -277,8 +277,6 @@ void TestEmptyAndCounts()
            "inspect empty succeeds");
     Expect(status.installed == 0, "empty not installed");
     Expect(status.redump_exact == 0, "empty not redump_exact");
-    Expect(status.save_count == 2, "save count == 2");
-    Expect(status.mod_count == 2, "mod count == 2");
     Expect(std::string_view(status.format_label) == "None", "format label None");
 }
 

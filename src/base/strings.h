@@ -9,7 +9,6 @@ namespace core
 
 [[nodiscard]] std::string_view TrimAscii(std::string_view text) noexcept;
 [[nodiscard]] std::string LowerAscii(std::string_view text);
-[[nodiscard]] std::string UpperAscii(std::string_view text);
 [[nodiscard]] bool EqualsIgnoreCaseAscii(std::string_view a, std::string_view b) noexcept;
 [[nodiscard]] bool StartsWithIgnoreCaseAscii(std::string_view text,
                                              std::string_view prefix) noexcept;

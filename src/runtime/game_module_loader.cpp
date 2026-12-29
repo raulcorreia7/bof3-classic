@@ -68,7 +68,14 @@ bool ValidateDescriptor(const std::filesystem::path& path, const GameModuleHost&
 
 std::string DefaultGameModuleFilename()
 {
-    return core::SharedLibraryFilename("game");
+#if defined(_WIN32)
+    constexpr std::string_view kSuffix = ".dll";
+#elif defined(__APPLE__) && defined(__MACH__)
+    constexpr std::string_view kSuffix = ".dylib";
+#else
+    constexpr std::string_view kSuffix = ".so";
+#endif
+    return std::string("game").append(kSuffix);
 }
 
 LoadedGameModule::LoadedGameModule(void* handle, SharedLibraryOps ops,
@@ -114,8 +121,13 @@ LoadedGameModule& LoadedGameModule::operator=(LoadedGameModule&& other) noexcept
     return *this;
 }
 
-std::filesystem::path LoadedGameModule::ResolvePath(const std::filesystem::path& exe_dir)
+std::filesystem::path LoadedGameModule::ResolvePath(const std::filesystem::path& exe_dir,
+                                                    const std::filesystem::path& explicit_path)
 {
+    if (!explicit_path.empty())
+    {
+        return explicit_path;
+    }
     if (const char* override_path = core::GetEnv("BOF3_GAME_MODULE");
         override_path != nullptr && override_path[0] != '\0')
     {

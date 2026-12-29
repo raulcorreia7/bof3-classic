@@ -5,10 +5,8 @@
 #define ClearOTag psyz_ClearOTag
 #define ClearOTagR psyz_ClearOTagR
 #define DrawOTag psyz_DrawOTag
-#define DrawOTagEnv psyz_DrawOTagEnv
 #define PutDrawEnv psyz_PutDrawEnv
 #define SetDefDrawEnv psyz_SetDefDrawEnv
-#define SetDrawEnv psyz_SetDrawEnv
 #define SetDrawArea psyz_SetDrawArea
 #define SetDrawMode psyz_SetDrawMode
 #define SetDrawMove psyz_SetDrawMove
@@ -45,8 +43,5 @@
 #define ApplyMatrix psyz_ApplyMatrix
 #define ApplyRotMatrix psyz_ApplyRotMatrix
 #define SpuSetVoiceAttr psyz_SpuSetVoiceAttr
-#define SpuGetVoiceAttr psyz_SpuGetVoiceAttr
 #define SpuSetCommonAttr psyz_SpuSetCommonAttr
 #define SpuSetReverbModeParam psyz_SpuSetReverbModeParam
-#define SpuGetReverbModeParam psyz_SpuGetReverbModeParam
-#define SpuSetReverbDepth psyz_SpuSetReverbDepth

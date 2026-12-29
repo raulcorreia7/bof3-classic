@@ -1,6 +1,5 @@
 #pragma once
 
-#include "base/memory.h"
 #include "console/bus/address_space.h"
 
 #include <cstddef>
@@ -20,13 +19,13 @@ inline constexpr std::uint32_t kGpuLineTerminator = 0x55555555U;
 inline std::uint64_t GpuLoadTag(const void* p) noexcept
 {
     std::uint64_t tag = 0U;
-    core::MemoryCopy(&tag, p, sizeof(tag));
+    std::memcpy(&tag, p, sizeof(tag));
     return tag;
 }
 
 inline void GpuStoreTag(void* p, std::uint64_t tag) noexcept
 {
-    core::MemoryCopy(p, &tag, sizeof(tag));
+    std::memcpy(p, &tag, sizeof(tag));
 }
 
 inline std::uint32_t* GpuPayloadWords(void* p) noexcept
