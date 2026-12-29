@@ -7,6 +7,37 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.4.19] - 2026-12-29
+
+### Fixed
+
+- **Android**
+  - Fixed the `NativeDisc.Status.<init>` JNI descriptor mismatch that caused crashes on Android
+    devices such as Galaxy A54 (#86, #88), and added unit tests validating `NativeDisc` JNI
+    signatures directly against `android/NativeDisc.java`.
+  - Enforced 16 KB ELF page alignment (`-Wl,-z,max-page-size=16384`) on `SDL3-shared` alongside
+    `bof3-classic` for Android 15+ compatibility (#88).
+- **PlayStation 1 Faithfulness**
+  - Restored authentic 1x PlayStation timing by default, unified exact NTSC (`59.8173 Hz`) and PAL
+    (`49.7468 Hz`) VBlank periods, and restored click-free audio priming, smooth DRC, and pause/resume
+    fade ramps (#89).
+  - Fixed GPU, SPU, and CD faithfulness bugs including `VulkanVideo::MoveImage` downward overlap
+    corruption, `PsxRasterizer::DrawRect` `flip_x` off-by-1 texel, `VulkanVideo::PushPrim`
+    `cur_tpage` latching, `ClearImage` `1024x512` clamping, and `_SsInit()` state reset (#89).
+  - Restored smooth 8-way isometric analog stick mapping and prevented `Alt+Enter` fullscreen
+    toggles from triggering `Start` (#89).
+
+### Changed
+
+- **Architecture & Portability**
+  - Trimmed Classic to a minimal 5-seam core with universal Vulkan, OpenGL ES, and software
+    rendering support, and adopted a DOOM-style `host::IPlatform` seam (#86, #87, #89).
+- **Build, CI & Docs**
+  - Capped link/LTO pools, shrunk ASan debuginfo, and added load limits and CI `ccache` support
+    (#84).
+  - Updated `AGENTS.md` with parity, zero-sprawl, verification, and PR evidence guidelines (#90),
+    and refreshed `README.md` and `docs/porting.md`.
+
 ## [0.4.18] - 2026-12-25
 
 ### Changed
