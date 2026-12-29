@@ -18,7 +18,7 @@ set_source_files_properties(
 target_link_libraries(
     bof3_classic_config
     PUBLIC bof3_core bof3_classic_io
-    PRIVATE ${_classic_psx_link} bof3_warnings
+    PRIVATE bof3_warnings
 )
 target_include_directories(bof3_classic_config PUBLIC "${PROJECT_SOURCE_DIR}/src")
 bof3_enable_stl_pch(bof3_classic_config)
@@ -67,6 +67,8 @@ target_link_libraries(
     bof3-classic
     PRIVATE
         bof3_classic_config
+        bof3_classic_io
+        bof3_classic_video
         bof3_machine
         ${_classic_psx_link}
         bof3_warnings
