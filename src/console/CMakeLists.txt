@@ -43,9 +43,7 @@ set(_psx_headers
 list(
     APPEND _psx_sources
     spu/audio.cpp
-    bus/events.cpp
     gpu/gpu.cpp
-    gpu/gpu_primitives.cpp
     kernel/kernel.cpp
     cdrom/movie.cpp
     kernel/psyq_ext.cpp

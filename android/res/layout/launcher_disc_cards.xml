@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Progress Card -->
+    <LinearLayout
+        android:id="@+id/progress_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        style="@style/Bof3CardElevated">
+
+        <TextView
+            android:id="@+id/progress_heading"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/text_button"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/progress_detail"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_xs"
+            android:textColor="@color/text_secondary"
+            android:textSize="@dimen/text_body" />
+
+        <ProgressBar
+            android:id="@+id/progress_bar"
+            style="@android:style/Widget.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/progress_height"
+            android:layout_marginTop="@dimen/space_lg"
+            android:max="1000"
+            android:progressDrawable="@drawable/bg_progress" />
+
+        <Button
+            android:id="@+id/btn_cancel"
+            style="@style/Bof3ButtonSecondary"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/touch_target_min"
+            android:layout_marginTop="@dimen/space_lg"
+            android:text="@string/btn_cancel" />
+    </LinearLayout>
+
+    <!-- Banner Card -->
+    <LinearLayout
+        android:id="@+id/banner_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone"
+        style="@style/Bof3Card"
+        android:padding="@dimen/card_pad_sm"
+        android:background="@drawable/bg_banner_ok">
+
+        <TextView
+            android:id="@+id/banner_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="@dimen/text_button_sm"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/banner_body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_xs"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/text_body"
+            android:lineSpacingExtra="2dp" />
+    </LinearLayout>
+
+    <!-- Disc Card -->
+    <LinearLayout
+        android:id="@+id/disc_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        style="@style/Bof3Card">
+
+        <TextView
+            style="@style/Bof3SectionTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/section_disc" />
+
+        <TextView
+            android:id="@+id/disc_desc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_sm"
+            android:textColor="@color/text_secondary"
+            android:textSize="@dimen/text_body"
+            android:lineSpacingExtra="2dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_lg"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btn_pick_folder"
+                style="@style/Bof3ButtonSecondary"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/touch_target_picker"
+                android:layout_weight="1"
+                android:layout_marginEnd="8dp"
+                android:text="@string/btn_select_folder" />
+
+            <Button
+                android:id="@+id/btn_pick_files"
+                style="@style/Bof3ButtonSecondary"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/touch_target_picker"
+                android:layout_weight="1"
+                android:text="@string/btn_select_files" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/disc_format_hint"
+            android:textColor="@color/text_secondary"
+            android:textSize="@dimen/text_caption" />
+
+        <LinearLayout
+            android:id="@+id/maint_row"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_md"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/btn_verify"
+                style="@style/Bof3ButtonSecondary"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/touch_target_min"
+                android:layout_weight="1"
+                android:layout_marginEnd="8dp"
+                android:text="@string/btn_verify" />
+
+            <Button
+                android:id="@+id/btn_replace"
+                style="@style/Bof3ButtonSecondary"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/touch_target_min"
+                android:layout_weight="1"
+                android:text="@string/btn_replace_disc" />
+        </LinearLayout>
+    </LinearLayout>
+
+</merge>

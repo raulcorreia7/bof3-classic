@@ -20,8 +20,6 @@ SHADER_DIR = ROOT / "src" / "platform" / "video" / "shaders"
 SHADERS = (
     ("psx.vert.glsl", "kPsxVertSpv"),
     ("psx.frag.glsl", "kPsxFragSpv"),
-    ("clear.vert.glsl", "kClearVertSpv"),
-    ("clear.frag.glsl", "kClearFragSpv"),
     ("present.vert.glsl", "kPresentVertSpv"),
     ("present.frag.glsl", "kPresentFragSpv"),
 )
@@ -83,17 +81,7 @@ def write_if_changed(path: Path, text: str) -> None:
     if path.is_file() and path.read_bytes() == data:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(
-        dir=path.parent, prefix=f".{path.name}.", suffix=".tmp", delete=False
-    ) as temp:
-        temp.write(data)
-        temporary = Path(temp.name)
-    try:
-        os.chmod(temporary, 0o644)
-        temporary.replace(path)
-    except BaseException:
-        temporary.unlink(missing_ok=True)
-        raise
+    path.write_bytes(data)
 
 
 def main(argv: list[str]) -> int:

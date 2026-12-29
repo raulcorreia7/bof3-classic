@@ -15,30 +15,19 @@ namespace psx
 {
 namespace
 {
-constexpr std::uint32_t kTcbTablePointer = 0x80000110U;
-constexpr std::uint32_t kTcbTable = 0x8000E000U;
 constexpr std::size_t kGuestRamAlign = 16;
 constexpr std::size_t kMaxResidentRegions = 16384U;
 constexpr std::uint32_t kResidentWindowBase = 0x40000000U;
 constexpr std::uint32_t kResidentWindowSize = 0x40000000U;
-constexpr std::size_t kResidentAlign = 16U;
 constexpr std::uint32_t kModuleWindowBase = 0x20000000U;
 constexpr std::uint32_t kModuleWindowSize = 0x08000000U;
 constexpr std::uint32_t kStaticWindowBase = 0x30000000U;
 constexpr std::uint32_t kStaticWindowHalf = 0x08000000U;
 constexpr std::uint64_t kGpuTagTermAddr = 0x00FFFFFFFFFFFFFFULL;
-constexpr unsigned kHighWordShift = 32U;
 
 alignas(kGuestRamAlign) std::uint8_t s_static_anchor = 0U;
 
 struct ResidentRegion
-{
-    std::uint8_t* host_base = nullptr;
-    std::size_t size = 0U;
-    std::uint32_t guest_base = 0U;
-};
-
-struct HostRegionEntry
 {
     std::uintptr_t host_begin = 0U;
     std::size_t size = 0U;
@@ -48,7 +37,7 @@ struct HostRegionEntry
 alignas(kGuestRamAlign) std::array<std::uint8_t, kRamSize> s_guest_ram{};
 
 std::array<ResidentRegion, kMaxResidentRegions> s_resident_regions{};
-std::array<HostRegionEntry, kMaxResidentRegions> s_resident_host_index{};
+std::array<ResidentRegion, kMaxResidentRegions> s_resident_host_index{};
 std::size_t s_resident_region_count = 0U;
 std::uint32_t s_resident_next_offset = 0U;
 bool s_resident_host_index_dirty = false;
@@ -62,37 +51,20 @@ void EnsureResidentHostIndex() noexcept
     {
         return;
     }
-    for (std::size_t i = 0; i < s_resident_region_count; ++i)
-    {
-        const ResidentRegion& r = s_resident_regions[i];
-        s_resident_host_index[i] = HostRegionEntry{
-            .host_begin = reinterpret_cast<std::uintptr_t>(r.host_base),
-            .size = r.size,
-            .guest_base = r.guest_base,
-        };
-    }
-    std::sort(s_resident_host_index.begin(),
-              s_resident_host_index.begin() + static_cast<std::ptrdiff_t>(s_resident_region_count),
-              [](const HostRegionEntry& a, const HostRegionEntry& b) noexcept
-              { return a.host_begin < b.host_begin; });
+    std::copy_n(s_resident_regions.begin(), s_resident_region_count, s_resident_host_index.begin());
+    std::ranges::sort(std::span(s_resident_host_index.data(), s_resident_region_count), {},
+                      &ResidentRegion::host_begin);
     s_resident_host_index_dirty = false;
 }
 
-bool InMainExecutableImage(std::uintptr_t addr) noexcept
+bool InImageRange(core::ProcessImageRange img, std::uintptr_t addr) noexcept
 {
-    const core::ProcessImageRange img = core::MainExecutableImageRange();
     return img.begin < img.end && addr >= img.begin && addr < img.end;
-}
-
-bool InModuleImage(std::uintptr_t addr) noexcept
-{
-    return s_module_image.begin < s_module_image.end && addr >= s_module_image.begin &&
-           addr < s_module_image.end;
 }
 
 std::uint32_t PackStaticAddress(std::uintptr_t addr) noexcept
 {
-    if (InModuleImage(addr))
+    if (InImageRange(s_module_image, addr))
     {
         const std::uintptr_t offset = addr - s_module_image.begin;
         if (offset < kModuleWindowSize)
@@ -100,40 +72,35 @@ std::uint32_t PackStaticAddress(std::uintptr_t addr) noexcept
             return kModuleWindowBase + static_cast<std::uint32_t>(offset);
         }
     }
-    if (!InMainExecutableImage(addr))
+    if (!InImageRange(core::MainExecutableImageRange(), addr))
     {
         return 0U;
     }
     const auto delta =
         static_cast<std::int64_t>(addr) -
         static_cast<std::int64_t>(reinterpret_cast<std::uintptr_t>(&s_static_anchor));
-    constexpr auto kWindowHalfSigned = static_cast<std::int64_t>(kStaticWindowHalf);
-    if (delta > -kWindowHalfSigned && delta < kWindowHalfSigned)
-    {
-        return kStaticWindowBase + static_cast<std::uint32_t>(delta);
-    }
-    return 0U;
+    constexpr auto kHalfSigned = static_cast<std::int64_t>(kStaticWindowHalf);
+    return (delta > -kHalfSigned && delta < kHalfSigned)
+               ? (kStaticWindowBase + static_cast<std::uint32_t>(delta))
+               : 0U;
 }
 
 std::uint8_t* UnpackStaticAddress(std::uint32_t address) noexcept
 {
     std::uint8_t* const host = &s_static_anchor + (static_cast<std::int64_t>(address) -
                                                    static_cast<std::int64_t>(kStaticWindowBase));
-    return InMainExecutableImage(reinterpret_cast<std::uintptr_t>(host)) ? host : nullptr;
+    return InImageRange(core::MainExecutableImageRange(), reinterpret_cast<std::uintptr_t>(host))
+               ? host
+               : nullptr;
 }
 
 std::uint8_t* UnpackModuleAddress(std::uint32_t address) noexcept
 {
-    if (s_module_image.begin >= s_module_image.end)
-    {
-        return nullptr;
-    }
     const std::uintptr_t offset = static_cast<std::uintptr_t>(address - kModuleWindowBase);
-    if (offset >= s_module_image.end - s_module_image.begin)
-    {
-        return nullptr;
-    }
-    return reinterpret_cast<std::uint8_t*>(s_module_image.begin + offset);
+    return (s_module_image.begin < s_module_image.end &&
+            offset < s_module_image.end - s_module_image.begin)
+               ? reinterpret_cast<std::uint8_t*>(s_module_image.begin + offset)
+               : nullptr;
 }
 }
 
@@ -158,19 +125,19 @@ void RegisterResidentRegion(std::uint8_t* host_base, std::size_t size) noexcept
     {
         return;
     }
-    const std::size_t aligned = (size + (kResidentAlign - 1U)) & ~(kResidentAlign - 1U);
+    const std::size_t aligned = (size + (kGuestRamAlign - 1U)) & ~(kGuestRamAlign - 1U);
     if (aligned > static_cast<std::size_t>(kResidentWindowSize - s_resident_next_offset))
     {
         return;
     }
+    const auto begin = reinterpret_cast<std::uintptr_t>(host_base);
     s_resident_regions[s_resident_region_count++] = ResidentRegion{
-        .host_base = host_base,
+        .host_begin = begin,
         .size = size,
         .guest_base = kResidentWindowBase + s_resident_next_offset,
     };
     s_resident_next_offset += static_cast<std::uint32_t>(aligned);
     s_resident_host_index_dirty = true;
-    const auto begin = reinterpret_cast<std::uintptr_t>(host_base);
     s_resident_min = std::min(s_resident_min, begin);
     s_resident_max = std::max(s_resident_max, begin + size);
 }
@@ -187,7 +154,7 @@ std::uint8_t* HostPointer(std::uint32_t address)
             const std::uint32_t off = address - r.guest_base;
             if (off < r.size)
             {
-                return r.host_base + off;
+                return reinterpret_cast<std::uint8_t*>(r.host_begin) + off;
             }
         }
         return nullptr;
@@ -204,11 +171,7 @@ std::uint8_t* HostPointer(std::uint32_t address)
     {
         return arena_ptr;
     }
-    if (InRam(address))
-    {
-        return s_guest_ram.data() + (address - kRamBase);
-    }
-    return nullptr;
+    return InRam(address) ? (s_guest_ram.data() + (address - kRamBase)) : nullptr;
 }
 
 std::uint32_t GuestAddress(const void* host)
@@ -219,11 +182,9 @@ std::uint32_t GuestAddress(const void* host)
     }
     const auto addr = reinterpret_cast<std::uintptr_t>(host);
     const auto ram_base = reinterpret_cast<std::uintptr_t>(s_guest_ram.data());
-    if (addr >= ram_base && addr - ram_base < kRamSize)
-    {
-        return kRamBase + static_cast<std::uint32_t>(addr - ram_base);
-    }
-    return 0U;
+    return (addr >= ram_base && addr - ram_base < kRamSize)
+               ? (kRamBase + static_cast<std::uint32_t>(addr - ram_base))
+               : 0U;
 }
 
 std::uint32_t PackableGuestAddress(const void* host)
@@ -241,17 +202,17 @@ std::uint32_t PackableGuestAddress(const void* host)
     {
         EnsureResidentHostIndex();
         const std::span index(s_resident_host_index.data(), s_resident_region_count);
-        const auto it = std::ranges::upper_bound(index, addr, {}, &HostRegionEntry::host_begin);
+        const auto it = std::ranges::upper_bound(index, addr, {}, &ResidentRegion::host_begin);
         if (it != index.begin())
         {
-            const HostRegionEntry& e = *(it - 1);
+            const ResidentRegion& e = *(it - 1);
             if (addr >= e.host_begin && addr - e.host_begin < e.size)
             {
                 return e.guest_base + static_cast<std::uint32_t>(addr - e.host_begin);
             }
         }
     }
-    return PackStaticAddress(reinterpret_cast<std::uintptr_t>(host));
+    return PackStaticAddress(addr);
 }
 
 std::uint64_t EncodeGpuTagAddress(const void* host) noexcept
@@ -266,11 +227,8 @@ std::uint64_t EncodeGpuTagAddress(const void* host) noexcept
     {
         return kGpuTagTermAddr;
     }
-    if (const std::uint32_t guest = PackableGuestAddress(host); guest != 0U)
-    {
-        return static_cast<std::uint64_t>(guest);
-    }
-    return masked;
+    const std::uint32_t guest = PackableGuestAddress(host);
+    return guest != 0U ? static_cast<std::uint64_t>(guest) : masked;
 }
 
 void* DecodeGpuTagAddress(std::uint64_t addr) noexcept
@@ -280,7 +238,7 @@ void* DecodeGpuTagAddress(std::uint64_t addr) noexcept
     {
         return nullptr;
     }
-    if ((masked >> kHighWordShift) == 0ULL)
+    if ((masked >> 32U) == 0ULL)
     {
         if (std::uint8_t* host = HostPointer(static_cast<std::uint32_t>(masked)); host != nullptr)
         {
@@ -297,7 +255,8 @@ void ResetGuestRam() noexcept
 
 void SeedKernelRam()
 {
-    std::memcpy(HostPointer(kTcbTablePointer), &kTcbTable, sizeof(kTcbTable));
+    constexpr std::uint32_t kTcbTable = 0x8000E000U;
+    std::memcpy(HostPointer(0x80000110U), &kTcbTable, sizeof(kTcbTable));
 }
 
 }

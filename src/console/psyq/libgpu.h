@@ -15,19 +15,8 @@ typedef psyq_ot_tag_t O_TAG;
 
 typedef struct
 {
-    int16_t x;
-    int16_t y;
-    int16_t w;
-    int16_t h;
+    int16_t x, y, w, h;
 } RECT;
-
-typedef struct
-{
-    int32_t x;
-    int32_t y;
-    int32_t w;
-    int32_t h;
-} RECT32;
 
 typedef struct
 {
@@ -41,23 +30,14 @@ typedef struct
     int16_t ofs[2];
     RECT tw;
     uint16_t tpage;
-    uint8_t dtd;
-    uint8_t dfe;
-    uint8_t isbg;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
+    uint8_t dtd, dfe, isbg, r0, g0, b0;
     DR_ENV dr_env;
 } DRAWENV;
 
 typedef struct
 {
-    RECT disp;
-    RECT screen;
-    uint8_t isinter;
-    uint8_t isrgb24;
-    uint8_t pad0;
-    uint8_t pad1;
+    RECT disp, screen;
+    uint8_t isinter, isrgb24, pad0, pad1;
 } DISPENV;
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -78,436 +58,230 @@ typedef struct
 {
     uint64_t addr : 56;
     uint64_t len : 8;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
+    uint8_t r0, g0, b0, code;
 } P_TAG;
 
 typedef struct
 {
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-} P_CODE;
-
-typedef struct
-{
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    int16_t x1;
-    int16_t y1;
-    int16_t x2;
-    int16_t y2;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0, x1, y1, x2, y2;
 } POLY_F3;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    int16_t x1;
-    int16_t y1;
-    int16_t x2;
-    int16_t y2;
-    int16_t x3;
-    int16_t y3;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0, x1, y1, x2, y2, x3, y3;
 } POLY_F4;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    uint8_t u0;
-    uint8_t v0;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0;
+    uint8_t u0, v0;
     uint16_t clut;
-    int16_t x1;
-    int16_t y1;
-    uint8_t u1;
-    uint8_t v1;
+    int16_t x1, y1;
+    uint8_t u1, v1;
     uint16_t tpage;
-    int16_t x2;
-    int16_t y2;
-    uint8_t u2;
-    uint8_t v2;
+    int16_t x2, y2;
+    uint8_t u2, v2;
     uint16_t pad1;
 } POLY_FT3;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    uint8_t u0;
-    uint8_t v0;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0;
+    uint8_t u0, v0;
     uint16_t clut;
-    int16_t x1;
-    int16_t y1;
-    uint8_t u1;
-    uint8_t v1;
+    int16_t x1, y1;
+    uint8_t u1, v1;
     uint16_t tpage;
-    int16_t x2;
-    int16_t y2;
-    uint8_t u2;
-    uint8_t v2;
+    int16_t x2, y2;
+    uint8_t u2, v2;
     uint16_t pad1;
-    int16_t x3;
-    int16_t y3;
-    uint8_t u3;
-    uint8_t v3;
+    int16_t x3, y3;
+    uint8_t u3, v3;
     uint16_t pad2;
 } POLY_FT4;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    uint8_t r1;
-    uint8_t g1;
-    uint8_t b1;
-    uint8_t pad1;
-    int16_t x1;
-    int16_t y1;
-    uint8_t r2;
-    uint8_t g2;
-    uint8_t b2;
-    uint8_t pad2;
-    int16_t x2;
-    int16_t y2;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0;
+    uint8_t r1, g1, b1, pad1;
+    int16_t x1, y1;
+    uint8_t r2, g2, b2, pad2;
+    int16_t x2, y2;
 } POLY_G3;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    uint8_t r1;
-    uint8_t g1;
-    uint8_t b1;
-    uint8_t pad1;
-    int16_t x1;
-    int16_t y1;
-    uint8_t r2;
-    uint8_t g2;
-    uint8_t b2;
-    uint8_t pad2;
-    int16_t x2;
-    int16_t y2;
-    uint8_t r3;
-    uint8_t g3;
-    uint8_t b3;
-    uint8_t pad3;
-    int16_t x3;
-    int16_t y3;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0;
+    uint8_t r1, g1, b1, pad1;
+    int16_t x1, y1;
+    uint8_t r2, g2, b2, pad2;
+    int16_t x2, y2;
+    uint8_t r3, g3, b3, pad3;
+    int16_t x3, y3;
 } POLY_G4;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    uint8_t u0;
-    uint8_t v0;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0;
+    uint8_t u0, v0;
     uint16_t clut;
-    uint8_t r1;
-    uint8_t g1;
-    uint8_t b1;
-    uint8_t p1;
-    int16_t x1;
-    int16_t y1;
-    uint8_t u1;
-    uint8_t v1;
+    uint8_t r1, g1, b1, p1;
+    int16_t x1, y1;
+    uint8_t u1, v1;
     uint16_t tpage;
-    uint8_t r2;
-    uint8_t g2;
-    uint8_t b2;
-    uint8_t p2;
-    int16_t x2;
-    int16_t y2;
-    uint8_t u2;
-    uint8_t v2;
+    uint8_t r2, g2, b2, p2;
+    int16_t x2, y2;
+    uint8_t u2, v2;
     uint16_t pad2;
 } POLY_GT3;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    uint8_t u0;
-    uint8_t v0;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0;
+    uint8_t u0, v0;
     uint16_t clut;
-    uint8_t r1;
-    uint8_t g1;
-    uint8_t b1;
-    uint8_t p1;
-    int16_t x1;
-    int16_t y1;
-    uint8_t u1;
-    uint8_t v1;
+    uint8_t r1, g1, b1, p1;
+    int16_t x1, y1;
+    uint8_t u1, v1;
     uint16_t tpage;
-    uint8_t r2;
-    uint8_t g2;
-    uint8_t b2;
-    uint8_t p2;
-    int16_t x2;
-    int16_t y2;
-    uint8_t u2;
-    uint8_t v2;
+    uint8_t r2, g2, b2, p2;
+    int16_t x2, y2;
+    uint8_t u2, v2;
     uint16_t pad2;
-    uint8_t r3;
-    uint8_t g3;
-    uint8_t b3;
-    uint8_t p3;
-    int16_t x3;
-    int16_t y3;
-    uint8_t u3;
-    uint8_t v3;
+    uint8_t r3, g3, b3, p3;
+    int16_t x3, y3;
+    uint8_t u3, v3;
     uint16_t pad3;
 } POLY_GT4;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    int16_t x1;
-    int16_t y1;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0, x1, y1;
 } LINE_F2;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    uint8_t r1;
-    uint8_t g1;
-    uint8_t b1;
-    uint8_t p1;
-    int16_t x1;
-    int16_t y1;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0;
+    uint8_t r1, g1, b1, p1;
+    int16_t x1, y1;
 } LINE_G2;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    int16_t x1;
-    int16_t y1;
-    int16_t x2;
-    int16_t y2;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0, x1, y1, x2, y2;
     uint32_t pad;
 } LINE_F3;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    uint8_t r1;
-    uint8_t g1;
-    uint8_t b1;
-    uint8_t p1;
-    int16_t x1;
-    int16_t y1;
-    uint8_t r2;
-    uint8_t g2;
-    uint8_t b2;
-    uint8_t p2;
-    int16_t x2;
-    int16_t y2;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0;
+    uint8_t r1, g1, b1, p1;
+    int16_t x1, y1;
+    uint8_t r2, g2, b2, p2;
+    int16_t x2, y2;
     uint32_t pad;
 } LINE_G3;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    int16_t x1;
-    int16_t y1;
-    int16_t x2;
-    int16_t y2;
-    int16_t x3;
-    int16_t y3;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0, x1, y1, x2, y2, x3, y3;
     uint32_t pad;
 } LINE_F4;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    uint8_t r1;
-    uint8_t g1;
-    uint8_t b1;
-    uint8_t p1;
-    int16_t x1;
-    int16_t y1;
-    uint8_t r2;
-    uint8_t g2;
-    uint8_t b2;
-    uint8_t p2;
-    int16_t x2;
-    int16_t y2;
-    uint8_t r3;
-    uint8_t g3;
-    uint8_t b3;
-    uint8_t p3;
-    int16_t x3;
-    int16_t y3;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0;
+    uint8_t r1, g1, b1, p1;
+    int16_t x1, y1;
+    uint8_t r2, g2, b2, p2;
+    int16_t x2, y2;
+    uint8_t r3, g3, b3, p3;
+    int16_t x3, y3;
     uint32_t pad;
 } LINE_G4;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    uint8_t u0;
-    uint8_t v0;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0;
+    uint8_t u0, v0;
     uint16_t clut;
-    int16_t w;
-    int16_t h;
+    int16_t w, h;
 } SPRT;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    uint8_t u0;
-    uint8_t v0;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0;
+    uint8_t u0, v0;
     uint16_t clut;
 } SPRT_16;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    uint8_t u0;
-    uint8_t v0;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0;
+    uint8_t u0, v0;
     uint16_t clut;
 } SPRT_8;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
-    int16_t w;
-    int16_t h;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0, w, h;
 } TILE;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0;
 } TILE_16;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0;
 } TILE_8;
 
 typedef struct
 {
     O_TAG tag;
-    uint8_t r0;
-    uint8_t g0;
-    uint8_t b0;
-    uint8_t code;
-    int16_t x0;
-    int16_t y0;
+    uint8_t r0, g0, b0, code;
+    int16_t x0, y0;
 } TILE_1;
 
 typedef struct
@@ -543,36 +317,8 @@ typedef struct
 typedef struct
 {
     O_TAG tag;
-    uint32_t code[3];
-    uint32_t p[13];
-} DR_LOAD;
-
-typedef struct
-{
-    O_TAG tag;
     uint32_t code[1];
 } DR_TPAGE;
-
-typedef struct
-{
-    O_TAG tag;
-    uint32_t code[2];
-} DR_STP;
-
-typedef struct
-{
-    O_TAG tag;
-    uint32_t code[2];
-} DR_MASK;
-
-typedef struct
-{
-    uint32_t mode;
-    RECT* crect;
-    uint32_t* caddr;
-    RECT* prect;
-    uint32_t* paddr;
-} TIM_IMAGE;
 
 typedef struct
 {
@@ -590,12 +336,10 @@ enum
 PSYQ_ASSERT_SIZE(OT_TYPE, OT_TYPE, 8);
 PSYQ_ASSERT_SIZE(O_TAG, O_TAG, 8);
 PSYQ_ASSERT_SIZE(RECT, RECT, 8);
-PSYQ_ASSERT_SIZE(RECT32, RECT32, 16);
 PSYQ_ASSERT_SIZE(DR_ENV, DR_ENV, PSYQ_OT_SIZE(68));
 PSYQ_ASSERT_SIZE(DRAWENV, DRAWENV, PSYQ_OT_SIZE(PSYQ_OT_SIZE(28) + PSYQ_OT_SIZE(68)));
 PSYQ_ASSERT_SIZE(DISPENV, DISPENV, 20);
 PSYQ_ASSERT_SIZE(P_TAG, P_TAG, PSYQ_OT_SIZE(12));
-PSYQ_ASSERT_SIZE(P_CODE, P_CODE, 4);
 PSYQ_ASSERT_SIZE(POLY_F3, POLY_F3, PSYQ_OT_SIZE(24));
 PSYQ_ASSERT_SIZE(POLY_F4, POLY_F4, PSYQ_OT_SIZE(28));
 PSYQ_ASSERT_SIZE(POLY_FT3, POLY_FT3, PSYQ_OT_SIZE(36));
@@ -622,10 +366,7 @@ PSYQ_ASSERT_SIZE(DR_TWIN, DR_TWIN, PSYQ_OT_SIZE(16));
 PSYQ_ASSERT_SIZE(DR_AREA, DR_AREA, PSYQ_OT_SIZE(16));
 PSYQ_ASSERT_SIZE(DR_OFFSET, DR_OFFSET, PSYQ_OT_SIZE(16));
 PSYQ_ASSERT_SIZE(DR_MOVE, DR_MOVE, PSYQ_OT_SIZE(28));
-PSYQ_ASSERT_SIZE(DR_LOAD, DR_LOAD, PSYQ_OT_SIZE(72));
 PSYQ_ASSERT_SIZE(DR_TPAGE, DR_TPAGE, PSYQ_OT_SIZE(12));
-PSYQ_ASSERT_SIZE(DR_STP, DR_STP, PSYQ_OT_SIZE(16));
-PSYQ_ASSERT_SIZE(DR_MASK, DR_MASK, PSYQ_OT_SIZE(16));
 
 #define PSYQ_OT_TERM_ADDR 0x00ffffffffffffffULL
 #ifndef PSYQ_OT_ENCODE_ADDR
@@ -650,11 +391,6 @@ PSYQ_INLINE void setlen(void* p, unsigned int len)
     ((P_TAG_HEAD*)p)->len = (uint64_t)len & 0xffULL;
 }
 
-PSYQ_INLINE uint8_t getlen(const void* p)
-{
-    return (uint8_t)((const P_TAG_HEAD*)p)->len;
-}
-
 PSYQ_INLINE uint64_t getaddr(const void* p)
 {
     return (uint64_t)((const P_TAG_HEAD*)p)->addr;
@@ -665,69 +401,16 @@ PSYQ_INLINE void setcode(void* p, unsigned int code)
     ((P_TAG*)p)->code = (uint8_t)code;
 }
 
-PSYQ_INLINE uint8_t getcode(const void* p)
-{
-    return (uint8_t)((const P_TAG*)p)->code;
-}
-
 PSYQ_INLINE void setaddr(void* p, const void* addr)
 {
     ((P_TAG_HEAD*)p)->addr = PSYQ_OT_ENCODE_ADDR((uintptr_t)addr) & PSYQ_OT_TERM_ADDR;
 }
 
-PSYQ_INLINE void* nextPrim(const void* p)
-{
-    uint64_t addr = getaddr(p);
-    return addr == PSYQ_OT_TERM_ADDR ? (void*)0 : PSYQ_OT_DECODE_ADDR(addr);
-}
-
-PSYQ_INLINE int isendprim(const void* p)
-{
-    return getaddr(p) == PSYQ_OT_TERM_ADDR;
-}
-
-PSYQ_INLINE void termPrim(void* p)
-{
-    ((P_TAG_HEAD*)p)->addr = PSYQ_OT_TERM_ADDR;
-}
-
-PSYQ_INLINE void addPrim(void* ot, void* p)
-{
-    ((P_TAG_HEAD*)p)->addr = getaddr(ot) & PSYQ_OT_TERM_ADDR;
-    setaddr(ot, p);
-}
-
-PSYQ_INLINE void addPrims(void* ot, void* p0, void* p1)
-{
-    ((P_TAG_HEAD*)p1)->addr = getaddr(ot) & PSYQ_OT_TERM_ADDR;
-    setaddr(ot, p0);
-}
-
-PSYQ_INLINE void catPrim(void* p0, const void* p1)
-{
-    setaddr(p0, p1);
-}
-
-PSYQ_INLINE void setSemiTrans(void* p, int abe)
-{
-    uint8_t code = getcode(p);
-    setcode(p, abe ? (code | 0x02u) : (code & ~0x02u));
-}
-
-PSYQ_INLINE void setShadeTex(void* p, int tge)
-{
-    uint8_t code = getcode(p);
-    setcode(p, tge ? (code | 0x01u) : (code & ~0x01u));
-}
-
 PSYQ_INLINE uint16_t getTPage(int tp, int abr, int x, int y)
 {
-    uint32_t utp = (uint32_t)tp;
-    uint32_t uabr = (uint32_t)abr;
-    uint32_t ux = (uint32_t)x;
-    uint32_t uy = (uint32_t)y;
-    return (uint16_t)(((utp & 0x3u) << 7) | ((uabr & 0x3u) << 5) | ((uy & 0x100u) >> 4) |
-                      ((ux & 0x3ffu) >> 6) | ((uy & 0x200u) << 2));
+    return (uint16_t)((((uint32_t)tp & 0x3u) << 7) | (((uint32_t)abr & 0x3u) << 5) |
+                      (((uint32_t)y & 0x100u) >> 4) | (((uint32_t)x & 0x3ffu) >> 6) |
+                      (((uint32_t)y & 0x200u) << 2));
 }
 
 PSYQ_INLINE uint16_t getClut(int x, int y)
@@ -748,22 +431,10 @@ PSYQ_INLINE void setPolyF3(POLY_F3* p)
     setcode(p, 0x20u);
 }
 
-PSYQ_INLINE void setPolyFT3(POLY_FT3* p)
-{
-    setlen(p, 7);
-    setcode(p, 0x24u);
-}
-
 PSYQ_INLINE void setPolyG3(POLY_G3* p)
 {
     setlen(p, 6);
     setcode(p, 0x30u);
-}
-
-PSYQ_INLINE void setPolyGT3(POLY_GT3* p)
-{
-    setlen(p, 9);
-    setcode(p, 0x34u);
 }
 
 PSYQ_INLINE void setPolyF4(POLY_F4* p)
@@ -778,98 +449,16 @@ PSYQ_INLINE void setPolyFT4(POLY_FT4* p)
     setcode(p, 0x2cu);
 }
 
-PSYQ_INLINE void setPolyG4(POLY_G4* p)
-{
-    setlen(p, 8);
-    setcode(p, 0x38u);
-}
-
-PSYQ_INLINE void setPolyGT4(POLY_GT4* p)
-{
-    setlen(p, 12);
-    setcode(p, 0x3cu);
-}
-
-PSYQ_INLINE void setSprt8(SPRT_8* p)
-{
-    setlen(p, 3);
-    setcode(p, 0x74u);
-}
-
-PSYQ_INLINE void setSprt16(SPRT_16* p)
-{
-    setlen(p, 3);
-    setcode(p, 0x7cu);
-}
-
 PSYQ_INLINE void setSprt(SPRT* p)
 {
     setlen(p, 4);
     setcode(p, 0x64u);
 }
 
-PSYQ_INLINE void setTile1(TILE_1* p)
-{
-    setlen(p, 2);
-    setcode(p, 0x68u);
-}
-
-PSYQ_INLINE void setTile8(TILE_8* p)
-{
-    setlen(p, 2);
-    setcode(p, 0x70u);
-}
-
-PSYQ_INLINE void setTile16(TILE_16* p)
-{
-    setlen(p, 2);
-    setcode(p, 0x78u);
-}
-
 PSYQ_INLINE void setTile(TILE* p)
 {
     setlen(p, 3);
     setcode(p, 0x60u);
-}
-
-PSYQ_INLINE void setLineF2(LINE_F2* p)
-{
-    setlen(p, 3);
-    setcode(p, 0x40u);
-}
-
-PSYQ_INLINE void setLineG2(LINE_G2* p)
-{
-    setlen(p, 4);
-    setcode(p, 0x50u);
-}
-
-PSYQ_INLINE void setLineF3(LINE_F3* p)
-{
-    setlen(p, 5);
-    setcode(p, 0x48u);
-    p->pad = 0x55555555u;
-}
-
-PSYQ_INLINE void setLineG3(LINE_G3* p)
-{
-    setlen(p, 7);
-    setcode(p, 0x58u);
-    p->pad = 0x55555555u;
-}
-
-PSYQ_INLINE void setLineF4(LINE_F4* p)
-{
-    setlen(p, 6);
-    setcode(p, 0x4cu);
-    p->pad = 0x55555555u;
-}
-
-PSYQ_INLINE void setLineG4(LINE_G4* p)
-{
-    setlen(p, 9);
-    setcode(p, 0x5cu);
-    p->pad = 0x55555555u;
 }
 
 PSYQ_INLINE void setRECT(RECT* r, int x, int y, int w, int h)
@@ -927,13 +516,11 @@ PSYQ_INLINE void setRECT(RECT* r, int x, int y, int w, int h)
 PSYQ_EXTERN_C_BEGIN
 
 int ResetGraph(int mode);
-int SetGraphDebug(int level);
 void SetDispMask(int mask);
 int DrawSync(int mode);
 uintptr_t DrawSyncCallback(void (*func)(void));
 
 int ClearImage(RECT* rect, uint8_t r, uint8_t g, uint8_t b);
-int ClearImage2(RECT* rect, uint8_t r, uint8_t g, uint8_t b);
 int LoadImage(RECT* rect, uint32_t* p);
 int StoreImage(RECT* rect, uint32_t* p);
 int MoveImage(RECT* rect, int x, int y);
@@ -942,13 +529,9 @@ OT_TYPE* ClearOTag(OT_TYPE* ot, int n);
 OT_TYPE* ClearOTagR(OT_TYPE* ot, int n);
 void DrawPrim(void* p);
 void DrawOTag(OT_TYPE* p);
-void DrawOTag2(OT_TYPE* p);
-void DrawOTagEnv(OT_TYPE* p, DRAWENV* env);
 
 DRAWENV* PutDrawEnv(DRAWENV* env);
 DISPENV* PutDispEnv(DISPENV* env);
-DRAWENV* GetDrawEnv(DRAWENV* env);
-DISPENV* GetDispEnv(DISPENV* env);
 DRAWENV* SetDefDrawEnv(DRAWENV* env, int x, int y, int w, int h);
 DISPENV* SetDefDispEnv(DISPENV* env, int x, int y, int w, int h);
 
@@ -956,7 +539,6 @@ uint16_t GetTPage(int tp, int abr, int x, int y);
 uint16_t GetClut(int x, int y);
 uint16_t LoadTPage(uint32_t* pix, int tp, int abr, int x, int y, int w, int h);
 uint16_t LoadClut(uint32_t* clut, int x, int y);
-uint16_t LoadClut2(uint32_t* clut, int x, int y);
 
 void AddPrim(void* ot, void* p);
 void AddPrims(void* ot, void* p0, void* p1);
@@ -995,17 +577,6 @@ void SetTexWindow(DR_TWIN* p, RECT* tw);
 void SetDrawArea(DR_AREA* p, RECT* r);
 void SetDrawOffset(DR_OFFSET* p, uint16_t* ofs);
 void SetDrawMove(DR_MOVE* p, RECT* rect, int x, int y);
-void SetDrawLoad(DR_LOAD* p, RECT* rect);
-void SetDrawStp(DR_STP* p, int pbw);
-void SetDrawEnv(DR_ENV* dr_env, DRAWENV* env);
-
-int OpenTIM(uint32_t* addr);
-TIM_IMAGE* ReadTIM(TIM_IMAGE* timimg);
-
-void FntLoad(int tx, int ty);
-int FntOpen(int x, int y, int w, int h, int isbg, int n);
-int FntPrint(int id, ...);
-uint32_t* FntFlush(int id);
 
 PSYQ_EXTERN_C_END
 

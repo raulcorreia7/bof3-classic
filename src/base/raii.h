@@ -107,8 +107,6 @@ public:
 
     [[nodiscard]] T* Get() const noexcept { return m_handle; }
 
-    [[nodiscard]] Owner* OwnerPtr() const noexcept { return m_owner; }
-
     [[nodiscard]] T* Release() noexcept
     {
         m_owner = nullptr;

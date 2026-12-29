@@ -5,6 +5,7 @@
 
 #include "platform/window/host.h"
 
+#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <format>
@@ -17,6 +18,77 @@ namespace classic
 {
 namespace
 {
+
+struct BoolFlag
+{
+    std::string_view long_name;
+    std::string_view short_name;
+    bool Options::* field;
+};
+
+struct PathFlag
+{
+    std::string_view name;
+    std::filesystem::path Options::* field;
+};
+
+constexpr std::array<BoolFlag, 6> kBoolFlags = {{
+    {"--help", "-h", &Options::help},
+    {"--version", "-v", &Options::version},
+    {"--build-info", {}, &Options::build_info},
+    {"--fullscreen", "-f", &Options::fullscreen},
+    {"--retail-timing", {}, &Options::retail_timing},
+    {"--gpu-debug", {}, &Options::gpu_debug},
+}};
+
+constexpr std::array<PathFlag, 7> kPathFlags = {{
+    {"--disc", &Options::disc},
+    {"--config", &Options::config_path},
+    {"--save-dir", &Options::save_dir},
+    {"--card1", &Options::card1},
+    {"--card2", &Options::card2},
+    {"--game-module", &Options::game_module},
+    {"--trace", &Options::trace_path},
+}};
+
+struct CfgPathField
+{
+    std::string_view key;
+    std::filesystem::path Config::* field;
+};
+
+constexpr std::array<CfgPathField, 4> kCfgPaths = {{
+    {"disc", &Config::disc},
+    {"save_dir", &Config::save_dir},
+    {"card1", &Config::card1},
+    {"card2", &Config::card2},
+}};
+
+bool MatchValue(std::span<char*> args, std::size_t& idx, std::string_view flag,
+                std::string_view& value, bool& invalid) noexcept
+{
+    const std::string_view arg(args[idx]);
+    if (arg == flag)
+    {
+        if (idx + 1U >= args.size() || args[idx + 1U][0] == '\0')
+        {
+            invalid = true;
+            return true;
+        }
+        value = args[++idx];
+        return true;
+    }
+    if (arg.size() > flag.size() && arg.starts_with(flag) && arg[flag.size()] == '=')
+    {
+        value = arg.substr(flag.size() + 1U);
+        if (value.empty())
+        {
+            invalid = true;
+        }
+        return true;
+    }
+    return false;
+}
 
 std::string_view Unquote(std::string_view val) noexcept
 {
@@ -40,23 +112,15 @@ void ApplyBool(std::string_view raw, bool& out)
 
 void ApplyConfigEntry(std::string_view key, std::string_view val, Config& out)
 {
-    if (key == "disc")
+    for (const CfgPathField& entry : kCfgPaths)
     {
-        out.disc = Unquote(val);
+        if (key == entry.key)
+        {
+            out.*(entry.field) = Unquote(val);
+            return;
+        }
     }
-    else if (key == "save_dir")
-    {
-        out.save_dir = Unquote(val);
-    }
-    else if (key == "card1")
-    {
-        out.card1 = Unquote(val);
-    }
-    else if (key == "card2")
-    {
-        out.card2 = Unquote(val);
-    }
-    else if (key == "renderer")
+    if (key == "renderer")
     {
         host::RendererMode mode = host::RendererMode::Auto;
         if (host::ParseRendererMode(Unquote(val), mode))
@@ -74,6 +138,14 @@ void ApplyConfigEntry(std::string_view key, std::string_view val, Config& out)
     }
 }
 
+void ReadConfigFile(const std::filesystem::path& path, Config& out)
+{
+    if (const auto bytes = core::ReadFileBytes(path))
+    {
+        ParsePlainConfig({reinterpret_cast<const char*>(bytes->data()), bytes->size()}, out);
+    }
+}
+
 }
 
 Options ParseOptions(int argc, char** argv)
@@ -83,63 +155,38 @@ Options ParseOptions(int argc, char** argv)
     for (std::size_t i = 1U; i < args.size(); ++i)
     {
         const std::string_view arg(args[i]);
+        bool handled = false;
+        for (const BoolFlag& flag : kBoolFlags)
+        {
+            if (arg == flag.long_name || (!flag.short_name.empty() && arg == flag.short_name))
+            {
+                opt.*(flag.field) = true;
+                handled = true;
+                break;
+            }
+        }
+        if (handled)
+        {
+            continue;
+        }
         std::string_view value;
-        auto match_value = [&](std::string_view flag) -> bool
+        for (const PathFlag& flag : kPathFlags)
         {
-            if (arg == flag)
+            if (MatchValue(args, i, flag.name, value, opt.invalid))
             {
-                if (i + 1U >= args.size() || args[i + 1U][0] == '\0')
+                if (!value.empty())
                 {
-                    opt.invalid = true;
-                    return true;
+                    opt.*(flag.field) = value;
                 }
-                value = args[++i];
-                return true;
-            }
-            if (arg.size() > flag.size() && arg.starts_with(flag) && arg[flag.size()] == '=')
-            {
-                value = arg.substr(flag.size() + 1U);
-                if (value.empty())
-                {
-                    opt.invalid = true;
-                }
-                return true;
-            }
-            return false;
-        };
-
-        if (arg == "-h" || arg == "--help")
-        {
-            opt.help = true;
-        }
-        else if (arg == "-v" || arg == "--version")
-        {
-            opt.version = true;
-        }
-        else if (arg == "--build-info")
-        {
-            opt.build_info = true;
-        }
-        else if (arg == "-f" || arg == "--fullscreen")
-        {
-            opt.fullscreen = true;
-        }
-        else if (arg == "--retail-timing")
-        {
-            opt.retail_timing = true;
-        }
-        else if (arg == "--gpu-debug")
-        {
-            opt.gpu_debug = true;
-        }
-        else if (match_value("--disc"))
-        {
-            if (!value.empty())
-            {
-                opt.disc = value;
+                handled = true;
+                break;
             }
         }
-        else if (match_value("--renderer"))
+        if (handled)
+        {
+            continue;
+        }
+        if (MatchValue(args, i, "--renderer", value, opt.invalid))
         {
             host::RendererMode mode = host::RendererMode::Auto;
             if (!value.empty() && host::ParseRendererMode(value, mode))
@@ -149,48 +196,6 @@ Options ParseOptions(int argc, char** argv)
             else
             {
                 opt.invalid = true;
-            }
-        }
-        else if (match_value("--config"))
-        {
-            if (!value.empty())
-            {
-                opt.config_path = value;
-            }
-        }
-        else if (match_value("--save-dir"))
-        {
-            if (!value.empty())
-            {
-                opt.save_dir = value;
-            }
-        }
-        else if (match_value("--card1"))
-        {
-            if (!value.empty())
-            {
-                opt.card1 = value;
-            }
-        }
-        else if (match_value("--card2"))
-        {
-            if (!value.empty())
-            {
-                opt.card2 = value;
-            }
-        }
-        else if (match_value("--game-module"))
-        {
-            if (!value.empty())
-            {
-                opt.game_module = value;
-            }
-        }
-        else if (match_value("--trace"))
-        {
-            if (!value.empty())
-            {
-                opt.trace_path = value;
             }
         }
         else if (!arg.empty() && !arg.starts_with('-') && opt.disc.empty())
@@ -253,11 +258,9 @@ void ParsePlainConfig(std::string_view text, Config& out)
 std::string_view FindConfigName(const std::filesystem::path& dir)
 {
     std::error_code ec;
-    if (!dir.empty() && std::filesystem::is_regular_file(dir / "classic.cfg", ec))
-    {
-        return "classic.cfg";
-    }
-    return {};
+    return (!dir.empty() && std::filesystem::is_regular_file(dir / "classic.cfg", ec))
+               ? std::string_view("classic.cfg")
+               : std::string_view{};
 }
 
 Config LoadConfig(const std::filesystem::path& exe_dir, const std::filesystem::path& cfg_dir,
@@ -266,21 +269,14 @@ Config LoadConfig(const std::filesystem::path& exe_dir, const std::filesystem::p
     Config cfg;
     if (!explicit_path.empty())
     {
-        if (const auto bytes = core::ReadFileBytes(explicit_path))
-        {
-            ParsePlainConfig({reinterpret_cast<const char*>(bytes->data()), bytes->size()}, cfg);
-        }
+        ReadConfigFile(explicit_path, cfg);
         return cfg;
     }
     for (const auto& dir : {exe_dir, cfg_dir})
     {
         if (const auto name = FindConfigName(dir); !name.empty())
         {
-            if (const auto bytes = core::ReadFileBytes(dir / name))
-            {
-                ParsePlainConfig({reinterpret_cast<const char*>(bytes->data()), bytes->size()},
-                                 cfg);
-            }
+            ReadConfigFile(dir / name, cfg);
             break;
         }
     }

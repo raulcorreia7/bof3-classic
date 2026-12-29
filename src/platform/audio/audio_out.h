@@ -1,6 +1,5 @@
 #pragma once
 
-#include "base/raii.h"
 #include "console/spu/audio.h"
 
 #include <atomic>
@@ -11,13 +10,6 @@ struct SDL_AudioStream;
 
 namespace host
 {
-
-struct AudioStreamDeleter
-{
-    void operator()(SDL_AudioStream* stream) const noexcept;
-};
-
-using UniqueAudioStream = core::UniqueHandle<SDL_AudioStream, AudioStreamDeleter>;
 
 [[nodiscard]] float ComputeAudioRateRatio(float queued_ms, float target_ms) noexcept;
 
@@ -48,14 +40,11 @@ public:
     void SetPaused(bool paused) override;
     [[nodiscard]] psx::AudioStats Stats() const override;
 
-    static bool OnAppEventWatch(void* userdata, void* event_ptr);
+    void HandleAppEvent(std::uint32_t event_type);
 
 private:
-    bool HandleAppEvent(std::uint32_t event_type);
-
-    UniqueAudioStream m_stream;
+    SDL_AudioStream* m_stream = nullptr;
     bool m_event_watch_installed = false;
-    bool m_initialized = false;
     bool m_playback_started = false;
     bool m_speed_muted = false;
 

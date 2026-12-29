@@ -5,7 +5,6 @@ ifeq ($(OS),Windows_NT)
   EXE_EXT := .exe
 else
   HOST_OS := $(shell uname -s 2>/dev/null || echo Linux)
-  HOST_ARCH := $(shell uname -m 2>/dev/null || echo x86_64)
   EXE_EXT :=
   ifeq ($(HOST_OS),Darwin)
     HOST_PRESET := macos-arm64
@@ -90,7 +89,7 @@ run: build ## Run bof3-classic (pass DISC=<.cue or folder> if not in classic.cfg
 	$(GAME_BIN) $(if $(DISC),"$(DISC)")
 
 test: tests ## Build and run all unit and smoke tests.
-	ctest --preset $(PRESET) --output-on-failure $(if $(JOBS),-j $(JOBS)) --test-load $(LOAD_LIMIT)
+	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy ctest --preset $(PRESET) --output-on-failure $(if $(JOBS),-j $(JOBS)) --test-load $(LOAD_LIMIT)
 
 test-dev: dev ## Build and run unit tests for linux-dev.
 	SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=dummy ctest --preset linux-dev --output-on-failure $(if $(JOBS),-j $(JOBS)) --test-load $(LOAD_LIMIT)

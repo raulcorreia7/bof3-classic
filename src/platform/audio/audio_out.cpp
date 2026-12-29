@@ -11,6 +11,7 @@
 #include <SDL3/SDL_init.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 
@@ -26,9 +27,13 @@ constexpr float kTargetQueueMs = 40.0F;
 constexpr float kMaxQueueMs = 120.0F;
 constexpr float kDrcMaxShift = 0.005F;
 
-bool SDLCALL WatchAudioAppEvent(void* userdata, SDL_Event* event)
+bool SDLCALL OnAudioAppEvent(void* userdata, SDL_Event* event)
 {
-    return AudioOut::OnAppEventWatch(userdata, event);
+    if (userdata != nullptr && event != nullptr)
+    {
+        static_cast<AudioOut*>(userdata)->HandleAppEvent(event->type);
+    }
+    return true;
 }
 }
 
@@ -42,20 +47,12 @@ float ComputeAudioRateRatio(float queued_ms, float target_ms) noexcept
     return std::clamp(1.0F + (error * kDrcMaxShift), 1.0F - kDrcMaxShift, 1.0F + kDrcMaxShift);
 }
 
-void AudioStreamDeleter::operator()(SDL_AudioStream* stream) const noexcept
-{
-    if (stream != nullptr)
-    {
-        SDL_DestroyAudioStream(stream);
-    }
-}
-
 AudioOut::~AudioOut()
 {
     Close();
 }
 
-bool AudioOut::HandleAppEvent(std::uint32_t event_type)
+void AudioOut::HandleAppEvent(std::uint32_t event_type)
 {
     if (event_type == SDL_EVENT_TERMINATING)
     {
@@ -79,21 +76,11 @@ bool AudioOut::HandleAppEvent(std::uint32_t event_type)
             SetPaused(false);
         }
     }
-    return true;
-}
-
-bool AudioOut::OnAppEventWatch(void* userdata, void* event_ptr)
-{
-    if (auto* self = static_cast<AudioOut*>(userdata); self != nullptr && event_ptr != nullptr)
-    {
-        return self->HandleAppEvent(static_cast<const SDL_Event*>(event_ptr)->type);
-    }
-    return true;
 }
 
 bool AudioOut::Open()
 {
-    if (m_initialized)
+    if (m_stream != nullptr)
     {
         return true;
     }
@@ -110,9 +97,9 @@ bool AudioOut::Open()
         .channels = kChannels,
         .freq = static_cast<int>(kHostAudioRate),
     };
-    m_stream.reset(
-        SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &src_spec, nullptr, nullptr));
-    if (!m_stream)
+    m_stream =
+        SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &src_spec, nullptr, nullptr);
+    if (m_stream == nullptr)
     {
         core::Log::Error("audio", "failed to open SDL audio stream: {}", SDL_GetError());
         if (initialized_here)
@@ -121,12 +108,11 @@ bool AudioOut::Open()
         }
         return false;
     }
-    if (!m_paused.load(std::memory_order_acquire) && !SDL_ResumeAudioStreamDevice(m_stream.get()))
+    if (!m_paused.load(std::memory_order_acquire) && !SDL_ResumeAudioStreamDevice(m_stream))
     {
         core::Log::Warn("audio", "failed to resume SDL audio device: {}", SDL_GetError());
     }
-    m_event_watch_installed = SDL_AddEventWatch(WatchAudioAppEvent, this);
-    m_initialized = true;
+    m_event_watch_installed = SDL_AddEventWatch(OnAudioAppEvent, this);
     return true;
 }
 
@@ -134,10 +120,14 @@ void AudioOut::Close()
 {
     if (m_event_watch_installed)
     {
-        SDL_RemoveEventWatch(WatchAudioAppEvent, this);
+        SDL_RemoveEventWatch(OnAudioAppEvent, this);
         m_event_watch_installed = false;
     }
-    m_stream.reset();
+    if (m_stream != nullptr)
+    {
+        SDL_DestroyAudioStream(m_stream);
+        m_stream = nullptr;
+    }
     m_playback_started = false;
     m_speed_muted = false;
     m_last_queued_ms = 0.0F;
@@ -145,12 +135,11 @@ void AudioOut::Close()
     m_paused.store(false, std::memory_order_release);
     m_in_background.store(false, std::memory_order_release);
     m_resume_after_background.store(false, std::memory_order_release);
-    m_initialized = false;
 }
 
 void AudioOut::PushVBlank(std::span<const std::int16_t> stereo_samples, unsigned speed)
 {
-    if (!m_stream || m_paused.load(std::memory_order_acquire) || stereo_samples.empty())
+    if (m_stream == nullptr || m_paused.load(std::memory_order_acquire) || stereo_samples.empty())
     {
         return;
     }
@@ -172,15 +161,11 @@ void AudioOut::PushVBlank(std::span<const std::int16_t> stereo_samples, unsigned
     if (m_speed_muted)
     {
         m_speed_muted = false;
-        (void)SDL_ClearAudioStream(m_stream.get());
+        (void)SDL_ClearAudioStream(m_stream);
         BOF3_TRACE_EVENT("audio_resume", "speed={}", speed);
     }
 
-    int queued_bytes = SDL_GetAudioStreamQueued(m_stream.get());
-    if (queued_bytes < 0)
-    {
-        queued_bytes = 0;
-    }
+    const int queued_bytes = std::max(0, SDL_GetAudioStreamQueued(m_stream));
     float queued_ms = static_cast<float>(queued_bytes) / kBytesPerMs;
     if (queued_bytes == 0 && m_playback_started)
     {
@@ -188,15 +173,15 @@ void AudioOut::PushVBlank(std::span<const std::int16_t> stereo_samples, unsigned
     }
     if (queued_ms > kMaxQueueMs)
     {
-        (void)SDL_ClearAudioStream(m_stream.get());
+        (void)SDL_ClearAudioStream(m_stream);
         ++m_overflows;
         queued_ms = 0.0F;
     }
 
     m_last_drc_ratio = ComputeAudioRateRatio(queued_ms, kTargetQueueMs);
-    (void)SDL_SetAudioStreamFrequencyRatio(m_stream.get(), m_last_drc_ratio);
+    (void)SDL_SetAudioStreamFrequencyRatio(m_stream, m_last_drc_ratio);
     const int byte_count = static_cast<int>(frames * static_cast<std::size_t>(kBytesPerFrame));
-    if (SDL_PutAudioStreamData(m_stream.get(), stereo_samples.data(), byte_count))
+    if (SDL_PutAudioStreamData(m_stream, stereo_samples.data(), byte_count))
     {
         m_playback_started = true;
         m_last_queued_ms = queued_ms + (static_cast<float>(byte_count) / kBytesPerMs);
@@ -206,18 +191,18 @@ void AudioOut::PushVBlank(std::span<const std::int16_t> stereo_samples, unsigned
 void AudioOut::SetPaused(bool paused)
 {
     const bool prev = m_paused.exchange(paused, std::memory_order_acq_rel);
-    if (!m_stream)
+    if (m_stream == nullptr)
     {
         return;
     }
     if (paused && !prev)
     {
-        (void)SDL_PauseAudioStreamDevice(m_stream.get());
+        (void)SDL_PauseAudioStreamDevice(m_stream);
     }
     else if (prev && !paused)
     {
         m_playback_started = false;
-        (void)SDL_ResumeAudioStreamDevice(m_stream.get());
+        (void)SDL_ResumeAudioStreamDevice(m_stream);
     }
 }
 

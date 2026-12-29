@@ -38,10 +38,8 @@ add_library(
     STATIC
     video/psx_raster.cpp
     video/sdl_presenter.cpp
-    video/gpu_sdl3_device.cpp
+    video/gpu_sdl3_video.cpp
     video/gpu_sdl3_draw.cpp
-    video/gpu_sdl3_present.cpp
-    video/gpu_sdl3_vram.cpp
 )
 target_sources(
     bof3_classic_video

@@ -61,7 +61,6 @@ else()
     endif()
 endif()
 bof3_enable_release_lto(bof3-classic)
-bof3_serialize_final_link(bof3-classic)
 target_compile_definitions(bof3-classic PRIVATE BOF3_VERSION="${PROJECT_VERSION}")
 target_link_libraries(
     bof3-classic

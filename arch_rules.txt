@@ -12,7 +12,7 @@
 layer platform    = src/base/os.cpp src/base/os.h
 layer core        = src/base/bits.h src/base/endian.h src/base/fs.cpp src/base/fs.h src/base/log.cpp src/base/log.h src/base/math.h src/base/raii.h src/base/strings.cpp src/base/strings.h src/base/trace.h
 layer psyq        = src/console/psyq/
-layer psx         = src/console/backend.h src/console/bus/ src/console/cdrom/ src/console/gpu/ src/console/kernel/ src/console/memcard.cpp src/console/memcard.h src/console/memcard_leaf.cpp src/console/pad_bits.h src/console/spu/
+layer psx         = src/console/backend.h src/console/bus/ src/console/cdrom/ src/console/gpu/ src/console/kernel/ src/console/memcard.cpp src/console/memcard.h src/console/pad_bits.h src/console/spu/
 layer machine     = src/api/runtime/ src/runtime/
 layer game        = src/game/
 layer host_io     = src/platform/android/ src/platform/audio/ src/platform/input/ src/platform/window/
@@ -80,7 +80,7 @@ deny host_io -> app
 deny host_video -> game
 deny host_video -> machine
 deny host_video -> app
-deny path ^src/platform/video/ -> ^(?:src/console/bus/events\.cpp$|src/console/cdrom/|src/console/kernel/|src/console/memcard\.|src/console/pad_bits\.h$|src/console/spu/)
+deny path ^src/platform/video/ -> ^(?:src/console/cdrom/|src/console/kernel/|src/console/memcard\.|src/console/pad_bits\.h$|src/console/spu/)
 deny path ^src/platform/video/psx_raster\. -> ^SDL3/
 deny path ^src/platform/video/ -> ^src/platform/window/
 deny path ^src/platform/window/ -> ^src/platform/video/gpu_sdl3_
