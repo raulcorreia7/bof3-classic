@@ -273,7 +273,7 @@ jobs:
             "./$binary" --help
             rc=0
             with_mod_out="$("./$binary" /tmp/no-such-disc.cue 2>&1)" || rc=$?
-            if [ "$rc" -ne 2 ] || ! grep -Fq "no valid Breath of Fire III" <<<"$with_mod_out" || grep -Fq "failed to load game module" <<<"$with_mod_out"; then
+            if [ "$rc" -ne 2 ] || ! grep -Fq "No valid Breath of Fire III" <<<"$with_mod_out" || grep -Fq "failed to load game module" <<<"$with_mod_out"; then
               echo "Expected exit 2 with missing-disc error when $game_mod is present, got rc=$rc:" >&2
               printf '%s\n' "$with_mod_out" >&2
               exit 1

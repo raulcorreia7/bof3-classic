@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <span>
 #include <vector>
 
@@ -105,6 +106,17 @@ void OnSlotForget(std::uint32_t index)
     native_slot_unload(image);
 }
 
+void AppendBytes(std::vector<std::uint8_t>& out, const std::uint8_t* bytes, std::size_t size)
+{
+    if (bytes == nullptr || size == 0U)
+    {
+        return;
+    }
+    const std::size_t old_size = out.size();
+    out.resize(old_size + size);
+    std::memcpy(out.data() + old_size, bytes, size);
+}
+
 bool RunSetupParts(std::uint8_t* script, std::size_t size, std::span<const NativeStateRegion> rest)
 {
     const std::uint8_t* bytes = script;
@@ -116,14 +128,14 @@ bool RunSetupParts(std::uint8_t* script, std::size_t size, std::span<const Nativ
         {
             return false;
         }
-        joined.insert(joined.end(), bytes, bytes + size);
+        AppendBytes(joined, bytes, size);
         bytes = static_cast<const std::uint8_t*>(rest.front().ptr);
         size = rest.front().size;
         rest = rest.subspan(1U);
     }
     if (!joined.empty())
     {
-        joined.insert(joined.end(), bytes, bytes + size);
+        AppendBytes(joined, bytes, size);
         script = joined.data();
     }
     Area_RunSetupRecords(script);

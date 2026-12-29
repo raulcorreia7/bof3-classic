@@ -32,7 +32,9 @@ namespace
 {
 constexpr int kPlatformWindowWidth = 1280;
 constexpr int kPlatformWindowHeight = 960;
+#ifndef __ANDROID__
 constexpr int kPlatformDialogWaitMs = 50;
+#endif
 
 void DisablePlatformBrokenLinuxHidapiDrivers() noexcept
 {
