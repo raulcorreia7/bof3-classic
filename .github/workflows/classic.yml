@@ -93,7 +93,7 @@ jobs:
       CCACHE_DEPEND: "1"
       CCACHE_COMPRESSLEVEL: "1"
       CCACHE_NOHASHDIR: "1"
-      CCACHE_SLOPPINESS: time_macros,include_file_mtime,include_file_ctime
+      CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_ctime,include_file_mtime
     steps:
       - name: Check macOS host
         id: host
@@ -173,6 +173,9 @@ jobs:
         shell: bash
         run: |
           echo "CCACHE_COMPRESS=1" >> "$GITHUB_ENV"
+          echo "CCACHE_DEPEND=1" >> "$GITHUB_ENV"
+          echo "CCACHE_NOHASHDIR=1" >> "$GITHUB_ENV"
+          echo "CCACHE_SLOPPINESS=pch_defines,time_macros,include_file_ctime,include_file_mtime" >> "$GITHUB_ENV"
           echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
           if [ "${{ runner.environment }}" = "self-hosted" ] && [ -d /cache ]; then
             echo "CCACHE_MAXSIZE=16G" >> "$GITHUB_ENV"
