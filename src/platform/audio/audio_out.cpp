@@ -116,6 +116,7 @@ bool AudioOut::Open()
         }
         return false;
     }
+    m_owns_audio = initialized_here;
     PrimeSilence();
     m_fade_in_remaining.store(static_cast<std::uint32_t>(kAudioFadeFrames),
                               std::memory_order_release);
@@ -134,6 +135,11 @@ void AudioOut::Close()
     {
         SDL_DestroyAudioStream(m_stream);
         m_stream = nullptr;
+    }
+    if (m_owns_audio)
+    {
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+        m_owns_audio = false;
     }
     m_ewma_queued_ms.store(kAudioTargetQueueMs, std::memory_order_release);
     m_last_queued_ms.store(0.0F, std::memory_order_release);
@@ -192,22 +198,22 @@ void AudioOut::PushSamples(std::span<const std::int16_t> stereo_s16)
                           });
         const int ramp_bytes = static_cast<int>(ramp_frames * kAudioBytesPerFrame);
         pushed = SDL_PutAudioStreamData(m_stream, ramped.data(), ramp_bytes);
-        if (pushed && ramp_frames < frames)
-        {
-            pushed =
-                SDL_PutAudioStreamData(m_stream, stereo_s16.data() + (ramp_frames * kAudioChannels),
-                                       byte_count - ramp_bytes);
-        }
-        else if (pushed)
-        {
-            const std::size_t last_idx = (ramp_frames - 1U) * kAudioChannels;
-            final_l = ramped[last_idx];
-            final_r = ramped[last_idx + 1U];
-        }
         if (pushed)
         {
             m_fade_in_remaining.store(fade_rem - static_cast<std::uint32_t>(ramp_frames),
                                       std::memory_order_release);
+            if (ramp_frames < frames)
+            {
+                pushed = SDL_PutAudioStreamData(m_stream,
+                                                stereo_s16.data() + (ramp_frames * kAudioChannels),
+                                                byte_count - ramp_bytes);
+            }
+            else
+            {
+                const std::size_t last_idx = (ramp_frames - 1U) * kAudioChannels;
+                final_l = ramped[last_idx];
+                final_r = ramped[last_idx + 1U];
+            }
         }
     }
     else

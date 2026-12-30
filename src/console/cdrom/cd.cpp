@@ -1,5 +1,6 @@
 #include "console/cdrom/cd.h"
 
+#include "base/log.h"
 #include "console/bus/console.h"
 #include "console/bus/event_sink.h"
 #include "console/cdrom/bcd.h"
@@ -15,7 +16,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <cstring>
 #include <optional>
 #include <span>
@@ -603,7 +603,7 @@ int CdDrive::ExecuteCommand(std::uint8_t raw_command, const std::uint8_t* param,
     case CdlNop:
         break;
     default:
-        std::fprintf(stderr, "psx: CD command 0x%02X is not served\n", raw_command);
+        core::Log::Warn("cdrom", "CD command 0x{:02X} is not served", raw_command);
         break;
     }
     CancelPendingCommand();
@@ -651,11 +651,11 @@ int CdDrive::Ready(std::uint8_t* result) const
 
 int CdDrive::GetSector(void* destination, int words)
 {
-    const std::size_t bytes = static_cast<std::size_t>(words) * 4U;
-    if (!m_valid || destination == nullptr)
+    if (!m_valid || destination == nullptr || words < 0)
     {
         return -1;
     }
+    const std::size_t bytes = static_cast<std::size_t>(words) * 4U;
     const std::size_t offset = m_getsector_calls == 0 ? kAddressOffset : kXaUserOffset;
     if (offset + bytes > m_raw.size())
     {
@@ -826,6 +826,10 @@ extern "C"
 
     CdlFILE* CdSearchFile(CdlFILE* fp, char* name)
     {
+        if (fp == nullptr || name == nullptr)
+        {
+            return nullptr;
+        }
         psx::IDiscSource* source = psx::AttachedDisc();
         const auto file = source != nullptr ? source->Find(name) : std::nullopt;
         if (!file)
@@ -836,7 +840,7 @@ extern "C"
         psx::WriteMsf(file->lba, msf.data());
         fp->pos = {msf[0], msf[1], msf[2], 0};
         fp->size = file->size;
-        const std::string_view src_name = name != nullptr ? std::string_view(name) : "";
+        const std::string_view src_name(name);
         const std::size_t copy_len = std::min(src_name.size(), sizeof(fp->name) - 1U);
         std::ranges::copy_n(src_name.data(), static_cast<std::ptrdiff_t>(copy_len), fp->name);
         fp->name[copy_len] = '\0';
@@ -914,6 +918,10 @@ extern "C"
 
     int CD_vol(CdlATV* volume)
     {
+        if (volume == nullptr)
+        {
+            return -1;
+        }
         return psx::ActiveCd().SetVolume({.left_to_left = volume->val0,
                                           .left_to_right = volume->val1,
                                           .right_to_right = volume->val2,

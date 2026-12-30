@@ -1,10 +1,7 @@
 #pragma once
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <span>
-#include <vector>
 
 namespace psx
 {
@@ -21,7 +18,6 @@ struct FrameInfo
     int display_h = 240;
     bool color_24bit = false;
     bool display_on = false;
-    std::uint64_t vsync = 0;
 };
 
 struct VideoTexpageMode
@@ -84,7 +80,6 @@ public:
     virtual void MoveImage(const VideoRect& rect, unsigned int dst_x, unsigned int dst_y) = 0;
     virtual int PushPrim(const std::uint32_t* packets, int max_len) = 0;
     virtual void FlushBuffer() = 0;
-    virtual int ExequeSync() = 0;
 
     [[nodiscard]] virtual FrameInfo GetFrameInfo() const = 0;
 };

@@ -300,7 +300,7 @@ std::uint16_t TouchPointToPadBit(float norm_x, float norm_y) noexcept
 {
     for (const PadTouchRectZone& z : kPadTouchRectZones)
     {
-        if (norm_x >= z.x0 && norm_x < z.x1 && norm_y >= z.y0 && norm_y <= z.y1)
+        if (norm_x >= z.x0 && norm_x <= z.x1 && norm_y >= z.y0 && norm_y <= z.y1)
         {
             return z.bit;
         }

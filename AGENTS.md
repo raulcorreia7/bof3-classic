@@ -44,6 +44,6 @@ Classic is the native 1:1 PlayStation port. Work in a topic branch and Git workt
 - **Visual proof (`bof3-previews`):** Every visual, rendering, shader, lighting, shadow, water,
   spell, sprite, UI, or asset change uses `## Summary` / `## Visual Proof` / `## Verification` and
   maintains matched before/after proofs in `bof3-previews` (never `bof3-status`) using compact
-  `>= 1280x720` `+faststart` H.264/AAC MP4 clips (`<= 3.5 MB`) with original engine `--audio-out`
-  audio only (never synthetic audio; `-an` only if genuinely silent) plus lossless WebP stills and
+  `>= 1280x720` `+faststart` H.264/AAC MP4 clips (`<= 3.5 MB`) with authentic captured game audio
+  only (never synthetic audio; `-an` only if genuinely silent) plus lossless WebP stills and
   2x crops, HTTP-200 raw URLs, and zero redundant GIFs.

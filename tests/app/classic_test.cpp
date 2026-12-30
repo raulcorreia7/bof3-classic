@@ -2,8 +2,10 @@
 #include "app/classic/pacer.h"
 #include "base/bits.h"
 #include "base/endian.h"
+#include "base/fs.h"
 #include "console/bus/arena.h"
 #include "console/bus/event_sink.h"
+#include "console/cdrom/bcd.h"
 #include "console/cdrom/cd.h"
 #include "console/cdrom/disc.h"
 #include "console/gpu/video.h"
@@ -16,15 +18,17 @@
 #include "console/psyq/libgpu.h"
 #include "console/psyq/libgte.h"
 #include "console/spu/spu.h"
-
 #include "platform/platform.h"
 #include "platform/video/psx_raster.h"
 #include "platform/video/video.h"
+#include "runtime/game.h"
+#include "runtime/machine.h"
 
 #ifdef BOF3_PLATFORM_SDL
   #include "platform/audio/audio_out.h"
   #include "platform/input/pad_input.h"
   #include "platform/sdl_platform.h"
+
   #include <SDL3/SDL_events.h>
   #include <SDL3/SDL_gamepad.h>
   #include <SDL3/SDL_hints.h>
@@ -43,6 +47,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -141,6 +146,13 @@ void TestPlainConfigAndStrictCli()
     CHECK(cfg.card1 == std::filesystem::path("/saves/slot1.mcr"));
     CHECK(cfg.card2 == std::filesystem::path("/saves/slot2.mcr"));
     CHECK(cfg.fullscreen);
+
+    Config quoted_hash_cfg{};
+    ParsePlainConfig("disc = \"/games/bof3 #1.cue\" # trailing comment\n"
+                     "save_dir = '/saves/slot #2'\n",
+                     quoted_hash_cfg);
+    CHECK(quoted_hash_cfg.disc == std::filesystem::path("/games/bof3 #1.cue"));
+    CHECK(quoted_hash_cfg.save_dir == std::filesystem::path("/saves/slot #2"));
 
     Config ren_cfg{};
     ParsePlainConfig("renderer = auto\n", ren_cfg);
@@ -256,6 +268,7 @@ void TestFaithfulHardwareDefaults()
     CHECK(host::TouchPointToPadBit(0.95F, 0.72F) == psx::PadBit::kCircle);
     CHECK(host::TouchPointToPadBit(0.85F, 0.85F) == psx::PadBit::kCross);
     CHECK(host::TouchPointToPadBit(0.05F, 0.10F) == psx::PadBit::kL2);
+    CHECK(host::TouchPointToPadBit(1.00F, 0.10F) == psx::PadBit::kR2);
     CHECK(host::TouchPointToPadBit(0.55F, 0.90F) == psx::PadBit::kStart);
     CHECK(host::TouchPointToPadBit(0.50F, 0.50F) == 0U);
 
@@ -383,6 +396,27 @@ void TestPsxRasterizerStandalone()
     CHECK(ReadVramPixel(raster, 0, 11) == 0x001FU);
     CHECK(ReadVramPixel(raster, 0, 12) == 0x03E0U);
 
+    // MoveImage vertical wraparound overlap (single-wrap and bidirectional).
+    raster.HardReset();
+    raster.ClearImage({0, 510, 4, 1}, 248, 0, 0);
+    raster.ClearImage({0, 511, 4, 1}, 0, 248, 0);
+    raster.ClearImage({0, 0, 4, 1}, 0, 0, 248);
+    raster.ClearImage({0, 1, 4, 1}, 248, 248, 0);
+    raster.MoveImage({0, 510, 4, 4}, 0, 511);
+    CHECK(ReadVramPixel(raster, 0, 511) == 0x001FU);
+    CHECK(ReadVramPixel(raster, 0, 0) == 0x03E0U);
+    CHECK(ReadVramPixel(raster, 0, 1) == 0x7C00U);
+    CHECK(ReadVramPixel(raster, 0, 2) == 0x03FFU);
+
+    raster.HardReset();
+    raster.ClearImage({0, 0, 2, 1}, 248, 0, 0);
+    raster.ClearImage({0, 1, 2, 1}, 0, 248, 0);
+    raster.ClearImage({0, 509, 2, 1}, 0, 0, 248);
+    raster.MoveImage({0, 0, 2, 510}, 0, 500);
+    CHECK(ReadVramPixel(raster, 0, 500) == 0x001FU);
+    CHECK(ReadVramPixel(raster, 0, 501) == 0x03E0U);
+    CHECK(ReadVramPixel(raster, 0, 497) == 0x7C00U);
+
     // ClearImage({0, 0, 1024, 512}) through gpu.cpp must clear pixel (1023, 511).
     raster.HardReset();
     raster.ClearImage({1023, 511, 1, 1}, 248, 0, 0);
@@ -442,8 +476,44 @@ public:
 
     std::uint16_t PollInput() override { return input; }
 
+    bool PumpEvents() override
+    {
+        ++pumps;
+        return keep_running;
+    }
+
+    void PushAudio(std::span<const std::int16_t> stereo_s16) override
+    {
+        if (!stereo_s16.empty())
+        {
+            ++audio_pushes;
+        }
+    }
+
+    void SleepNs(std::int64_t ns) noexcept override
+    {
+        ++sleep_calls;
+        last_sleep_ns = ns;
+    }
+
+    [[nodiscard]] bool IsPaused() const noexcept override { return paused; }
+
+    [[nodiscard]] bool ConsumeClockReset() noexcept override
+    {
+        const bool was = clock_reset;
+        clock_reset = false;
+        return was;
+    }
+
     std::uint16_t input = 0U;
+    bool keep_running = true;
+    bool paused = false;
+    bool clock_reset = false;
+    int pumps = 0;
     int frames = 0;
+    int audio_pushes = 0;
+    int sleep_calls = 0;
+    std::int64_t last_sleep_ns = 0;
     bool display_on = false;
     bool had_pixels = false;
     int width = 0;
@@ -451,6 +521,32 @@ public:
     float display_aspect = 0.0F;
     std::uint32_t first_pixel = 0U;
 };
+
+class CDummyDiscSource final : public psx::IDiscSource
+{
+public:
+    std::optional<psx::DiscFile> Find(std::string_view) override { return std::nullopt; }
+
+    std::span<const std::uint8_t> SectorView(std::uint32_t,
+                                             std::span<std::uint8_t, psx::kRawSectorSize>) override
+    {
+        return {};
+    }
+
+    [[nodiscard]] std::filesystem::path Cue() const override { return {}; }
+
+    [[nodiscard]] std::uint32_t TotalSectors() const override { return 0U; }
+
+    [[nodiscard]] std::string Describe() const override { return "dummy"; }
+};
+
+void SessionTestGameMain()
+{
+    for (int i = 0; i < 4; ++i)
+    {
+        VSync(0);
+    }
+}
 
 void TestGenericPortAndSession()
 {
@@ -495,18 +591,123 @@ void TestGenericPortAndSession()
     CHECK(port.first_pixel != 0U);
     CHECK(port.display_aspect > 1.0F);
 
+    // PacedLoop deterministic BeginTick / EndTick tests.
+    classic::PacedLoop loop;
+    constexpr std::int64_t kNtsc = static_cast<std::int64_t>(psx::kNtscPeriodNs);
+    const classic::PacedTick t0 = loop.BeginTick(*platform, false, 1'000'000LL);
+    CHECK(!t0.paused && t0.vblanks == 1U && t0.period_ns == kNtsc);
+    const int sleeps_before_end = port.sleep_calls;
+    loop.EndTick(*platform, t0, true, 1'000'000LL + 2'000'000LL);
+    CHECK(port.sleep_calls == sleeps_before_end + 1);
+    CHECK(port.last_sleep_ns == kNtsc - 2'000'000LL);
+
+    // Sub-frame delta sleeps for remainder without advancing vblanks.
+    const classic::PacedTick t_short = loop.BeginTick(*platform, false, 1'000'000LL + 5'000'000LL);
+    CHECK(!t_short.paused && t_short.vblanks == 0U);
+    CHECK(port.last_sleep_ns == kNtsc - 5'000'000LL);
+
+    // Paused platform sleeps background interval and resets clock.
+    port.paused = true;
+    const classic::PacedTick t_paused = loop.BeginTick(*platform, false, 50'000'000LL);
+    CHECK(t_paused.paused && t_paused.vblanks == 0U);
+    CHECK(port.last_sleep_ns == classic::PacedLoop::kBackgroundSleepNs);
+    port.paused = false;
+
+    // Session StepVBlank and Tick with deterministic clock injection.
+    CDummyDiscSource disc;
+    const machine::Game game{
+        .title = "Test",
+        .serial = "TEST-00000",
+        .boot_exe = "",
+        .config_name = "test",
+        .main = &SessionTestGameMain,
+    };
+    auto machine = machine::Machine::Create(disc, game, platform->Video());
+    CHECK(machine != nullptr);
+    if (machine)
+    {
+        classic::Session session(*machine, *platform);
+        const int frames_before = port.frames;
+        const machine::VBlankStep step = session.StepVBlank(true, true);
+        CHECK(step.running && step.vsync == 1U && step.frame == 1U);
+        CHECK(port.frames == frames_before + 1);
+        CHECK(port.audio_pushes >= 1);
+
+        // First deterministic Tick runs 1 VBlank and sleeps 1 period (0 ns spent).
+        const int sleeps_before_tick = port.sleep_calls;
+        CHECK(session.Tick(100'000'000LL));
+        CHECK(port.sleep_calls == sleeps_before_tick + 1);
+        CHECK(port.last_sleep_ns == kNtsc);
+
+        // Second deterministic Tick 1 period later advances another VBlank.
+        CHECK(session.Tick(100'000'000LL + kNtsc));
+
+        // Quit from PumpEvents terminates Tick cleanly.
+        port.keep_running = false;
+        CHECK(!session.Tick(100'000'000LL + (2 * kNtsc)));
+        machine.reset();
+    }
+
     platform.reset();
     CHECK(psx::ActiveVideo() == nullptr);
     CHECK(classic::PacedLoop::NowNs() > 0);
 }
 
+void TestCueBomAndUnquotedFile()
+{
+    const std::filesystem::path tmp_dir =
+        std::filesystem::temp_directory_path() / "bof3-classic-cue-test";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp_dir, ec);
+    std::filesystem::create_directories(tmp_dir, ec);
+
+    // Build a minimal 18-sector raw MODE2/2352 image with ISO9660 PVD at LBA 16.
+    std::vector<std::uint8_t> bin_bytes(18U * psx::kRawSectorSize, 0U);
+    std::uint8_t* const pvd_raw = bin_bytes.data() + (16U * psx::kRawSectorSize);
+    pvd_raw[15U] = psx::kMode2;
+    std::uint8_t* const pvd = pvd_raw + psx::kXaUserOffset;
+    pvd[0] = 1U;
+    pvd[1] = 'C';
+    pvd[2] = 'D';
+    pvd[3] = '0';
+    pvd[4] = '0';
+    pvd[5] = '1';
+    pvd[6] = 1U;
+    std::uint8_t* const root = pvd + 156U;
+    root[0] = 34U;
+    core::WriteLe32(root + 2U, 17U);
+    core::WriteLe32(root + 10U, psx::kSectorSize);
+    root[32U] = 1U;
+    root[33U] = 0U;
+
+    const std::filesystem::path bin_path = tmp_dir / "track01.bin";
+    const std::filesystem::path cue_path = tmp_dir / "bom_unquoted.cue";
+    CHECK(core::WriteFileAtomic(bin_path, bin_bytes));
+    const std::string cue_text = "\xEF\xBB\xBF"
+                                 "FILE\ttrack01.bin BINARY\r\n"
+                                 "  TRACK 01 MODE2/2352\r\n"
+                                 "    INDEX 01 00:00:00\r\n";
+    const std::span<const std::uint8_t> cue_span(
+        reinterpret_cast<const std::uint8_t*>(cue_text.data()), cue_text.size());
+    CHECK(core::WriteFileAtomic(cue_path, cue_span));
+
+    auto disc = psx::OpenCueImage(cue_path);
+    CHECK(disc != nullptr);
+    if (disc)
+    {
+        CHECK(disc->TotalSectors() == 18U);
+        disc.reset();
+    }
+    std::filesystem::remove_all(tmp_dir, ec);
+}
+
 #ifdef BOF3_PLATFORM_SDL
-void TestSoftwareVideo()
+void TestSoftwareVideo(host::RendererMode mode = host::RendererMode::Software)
 {
     std::string error;
     const host::PlatformConfig cfg{
         .title = "Breath of Fire III (Classic)",
-        .renderer = host::RendererMode::Software,
+        .renderer = mode,
     };
     auto platform = host::CreateSdlPlatform(cfg, error);
     CHECK(platform != nullptr);
@@ -767,9 +968,13 @@ void TestHotAddedPadsOpenOnePerPoll()
 int main(int argc, char** argv)
 {
 #ifdef BOF3_PLATFORM_SDL
-    if (argc == 2 && std::string_view(argv[1]) == "--software")
+    if (argc == 2 &&
+        (std::string_view(argv[1]) == "--software" || std::string_view(argv[1]) == "--fallback"))
     {
-        classic::test::TestSoftwareVideo();
+        const host::RendererMode mode = std::string_view(argv[1]) == "--fallback"
+                                            ? host::RendererMode::Auto
+                                            : host::RendererMode::Software;
+        classic::test::TestSoftwareVideo(mode);
         const int code = classic::test::g_failures == 0 ? 0 : 1;
         SDL_Quit();
         return code;
@@ -785,6 +990,7 @@ int main(int argc, char** argv)
     classic::test::TestSpuDmaTailRounding();
     classic::test::TestPsxRasterizerStandalone();
     classic::test::TestGenericPortAndSession();
+    classic::test::TestCueBomAndUnquotedFile();
 #ifdef BOF3_PLATFORM_SDL
     classic::test::TestAudioRateControlAndStream();
 #endif

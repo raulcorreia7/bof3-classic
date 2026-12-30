@@ -4,7 +4,6 @@
 #include "base/os.h"
 #include "console/cdrom/disc.h"
 #include "console/memcard.h"
-
 #include "platform/sdl_platform.h"
 #include "platform/video/video.h"
 #include "runtime/game.h"

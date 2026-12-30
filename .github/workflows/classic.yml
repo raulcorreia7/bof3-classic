@@ -208,9 +208,6 @@ jobs:
               args+=(-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0)
               python="$PWD/build/py/bin/python"
               ;;
-            Windows)
-              python="$(cygpath -am /mingw64/bin/python.exe)"
-              ;;
           esac
           if [ "$TARGET" = windows-x64 ] && [ "$RUNNER_OS" = Linux ]; then
             cmake --preset windows-x64-mingw-linux -B build "${args[@]}" "-DPython3_EXECUTABLE=$python"
@@ -332,8 +329,7 @@ jobs:
             case "$TARGET" in
               linux-x64)
                 for elf in "$binary" "$game_mod"; do
-                  if ! notes="$(LC_ALL=C readelf --notes "$elf")" &&
-                    ! grep -Fq 'ISA needed: x86-64' <<<"$notes"; then
+                  if ! notes="$(LC_ALL=C readelf --notes "$elf")"; then
                     echo "Cannot inspect CPU requirements for $elf" >&2
                     exit 1
                   fi
@@ -421,7 +417,7 @@ jobs:
         if: runner.environment != 'self-hosted'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build cmake ccache default-jdk-headless
+          sudo apt-get install -y --no-install-recommends ninja-build cmake ccache default-jdk-headless python3-yaml
       - name: Set up Android SDK (GitHub-hosted fallback)
         if: runner.environment != 'self-hosted'
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
@@ -458,7 +454,14 @@ jobs:
       - name: Test disc import
         run: make android-test
       - name: Build Classic Android arm64 APK
-        run: make android JOBS=2 ANDROID_ABI=arm64-v8a ANDROID_BUILD_DIR=build/android-arm64-v8a
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            pkg_ver="${GITHUB_REF_NAME#v}"
+          else
+            pkg_ver="${GITHUB_SHA:0:12}"
+          fi
+          make android JOBS=2 ANDROID_ABI=arm64-v8a ANDROID_BUILD_DIR=build/android-arm64-v8a \
+            CMAKE_ARGS="-DBOF3_PACKAGE_VERSION=$pkg_ver"
       - name: Collect APKs
         run: |
           mkdir -p build/android-dist

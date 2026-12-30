@@ -20,9 +20,9 @@ self-hosted runner variable when set and falls back to a GitHub-hosted runner wh
   preset `windows-x64-mingw-linux`). Native Windows presets (`windows-x64-mingw`,
   `windows-x64-msvc`, and `windows-x64-msvc-release`) remain available for local MSVC/MinGW builds.
 - Pull-request checks run `make format-check`, shader header verification
-  (`tools/build_shaders.py --check`), `make android-test`, `ripwire . --arch=arch_rules.txt` (when
-  installed), `make build`, `make headers`, and `make test`. Run `make check-fast` locally for the
-  fast subset before pushing.
+  (`tools/build_shaders.py --output src/platform/video/psx_spv.h --check`), `make android-test`,
+  `ripwire . --arch=arch_rules.txt` (when installed), `make build`, `make headers`, and
+  `make test`. Run `make check-fast` locally for the fast subset before pushing.
 - Android builds use SDK 36 (`platforms;android-36`, `build-tools;36.0.0`) and NDK `30.0.16248370`.
 - Third-party GitHub Actions stay pinned to full commit SHAs.
 - Self-hosted runner overrides apply only when the actor is the repository owner, the head repo is

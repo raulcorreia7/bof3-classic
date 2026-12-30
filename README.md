@@ -135,8 +135,8 @@ card1 = card1.mcr
 card2 = card2.mcr
 ```
 
-Environment variables (`BOF3_DISC`, `BOF3_RENDERER`, `BOF3_SAVE_DIR`, `BOF3_GPU_DEBUG`) also work
-as fallbacks.
+Environment variables (`BOF3_DISC`, `BOF3_RENDERER`, `BOF3_SAVE_DIR`, `BOF3_GAME_MODULE`,
+`BOF3_GPU_DEBUG`) also work as fallbacks.
 
 ## Saves
 

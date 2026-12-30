@@ -1,7 +1,6 @@
 #pragma once
 
 #include "base/os.h"
-
 #include "runtime/game.h"
 
 #include <cstddef>

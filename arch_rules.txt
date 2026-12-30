@@ -97,5 +97,5 @@ deny path ^src/platform/audio/ -> ^src/console/spu/spu\.h$
 deny path ^(?:src/base/|src/console/|src/game/|src/runtime/|src/app/) -> ^SDL3/
 deny path ^src/app/ -> ^src/platform/video/sdl_video_internal\.h$
 
-# app loads game via runtime/game_module_loader.h on desktop; Android links game/descriptor.h directly.
+# app loads game via runtime/game_module_loader.h on dynamic builds; Android and static builds link game/descriptor.h directly.
 deny path ^src/app/classic/ -> ^src/game/(?!descriptor\.h$)

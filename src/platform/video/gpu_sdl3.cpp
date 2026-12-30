@@ -2,10 +2,10 @@
 #include "base/endian.h"
 #include "base/log.h"
 #include "console/gpu/video.h"
-
 #include "platform/video/psx_spv.h"
 #include "platform/video/sdl_video_internal.h"
 #include "platform/video/video.h"
+
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_gpu.h>
 #include <SDL3/SDL_properties.h>
@@ -375,7 +375,7 @@ GpuPipelineHandle CreateSpvPipeline(SDL_GPUDevice* dev, const std::uint8_t* vs_s
 {
     if ((SDL_GetGPUShaderFormats(dev) & SDL_GPU_SHADERFORMAT_SPIRV) == 0U)
     {
-        core::Log::Error("psyz", "SDL_GPU device does not support Vulkan SPIR-V shaders");
+        core::Log::Error("video", "SDL_GPU device does not support Vulkan SPIR-V shaders");
         return {};
     }
     const auto make_shader = [dev](const std::uint8_t* spv, std::size_t len,
@@ -393,7 +393,7 @@ GpuPipelineHandle CreateSpvPipeline(SDL_GPUDevice* dev, const std::uint8_t* vs_s
         SDL_GPUShader* shader = SDL_CreateGPUShader(dev, &info);
         if (shader == nullptr)
         {
-            core::Log::Error("psyz", "SDL_CreateGPUShader: {}", SDL_GetError());
+            core::Log::Error("video", "SDL_CreateGPUShader: {}", SDL_GetError());
         }
         return GpuShaderHandle{dev, shader};
     };
@@ -422,7 +422,7 @@ GpuPipelineHandle CreateSpvPipeline(SDL_GPUDevice* dev, const std::uint8_t* vs_s
     SDL_GPUGraphicsPipeline* pipe = SDL_CreateGPUGraphicsPipeline(dev, &info);
     if (pipe == nullptr)
     {
-        core::Log::Error("psyz", "SDL_CreateGPUGraphicsPipeline: {}", SDL_GetError());
+        core::Log::Error("video", "SDL_CreateGPUGraphicsPipeline: {}", SDL_GetError());
     }
     return {dev, pipe};
 }
@@ -625,7 +625,7 @@ public:
                 SDL_GetError()));
         }
         SDL_GPUDevice* dev = m_device.get();
-        core::Log::Info("psyz", "SDL_GPU with driver {}", SDL_GetGPUDeviceDriver(dev));
+        core::Log::Info("video", "SDL_GPU with driver {}", SDL_GetGPUDeviceDriver(dev));
         m_window = window;
         if (!SDL_ClaimWindowForGPUDevice(dev, m_window))
         {
@@ -740,7 +740,7 @@ public:
                 if (!m_swapchain_acquire_warned)
                 {
                     m_swapchain_acquire_warned = true;
-                    core::Log::Warn("psyz", "SDL_WaitAndAcquireGPUSwapchainTexture failed: {}",
+                    core::Log::Warn("video", "SDL_WaitAndAcquireGPUSwapchainTexture failed: {}",
                                     SDL_GetError());
                 }
             }
@@ -846,21 +846,18 @@ public:
 
     void DisplayArea(unsigned int x, unsigned int y) override
     {
-        m_frame.display_x = static_cast<int>(x);
-        m_frame.display_y = static_cast<int>(y);
+        m_frame.display_x = static_cast<int>(x & 1023U);
+        m_frame.display_y = static_cast<int>(y & 511U);
     }
 
     void DisplayHorizontalRange(unsigned int start, unsigned int end) override
     {
-        m_disp_horiz = static_cast<int>(end - start) / 10;
+        m_disp_horiz = end > start ? static_cast<int>((end - start) / 10U) : 256;
     }
 
     void DisplayVerticalRange(unsigned int start, unsigned int end) override
     {
-        if (end > start)
-        {
-            m_disp_v_lines = static_cast<int>(end - start);
-        }
+        m_disp_v_lines = end > start ? static_cast<int>(end - start) : 240;
     }
 
     void SetDisplayMode(const psx::VideoDisplayMode& mode) override
@@ -1305,8 +1302,6 @@ public:
 
     void FlushBuffer() override { FlushBatch(false); }
 
-    int ExequeSync() override { return 0; }
-
     [[nodiscard]] psx::FrameInfo GetFrameInfo() const override { return m_frame; }
 
 private:
@@ -1317,7 +1312,7 @@ private:
             m_cmd = SDL_AcquireGPUCommandBuffer(m_device.get());
             if (m_cmd == nullptr)
             {
-                core::Log::Error("psyz", "SDL_AcquireGPUCommandBuffer: {}", SDL_GetError());
+                core::Log::Error("video", "SDL_AcquireGPUCommandBuffer: {}", SDL_GetError());
             }
         }
         return m_cmd;
@@ -1518,10 +1513,7 @@ private:
                                       : nullptr;
         if (mapped == nullptr)
         {
-            if (is_clear)
-            {
-                ResetBatchBuffer();
-            }
+            ResetBatchBuffer();
             return;
         }
         std::memcpy(mapped + xfer_off, m_vertices.data(), vtx_bytes);

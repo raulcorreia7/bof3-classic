@@ -85,19 +85,34 @@ jobject MakeStatusObject(JNIEnv* env, const bof3_android_disc_status& s)
         cls, "<init>", "(ZZIIJJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
     if (ctor == nullptr)
     {
+        env->DeleteLocalRef(cls);
         return nullptr;
     }
     jstring jfmt = env->NewStringUTF(s.format_label);
     jstring jprimary = env->NewStringUTF(s.primary_name);
     jstring jsummary = env->NewStringUTF(s.summary);
-    jobject obj = env->NewObject(
-        cls, ctor, s.installed != 0 ? JNI_TRUE : JNI_FALSE,
-        s.redump_exact != 0 ? JNI_TRUE : JNI_FALSE, static_cast<jint>(s.present_tracks),
-        static_cast<jint>(s.total_tracks), static_cast<jlong>(s.installed_bytes),
-        static_cast<jlong>(s.expected_bytes), jfmt, jprimary, jsummary);
-    env->DeleteLocalRef(jfmt);
-    env->DeleteLocalRef(jprimary);
-    env->DeleteLocalRef(jsummary);
+    jobject obj = nullptr;
+    if (jfmt != nullptr && jprimary != nullptr && jsummary != nullptr && !env->ExceptionCheck())
+    {
+        obj = env->NewObject(cls, ctor, s.installed != 0 ? JNI_TRUE : JNI_FALSE,
+                             s.redump_exact != 0 ? JNI_TRUE : JNI_FALSE,
+                             static_cast<jint>(s.present_tracks), static_cast<jint>(s.total_tracks),
+                             static_cast<jlong>(s.installed_bytes),
+                             static_cast<jlong>(s.expected_bytes), jfmt, jprimary, jsummary);
+    }
+    if (jfmt != nullptr)
+    {
+        env->DeleteLocalRef(jfmt);
+    }
+    if (jprimary != nullptr)
+    {
+        env->DeleteLocalRef(jprimary);
+    }
+    if (jsummary != nullptr)
+    {
+        env->DeleteLocalRef(jsummary);
+    }
+    env->DeleteLocalRef(cls);
     return obj;
 }
 
@@ -107,6 +122,7 @@ void ThrowIoError(JNIEnv* env, const char* msg)
     if (io_cls != nullptr)
     {
         env->ThrowNew(io_cls, msg != nullptr && msg[0] != '\0' ? msg : "Disc operation failed.");
+        env->DeleteLocalRef(io_cls);
     }
 }
 
@@ -117,8 +133,22 @@ bof3_android_disc_callbacks BindCallbacks(JNIEnv* env, jobject progress, Callbac
     if (progress != nullptr)
     {
         jclass cls = env->GetObjectClass(progress);
-        ctx.on_progress = env->GetMethodID(cls, "onProgress", "(IILjava/lang/String;JJ)V");
-        ctx.is_cancelled = env->GetMethodID(cls, "isCancelled", "()Z");
+        if (cls != nullptr)
+        {
+            ctx.on_progress = env->GetMethodID(cls, "onProgress", "(IILjava/lang/String;JJ)V");
+            if (env->ExceptionCheck())
+            {
+                env->ExceptionClear();
+                ctx.on_progress = nullptr;
+            }
+            ctx.is_cancelled = env->GetMethodID(cls, "isCancelled", "()Z");
+            if (env->ExceptionCheck())
+            {
+                env->ExceptionClear();
+                ctx.is_cancelled = nullptr;
+            }
+            env->DeleteLocalRef(cls);
+        }
     }
     return {.user_data = &ctx, .on_progress = OnNativeProgress, .is_cancelled = IsNativeCancelled};
 }
@@ -177,6 +207,13 @@ extern "C"
     {
         const std::string dir = FromJString(env, files_dir);
         const jsize count = names != nullptr ? env->GetArrayLength(names) : 0;
+        if ((parent_ids != nullptr && env->GetArrayLength(parent_ids) != count) ||
+            (depths != nullptr && env->GetArrayLength(depths) != count) ||
+            (fds != nullptr && env->GetArrayLength(fds) != count))
+        {
+            ThrowIoError(env, "Mismatched disc import array lengths.");
+            return nullptr;
+        }
         std::vector<std::string> name_storage(static_cast<std::size_t>(count));
         std::vector<std::string> parent_storage(static_cast<std::size_t>(count));
         std::vector<bof3_android_fd_entry> entries(static_cast<std::size_t>(count));
@@ -192,7 +229,10 @@ extern "C"
                                : nullptr;
             name_storage[idx] = FromJString(env, jname);
             parent_storage[idx] = FromJString(env, jparent);
-            env->DeleteLocalRef(jname);
+            if (jname != nullptr)
+            {
+                env->DeleteLocalRef(jname);
+            }
             if (jparent != nullptr)
             {
                 env->DeleteLocalRef(jparent);

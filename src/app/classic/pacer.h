@@ -1,7 +1,6 @@
 #pragma once
 
 #include "console/kernel/vsync.h"
-
 #include "platform/platform.h"
 #include "runtime/machine.h"
 
@@ -136,13 +135,15 @@ public:
         return step;
     }
 
-    bool Tick(std::int64_t now_ns = PacedLoop::NowNs())
+    bool Tick(std::int64_t now_ns = -1)
     {
         if (!m_platform.PumpFrame())
         {
             return false;
         }
-        const PacedTick tick = m_loop.BeginTick(m_platform, psx::IsPalVideoMode(), now_ns);
+        const bool deterministic = now_ns >= 0;
+        const std::int64_t start_ns = deterministic ? now_ns : PacedLoop::NowNs();
+        const PacedTick tick = m_loop.BeginTick(m_platform, psx::IsPalVideoMode(), start_ns);
         if (tick.paused || tick.vblanks == 0U)
         {
             return true;
@@ -152,7 +153,7 @@ public:
         {
             running = StepVBlank(false).running;
         }
-        m_loop.EndTick(m_platform, tick, true);
+        m_loop.EndTick(m_platform, tick, true, deterministic ? start_ns : -1);
         return running;
     }
 

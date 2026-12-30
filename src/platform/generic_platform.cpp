@@ -1,5 +1,4 @@
 #include "console/gpu/video.h"
-
 #include "platform/platform.h"
 #include "platform/video/psx_raster.h"
 

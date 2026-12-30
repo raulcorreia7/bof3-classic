@@ -32,6 +32,7 @@ private:
     void PrimeSilence() noexcept;
 
     SDL_AudioStream* m_stream = nullptr;
+    bool m_owns_audio = false;
     std::atomic<float> m_ewma_queued_ms{40.0F};
     std::atomic<float> m_last_queued_ms{0.0F};
     std::atomic<float> m_last_drc_ratio{1.0F};

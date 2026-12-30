@@ -2,7 +2,6 @@
 
 #include "base/bits.h"
 #include "console/gpu/video.h"
-
 #include "platform/video/video.h"
 
 #include <algorithm>
@@ -80,8 +79,6 @@ public:
     int PushPrim(const std::uint32_t* packets, int max_len) override;
 
     void FlushBuffer() override {}
-
-    int ExequeSync() override { return 0; }
 
     [[nodiscard]] psx::FrameInfo GetFrameInfo() const override { return m_frame; }
 

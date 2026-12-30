@@ -806,6 +806,10 @@ extern "C"
 
     void SsSetMarkCallback(short access, short seq, SsMarkCallbackProc proc)
     {
+        if (!ValidScoreIndex(access, seq))
+        {
+            return;
+        }
         _SsMarkCallback[access][seq] = reinterpret_cast<SndSsMarkCallbackProc>(proc);
     }
 

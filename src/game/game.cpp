@@ -6,7 +6,6 @@
 #include "game/descriptor.h"
 #include "game/emi.h"
 #include "game/native_runtime.h"
-
 #include "runtime/overlay_registry.h"
 
 #include <array>

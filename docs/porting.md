@@ -132,7 +132,7 @@ To drive it directly:
 
 ## Built-in SDL3 renderers
 
-`CreateVideoBackend` in `src/platform/video/sdl_presenter.cpp` picks a renderer using
+`CreateSdlHostVideo` in `src/platform/video/sdl_presenter.cpp` picks a renderer using
 `ResolveRendererFallbackPlan` (`src/platform/video/video.h`):
 
 - `vulkan` (`src/platform/video/gpu_sdl3.cpp`): GPU-accelerated

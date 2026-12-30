@@ -14,7 +14,7 @@ Checks: >
   misc-unused-*,
   misc-redundant-expression
 WarningsAsErrors: "*"
-HeaderFilterRegex: "src/(base|platform|runtime|api|app)/.*\\.h$|src/console/((bus|cdrom|gpu|kernel|spu)/)?[^/]+\\.h$|src/game/[^/]+\\.h$"
+HeaderFilterRegex: "src/(base|platform|runtime|app)/.*\\.h$|src/console/((bus|cdrom|gpu|kernel|spu)/)?[^/]+\\.h$|src/game/[^/]+\\.h$"
 CheckOptions:
   - key: readability-identifier-naming.IgnoreMainLikeFunctions
     value: "true"

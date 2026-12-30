@@ -3,7 +3,6 @@
 #include "base/log.h"
 #include "console/bus/address_space.h"
 #include "console/cdrom/disc.h"
-
 #include "runtime/game.h"
 #include "runtime/overlay_registry.h"
 

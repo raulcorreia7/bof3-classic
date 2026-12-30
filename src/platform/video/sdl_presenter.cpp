@@ -1,8 +1,8 @@
 #include "base/log.h"
-
 #include "platform/video/psx_raster.h"
 #include "platform/video/sdl_video_internal.h"
 #include "platform/video/video.h"
+
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_rect.h>

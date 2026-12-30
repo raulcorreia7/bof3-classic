@@ -2,7 +2,6 @@
 
 #include "console/bus/console.h"
 #include "console/gpu/video.h"
-
 #include "runtime/game.h"
 #include "runtime/overlay_registry.h"
 

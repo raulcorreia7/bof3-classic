@@ -21,13 +21,13 @@ SeparateDefinitionBlocks: Always
 InsertBraces: true
 MaxEmptyLinesToKeep: 1
 KeepEmptyLinesAtTheStartOfBlocks: false
-# Own header first, then the port's 4 layers, third-party, and the standard library.
+# Own header first, then the port's layers, third-party, and the standard library.
 IncludeBlocks: Regroup
 IncludeIsMainRegex: "(_posix|_windows)?$"
 IncludeCategories:
-  - Regex: '^"(base|console|game|app)/'
+  - Regex: '^"(base|console|runtime|platform|game|app)/'
     Priority: 2
-  - Regex: '^<(SDL3|psyz|toml\+\+|minicoro|imgui)'
+  - Regex: '^<(SDL3|psyz|minicoro)'
     Priority: 3
   - Regex: '^<[a-z_/]+(\.h)?>$'
     Priority: 4

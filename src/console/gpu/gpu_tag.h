@@ -13,7 +13,6 @@ inline constexpr std::uint64_t kGpuTermAddr = 0x00FFFFFFFFFFFFFFULL;
 inline constexpr std::uint64_t kGpuLenMask = 0xFF00000000000000ULL;
 inline constexpr unsigned kGpuLenShift = 56U;
 inline constexpr std::size_t kGpuTagWords = sizeof(std::uint64_t) / sizeof(std::uint32_t);
-inline constexpr std::size_t kGpuCodeByteOffset = sizeof(std::uint64_t) + 3U;
 inline constexpr std::uint32_t kGpuLineTerminator = 0x55555555U;
 
 inline std::uint64_t GpuLoadTag(const void* p) noexcept
@@ -65,12 +64,13 @@ inline void GpuSetAddr(void* p, std::uint64_t addr) noexcept
 
 inline void GpuSetCode(void* p, std::uint8_t code) noexcept
 {
-    static_cast<std::uint8_t*>(p)[kGpuCodeByteOffset] = code;
+    std::uint32_t* const word = GpuPayloadWords(p);
+    *word = (*word & 0x00FFFFFFU) | (static_cast<std::uint32_t>(code) << 24U);
 }
 
 inline std::uint8_t GpuGetCode(const void* p) noexcept
 {
-    return static_cast<const std::uint8_t*>(p)[kGpuCodeByteOffset];
+    return static_cast<std::uint8_t>((GpuPayloadWords(p)[0] >> 24U) & 0xFFU);
 }
 
 inline void GpuSetPrim(void* p, std::uint32_t len, std::uint8_t code) noexcept

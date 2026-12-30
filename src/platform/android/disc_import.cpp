@@ -1,7 +1,6 @@
 #include "base/endian.h"
 #include "base/fs.h"
 #include "base/strings.h"
-
 #include "platform/android/disc_import_abi.h"
 
 #include <algorithm>
