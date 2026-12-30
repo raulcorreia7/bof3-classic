@@ -100,7 +100,6 @@ private:
 
     struct RootCounter
     {
-        std::uint32_t last_us = 0;
         std::uint32_t next_us = 0;
         std::uint32_t period_us = 0;
         std::uint32_t period_frac = 0;

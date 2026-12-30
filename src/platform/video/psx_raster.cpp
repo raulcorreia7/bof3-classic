@@ -6,6 +6,7 @@
 
 #include "base/bits.h"
 #include "base/endian.h"
+#include "base/strings.h"
 
 #include <algorithm>
 #include <array>
@@ -14,6 +15,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <string_view>
 #include <utility>
 
 namespace host
@@ -454,6 +456,28 @@ void TransferVramRows(VramPtr vram, const psx::VideoRect& rect, BytePtr bytes, b
 }
 }
 
+bool ParseRendererMode(std::string_view text, RendererMode& out) noexcept
+{
+    static constexpr std::array<std::pair<std::string_view, RendererMode>, 6> kAliases = {{
+        {"auto", RendererMode::Auto},
+        {"vulkan", RendererMode::Vulkan},
+        {"opengles", RendererMode::OpenGLES},
+        {"gles", RendererMode::OpenGLES},
+        {"opengl", RendererMode::OpenGLES},
+        {"software", RendererMode::Software},
+    }};
+    const std::string_view trimmed = core::TrimAscii(text);
+    for (const auto& [name, mode] : kAliases)
+    {
+        if (core::EqualsIgnoreCaseAscii(trimmed, name))
+        {
+            out = mode;
+            return true;
+        }
+    }
+    return false;
+}
+
 PresentLayout ComputePresentLayout(int win_w, int win_h, PresentRect full_src,
                                    float display_aspect) noexcept
 {
@@ -502,18 +526,16 @@ void PsxRasterizer::HardReset()
 
 void PsxRasterizer::SetDisplayMode(const psx::VideoDisplayMode& mode)
 {
-    constexpr std::array<int, 4> kWidths = {256, 320, 512, 640};
-    m_frame.display_w =
-        mode.horizontal_resolution_384 != 0U ? 384 : kWidths[mode.horizontal_resolution & 3U];
-    m_frame.display_h = mode.vertical_resolution != 0U ? 480 : 240;
+    const auto [w, h] = DecodeDisplayResolution(mode);
+    m_frame.display_w = w;
+    m_frame.display_h = h;
     m_frame.color_24bit = mode.rgb24 != 0U;
     m_pal = mode.pal != 0U;
 }
 
 void PsxRasterizer::SetTexpageMode(const psx::VideoTexpageMode& mode)
 {
-    m_page = static_cast<int>((mode.tex_x & 0xFU) | ((mode.tex_y & 1U) << 4U) |
-                              ((mode.semi_transparency & 3U) << 5U) | ((mode.bpp & 3U) << 7U));
+    m_page = static_cast<int>(PackTpageMode(mode));
     m_flip_x = mode.tex_flip_x != 0U;
     m_flip_y = mode.tex_flip_y != 0U;
     m_dither = mode.dither != 0U;
@@ -522,10 +544,11 @@ void PsxRasterizer::SetTexpageMode(const psx::VideoTexpageMode& mode)
 void PsxRasterizer::SetTextureWindow(unsigned int mask_x, unsigned int mask_y, unsigned int off_x,
                                      unsigned int off_y)
 {
-    m_keep_u = static_cast<int>(255U & ~(mask_x << 3U));
-    m_keep_v = static_cast<int>(255U & ~(mask_y << 3U));
-    m_set_u = static_cast<int>((off_x & mask_x & 31U) << 3U);
-    m_set_v = static_cast<int>((off_y & mask_y & 31U) << 3U);
+    const std::uint32_t twin = PackTextureWindow(mask_x, mask_y, off_x, off_y);
+    m_keep_u = static_cast<int>(twin & 0xFFU);
+    m_keep_v = static_cast<int>((twin >> 8U) & 0xFFU);
+    m_set_u = static_cast<int>((twin >> 16U) & 0xFFU);
+    m_set_v = static_cast<int>((twin >> 24U) & 0xFFU);
 }
 
 void PsxRasterizer::ClearImage(const psx::VideoRect& rect, std::uint8_t r, std::uint8_t g,

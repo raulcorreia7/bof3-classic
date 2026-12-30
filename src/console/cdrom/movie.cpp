@@ -12,7 +12,7 @@
 #include "console/psyq/libgpu.h"
 #include "console/psyq/libpress.h"
 
-#include "cd_xa.h"
+#include "xa_decoder.h"
 
 #include <algorithm>
 #include <array>

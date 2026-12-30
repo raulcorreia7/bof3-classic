@@ -6,7 +6,6 @@
 
 #include <chrono>
 #include <cstdint>
-#include <filesystem>
 #include <memory>
 #include <span>
 #include <string>
@@ -52,12 +51,45 @@ public:
     }
 };
 
-[[nodiscard]] std::unique_ptr<IPlatform> CreateSdlPlatform(const PlatformConfig& cfg,
-                                                           std::string& error_out);
+struct FrameView
+{
+    const std::uint32_t* xrgb8888 = nullptr;
+    int width = 0;
+    int height = 0;
+    int stride_pixels = 0;
+    float display_aspect = 4.0F / 3.0F;
+    bool display_on = false;
+};
 
-void ShowErrorDialog(std::string_view title, std::string_view message);
-[[nodiscard]] std::filesystem::path PickDiscDialog(std::string_view title);
-[[nodiscard]] std::filesystem::path ExecutableDir();
-[[nodiscard]] std::filesystem::path ResolveConfigDir(std::string_view config_name);
+class IGenericPort
+{
+public:
+    virtual ~IGenericPort() = default;
+
+    virtual void DrawFrame(const FrameView& frame) = 0;
+    [[nodiscard]] virtual std::uint16_t PollInput() = 0;
+
+    [[nodiscard]] virtual bool PumpEvents() { return true; }
+
+    virtual void PushAudio(std::span<const std::int16_t> /*stereo_s16*/) {}
+
+    virtual void SleepNs(std::int64_t ns) noexcept
+    {
+        if (ns > 0)
+        {
+            std::this_thread::sleep_for(std::chrono::nanoseconds(ns));
+        }
+    }
+
+    [[nodiscard]] virtual bool IsVsyncActive() const noexcept { return false; }
+
+    [[nodiscard]] virtual bool IsPaused() const noexcept { return false; }
+
+    [[nodiscard]] virtual bool ConsumeClockReset() noexcept { return false; }
+
+    [[nodiscard]] virtual std::string_view Name() const noexcept { return "generic"; }
+};
+
+[[nodiscard]] std::unique_ptr<IPlatform> CreateGenericPlatform(IGenericPort& port);
 
 }

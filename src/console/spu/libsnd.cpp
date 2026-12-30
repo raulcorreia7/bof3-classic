@@ -18,8 +18,6 @@ extern "C"
 {
     void Psyz_SpuBindExternalRegs(unsigned short* regs);
 
-    extern short _snd_seq_s_max;
-    extern short _snd_seq_t_max;
     extern int _snd_ev_flag;
     extern SndSsMarkCallbackProc _SsMarkCallback[32][16];
     extern unsigned int VBLANK_MINUS;

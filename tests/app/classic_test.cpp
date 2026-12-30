@@ -1,5 +1,5 @@
-#include "app/classic/build_info.h"
 #include "app/classic/config.h"
+#include "app/classic/pacer.h"
 #include "base/bits.h"
 #include "base/endian.h"
 #include "console/bus/arena.h"
@@ -17,16 +17,20 @@
 #include "console/psyq/libgte.h"
 #include "console/spu/spu.h"
 
-#include "platform/audio/audio_out.h"
-#include "platform/input/pad_input.h"
 #include "platform/platform.h"
 #include "platform/video/psx_raster.h"
 #include "platform/video/video.h"
-#include <SDL3/SDL_events.h>
-#include <SDL3/SDL_gamepad.h>
-#include <SDL3/SDL_hints.h>
-#include <SDL3/SDL_init.h>
-#include <SDL3/SDL_joystick.h>
+
+#ifdef BOF3_PLATFORM_SDL
+  #include "platform/audio/audio_out.h"
+  #include "platform/input/pad_input.h"
+  #include "platform/sdl_platform.h"
+  #include <SDL3/SDL_events.h>
+  #include <SDL3/SDL_gamepad.h>
+  #include <SDL3/SDL_hints.h>
+  #include <SDL3/SDL_init.h>
+  #include <SDL3/SDL_joystick.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -247,6 +251,7 @@ void TestFaithfulHardwareDefaults()
     CHECK(psx::kMemCardReadFrameVBlanks == 1 && psx::kMemCardWriteFrameVBlanks == 2);
     CHECK(psx::kMemCardLoadFrames == 16 && psx::kMemCardFormatFrames == 37);
 
+#ifdef BOF3_PLATFORM_SDL
     CHECK(host::TouchPointToPadBit(0.05F, 0.72F) == psx::PadBit::kLeft);
     CHECK(host::TouchPointToPadBit(0.95F, 0.72F) == psx::PadBit::kCircle);
     CHECK(host::TouchPointToPadBit(0.85F, 0.85F) == psx::PadBit::kCross);
@@ -258,6 +263,7 @@ void TestFaithfulHardwareDefaults()
     CHECK(host::MapAnalogStickToDpad(0, 0) == 0U);
     CHECK(host::MapAnalogStickToDpad(13000, 13000) == (psx::PadBit::kRight | psx::PadBit::kDown));
     CHECK(host::MapAnalogStickToDpad(-13000, -13000) == (psx::PadBit::kLeft | psx::PadBit::kUp));
+#endif
 }
 
 void TestDeterministicHBlankGpuModel()
@@ -420,6 +426,81 @@ void TestPsxRasterizerStandalone()
     CHECK(xrgb[0] != 0U);
 }
 
+class CTestGenericPort final : public host::IGenericPort
+{
+public:
+    void DrawFrame(const host::FrameView& frame) override
+    {
+        ++frames;
+        display_on = frame.display_on;
+        had_pixels = frame.xrgb8888 != nullptr;
+        width = frame.width;
+        height = frame.height;
+        display_aspect = frame.display_aspect;
+        first_pixel = frame.xrgb8888 != nullptr ? frame.xrgb8888[0] : 0U;
+    }
+
+    std::uint16_t PollInput() override { return input; }
+
+    std::uint16_t input = 0U;
+    int frames = 0;
+    bool display_on = false;
+    bool had_pixels = false;
+    int width = 0;
+    int height = 0;
+    float display_aspect = 0.0F;
+    std::uint32_t first_pixel = 0U;
+};
+
+void TestGenericPortAndSession()
+{
+    CTestGenericPort port;
+    port.input = static_cast<std::uint16_t>(psx::PadBit::kCross | psx::PadBit::kStart);
+    auto platform = host::CreateGenericPlatform(port);
+    CHECK(platform != nullptr);
+    if (!platform)
+    {
+        return;
+    }
+
+    auto& video = platform->Video();
+    CHECK(psx::ActiveVideo() == &video);
+    CHECK(platform->RendererName() == "generic");
+    CHECK(platform->PumpFrame());
+    CHECK(platform->PollPad1() == port.input);
+    CHECK(!platform->IsDriverVsyncActive());
+
+    video.HardReset();
+    video.ClearImage({0, 0, 32, 32}, 248, 0, 0);
+    video.DisplayArea(0U, 0U);
+    video.SetDisplayMode({.horizontal_resolution = 1});
+    video.DisplayEnable(false);
+    platform->Present();
+    CHECK(port.frames == 1);
+    CHECK(!port.display_on && !port.had_pixels);
+
+    video.DisplayEnable(true);
+    platform->Present();
+    CHECK(port.frames == 2);
+    CHECK(port.display_on && port.had_pixels);
+    CHECK(port.width == 320 && port.height == 240);
+    CHECK(port.first_pixel != 0U);
+    CHECK(port.display_aspect > 1.0F);
+
+    video.SetDisplayMode({.horizontal_resolution = 1, .rgb24 = 1});
+    platform->Present();
+    CHECK(port.frames == 3);
+    CHECK(port.display_on && port.had_pixels);
+    CHECK(port.width == 320 && port.height == 240);
+    CHECK(port.first_pixel != 0U);
+    CHECK(port.display_aspect > 1.0F);
+
+    platform.reset();
+    CHECK(psx::ActiveVideo() == nullptr);
+    CHECK(classic::PacedLoop::NowNs() > 0);
+}
+
+#ifdef BOF3_PLATFORM_SDL
 void TestSoftwareVideo()
 {
     std::string error;
@@ -448,6 +529,7 @@ void TestSoftwareVideo()
     platform.reset();
     CHECK(psx::ActiveVideo() == nullptr);
 }
+#endif
 
 void TestMemCardExplicitPathAndSerial()
 {
@@ -592,6 +674,7 @@ void TestSpuDmaTailRounding()
     psx::SetActiveArenas(prev);
 }
 
+#ifdef BOF3_PLATFORM_SDL
 void TestAudioRateControlAndStream()
 {
     CHECK(host::ComputeAudioRateRatio(40.0F, 40.0F) == 1.0F);
@@ -618,6 +701,7 @@ void TestAudioRateControlAndStream()
         audio.Close();
     }
 }
+#endif
 
 void TestMathAndEndianBitExact()
 {
@@ -643,6 +727,7 @@ void TestMathAndEndianBitExact()
     CHECK(core::SignExtend<11U>(0x3FFU) == 1023);
 }
 
+#ifdef BOF3_PLATFORM_SDL
 void TestHotAddedPadsOpenOnePerPoll()
 {
     host::PadInput input;
@@ -674,12 +759,14 @@ void TestHotAddedPadsOpenOnePerPoll()
         (void)SDL_DetachVirtualJoystick(id);
     }
 }
+#endif
 
 }
 }
 
 int main(int argc, char** argv)
 {
+#ifdef BOF3_PLATFORM_SDL
     if (argc == 2 && std::string_view(argv[1]) == "--software")
     {
         classic::test::TestSoftwareVideo();
@@ -687,16 +774,25 @@ int main(int argc, char** argv)
         SDL_Quit();
         return code;
     }
+#else
+    (void)argc;
+    (void)argv;
+#endif
     classic::test::TestPlainConfigAndStrictCli();
     classic::test::TestFaithfulHardwareDefaults();
     classic::test::TestDeterministicHBlankGpuModel();
     classic::test::TestSpuHardwareAccuracy();
     classic::test::TestSpuDmaTailRounding();
     classic::test::TestPsxRasterizerStandalone();
+    classic::test::TestGenericPortAndSession();
+#ifdef BOF3_PLATFORM_SDL
     classic::test::TestAudioRateControlAndStream();
+#endif
     classic::test::TestMathAndEndianBitExact();
     classic::test::TestMemCardExplicitPathAndSerial();
+#ifdef BOF3_PLATFORM_SDL
     classic::test::TestHotAddedPadsOpenOnePerPoll();
+#endif
     classic::test::TestMemCardFailedPersistRollsBackWrite();
     classic::test::TestMemCardTruncatedWriteFailsAndShortReadSucceeds();
     CHECK(psx::CdDrive::CyclesPerVBlank(false) == 566'204ULL);
@@ -709,6 +805,8 @@ int main(int argc, char** argv)
     {
         std::printf("classic tests: all passed\n");
     }
+#ifdef BOF3_PLATFORM_SDL
     SDL_Quit();
+#endif
     return code;
 }

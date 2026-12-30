@@ -84,7 +84,6 @@ private:
     void SyncExternalRegs() const;
     void WriteVoiceReg(std::size_t voice, std::size_t field, std::size_t idx, std::uint16_t value);
     void WriteControlReg(std::size_t idx, std::uint16_t value);
-    void ApplyVoiceMask(std::size_t base_v, std::size_t count, std::uint16_t value, bool key_on);
     void KeyOnVoice(std::size_t voice);
     void KeyOffVoice(std::size_t voice);
     void DecodeBlock(std::size_t voice);
@@ -94,7 +93,6 @@ private:
     [[nodiscard]] std::int16_t StepNoise();
     [[nodiscard]] std::uint32_t ReverbBase() const;
     struct ReverbBlockParams;
-    [[nodiscard]] ReverbBlockParams BuildReverbBlockParams() const noexcept;
     [[nodiscard]] std::int16_t ReverbNetwork(int ch, std::int32_t input,
                                              const ReverbBlockParams& rp);
     [[nodiscard]] std::int32_t ReverbDownsample(int ch, std::uint32_t centre) const;
@@ -104,39 +102,20 @@ private:
     void RenderBlock(std::int16_t* out, int block, SpuCdPullFn cd_pull);
     struct VoiceBlockCtx;
     struct VoiceBlockParams;
-    [[nodiscard]] VoiceBlockParams BuildVoiceBlockParams(std::size_t voice) const noexcept;
     template <bool ReverbSend>
     void RenderSimpleVoiceChunk(std::size_t voice, int start, int count, const VoiceBlockCtx& ctx,
                                 std::int32_t vl_cur, std::int32_t vr_cur, std::uint32_t step);
     [[nodiscard]] bool AdvanceToReadyBlock(std::size_t voice);
     [[nodiscard]] std::int64_t StationarySustainCycles(std::size_t voice) const noexcept;
-    void EmitSimpleVoiceRun(std::size_t voice, int start, int run, const VoiceBlockCtx& ctx,
-                            std::int32_t vl_cur, std::int32_t vr_cur, std::uint32_t step);
-    [[nodiscard]] bool StepSimpleVoiceEnvelope(std::size_t voice, int run,
-                                               std::int64_t& stuck_cycles);
     void RenderSimpleVoiceBlock(std::size_t voice, int block, const VoiceBlockCtx& ctx,
                                 const VoiceBlockParams& p);
-    template <bool SimpleVoice>
-    [[nodiscard]] bool RenderVoiceFrame(std::size_t voice, int i, const VoiceBlockCtx& ctx,
-                                        const VoiceBlockParams& p);
-    template <bool SimpleVoice>
-    void RenderVoiceBlockImpl(std::size_t voice, int block, const VoiceBlockCtx& ctx);
-    void RenderVoiceBlock(std::size_t voice, int block, const VoiceBlockCtx& ctx);
     void RenderActiveVoices(int block, std::int32_t* dry_l, std::int32_t* dry_r,
                             std::int32_t* rev_l, std::int32_t* rev_r, std::int16_t* cap_v1,
                             std::int16_t* cap_v3);
-    struct MixBlockParams;
-    [[nodiscard]] MixBlockParams BuildMixBlockParams() const noexcept;
-    void FillNoiseBuffer(int block, std::uint32_t noise_mask, std::int16_t* noise_buf);
-    void MixOneFrame(std::int16_t* out, std::size_t idx, const MixBlockParams& p,
-                     const ReverbBlockParams& rp, std::int32_t dl, std::int32_t dr, std::int32_t rl,
-                     std::int32_t rr, std::int16_t cd_l, std::int16_t cd_r, std::int16_t cap_v1,
-                     std::int16_t cap_v3);
     void MixBlockOutput(std::int16_t* out, int block, const std::int32_t* dry_l,
                         const std::int32_t* dry_r, const std::int32_t* rev_l,
                         const std::int32_t* rev_r, const std::int16_t* cd_pcm,
                         const std::int16_t* cap_v1, const std::int16_t* cap_v3);
-    void WriteCapture(std::uint32_t idx, std::int16_t value);
 
     alignas(64) std::array<std::uint8_t, kSpuRamSize> m_ram{};
     alignas(64) std::array<SpuVoice, kSpuNumVoices> m_voices{};

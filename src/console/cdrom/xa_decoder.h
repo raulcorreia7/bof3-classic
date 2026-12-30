@@ -85,4 +85,9 @@ private:
     bool m_had_audio = false;
 };
 
+void XaReset();
+void XaPlay(const std::uint8_t* raw_sector);
+void XaSetVolume(const XaVolume& volume);
+std::size_t XaPullSamples(std::int16_t* out, std::size_t num_frames);
+
 }

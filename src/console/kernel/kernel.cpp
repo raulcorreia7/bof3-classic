@@ -20,7 +20,6 @@
 
 #if defined(PSX_KERNEL_ASAN) && defined(__linux__)
   #define PSX_KERNEL_USE_UCONTEXT 1
-  #include <memory>
   #include <sanitizer/common_interface_defs.h>
   #include <ucontext.h>
   #include <vector>

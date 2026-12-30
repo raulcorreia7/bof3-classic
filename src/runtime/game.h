@@ -18,10 +18,6 @@ struct StateRegion
 {
     void* ptr = nullptr;
     std::size_t size = 0;
-
-    [[nodiscard]] void* ResolvedPtr() const noexcept { return ptr; }
-
-    [[nodiscard]] std::size_t ResolvedSize() const noexcept { return size; }
 };
 
 struct ProgramImage

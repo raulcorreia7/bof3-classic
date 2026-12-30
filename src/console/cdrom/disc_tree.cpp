@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -75,22 +76,31 @@ std::uint32_t FileSize(const std::filesystem::path& path)
     return ec ? 0U : static_cast<std::uint32_t>(bytes);
 }
 
-std::map<std::string, std::filesystem::path> IndexFiles(const std::filesystem::path& root)
+struct IndexedFile
 {
-    std::map<std::string, std::filesystem::path> index;
+    std::filesystem::path disk_path;
+    std::uint32_t size = 0;
+};
+
+using FileIndex = std::map<std::string, IndexedFile, std::less<>>;
+
+FileIndex IndexFiles(const std::filesystem::path& root)
+{
+    FileIndex index;
     std::error_code ec;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(root, ec))
     {
         if (entry.is_regular_file(ec))
         {
             const std::string relative = entry.path().lexically_relative(root).generic_string();
-            index.emplace(NormalizeDiscPath(relative), entry.path());
+            index.emplace(NormalizeDiscPath(relative),
+                          IndexedFile{.disk_path = entry.path(), .size = FileSize(entry.path())});
         }
     }
     return index;
 }
 
-std::vector<std::string> CollectSubfiles(const std::map<std::string, std::uint32_t>& index)
+std::vector<std::string> CollectSubfiles(const FileIndex& index)
 {
     std::vector<std::string> subfiles;
     for (const auto& [path, _] : index)
@@ -119,18 +129,14 @@ class CFileDisc final : public IDiscSource
 {
 public:
     CFileDisc(std::filesystem::path root, std::string_view boot_exe)
-        : m_root(std::move(root)), m_disk_index(IndexFiles(m_root)),
+        : m_root(std::move(root)), m_index(IndexFiles(m_root)),
           m_boot_exe(NormalizeDiscPath(boot_exe))
     {
-        for (const auto& [path, disk_path] : m_disk_index)
-        {
-            m_index.emplace(path, FileSize(disk_path));
-        }
         std::uint32_t next_lba = 0;
         m_files.reserve(m_index.size());
-        for (const auto& [path, size] : m_index)
+        for (const auto& [path, info] : m_index)
         {
-            TreeFile entry{.path = path, .lba = next_lba, .size = size};
+            TreeFile entry{.path = path, .lba = next_lba, .size = info.size};
             next_lba += SectorCount(entry);
             m_files.push_back(std::move(entry));
         }
@@ -164,7 +170,7 @@ public:
         for (std::size_t i = 0; i < sub_limit; ++i)
         {
             bound.push_back(
-                {.path = subfiles[i], .lba = slot_lbas[i], .size = m_index.at(subfiles[i])});
+                {.path = subfiles[i], .lba = slot_lbas[i], .size = m_index.at(subfiles[i]).size});
         }
         BindRoot(bound, m_index, "SYSTEM.CNF", slot_lbas[slot_lbas.size() - 2]);
         if (!m_boot_exe.empty())
@@ -217,13 +223,6 @@ public:
         return scratch;
     }
 
-    bool ReadSector(std::uint32_t lba, std::uint8_t* raw) override
-    {
-        return raw != nullptr &&
-               !SectorView(lba, std::span<std::uint8_t, kRawSectorSize>(raw, kRawSectorSize))
-                    .empty();
-    }
-
     [[nodiscard]] std::uint32_t TotalSectors() const override
     {
         std::uint32_t end_lba = 0U;
@@ -244,12 +243,12 @@ private:
     {
         if (m_cached_path != path || !m_cached_file)
         {
-            const auto found = m_disk_index.find(std::string(path));
-            if (found == m_disk_index.end())
+            const auto found = m_index.find(path);
+            if (found == m_index.end())
             {
                 return 0U;
             }
-            m_cached_file = core::OpenFile(found->second, "rb");
+            m_cached_file = core::OpenFile(found->second.disk_path, "rb");
             if (!m_cached_file)
             {
                 m_cached_path.clear();
@@ -264,13 +263,12 @@ private:
         return std::fread(out.data(), 1U, out.size(), m_cached_file.get());
     }
 
-    static void BindRoot(std::vector<TreeFile>& bound,
-                         const std::map<std::string, std::uint32_t>& index, std::string_view path,
-                         std::uint32_t lba)
+    static void BindRoot(std::vector<TreeFile>& bound, const FileIndex& index,
+                         std::string_view path, std::uint32_t lba)
     {
-        if (const auto found = index.find(std::string(path)); found != index.end())
+        if (const auto found = index.find(path); found != index.end())
         {
-            bound.push_back({.path = std::string(path), .lba = lba, .size = found->second});
+            bound.push_back({.path = std::string(path), .lba = lba, .size = found->second.size});
         }
     }
 
@@ -285,11 +283,10 @@ private:
     }
 
     std::filesystem::path m_root;
-    std::map<std::string, std::filesystem::path> m_disk_index;
+    FileIndex m_index;
     std::string m_cached_path;
     core::UniqueFile m_cached_file;
     std::string m_boot_exe;
-    std::map<std::string, std::uint32_t> m_index;
     std::vector<TreeFile> m_files;
     std::unordered_map<std::string, std::size_t> m_path_to_file;
 };

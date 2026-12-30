@@ -170,9 +170,9 @@ public:
 
     void Close()
     {
-        for (std::size_t i = 0U; i < m_count; ++i)
+        for (const Slot& slot : std::span(m_pads.data(), m_count))
         {
-            SDL_CloseGamepad(m_pads[i].pad);
+            SDL_CloseGamepad(slot.pad);
         }
         m_pads = {};
         m_count = 0U;
@@ -187,18 +187,13 @@ public:
 
     [[nodiscard]] bool HasId(SDL_JoystickID id) const noexcept
     {
-        return std::ranges::any_of(std::span(m_pads.data(), m_count),
-                                   [id](const Slot& s) { return s.id == id; });
+        return std::ranges::contains(std::span(m_pads.data(), m_count), id, &Slot::id);
     }
 
     void QueueAdd(SDL_JoystickID id) noexcept
     {
-        if (HasId(id) || m_pending_count >= kMaxPendingPads)
-        {
-            return;
-        }
-        const auto queued = std::span(m_pending.data(), m_pending_count);
-        if (std::ranges::any_of(queued, [id](SDL_JoystickID queued_id) { return queued_id == id; }))
+        if (HasId(id) || m_pending_count >= kMaxPendingPads ||
+            std::ranges::contains(std::span(m_pending.data(), m_pending_count), id))
         {
             return;
         }
@@ -212,10 +207,8 @@ public:
             return;
         }
         const SDL_JoystickID id = m_pending[0];
-        for (std::size_t i = 1U; i < m_pending_count; ++i)
-        {
-            m_pending[i - 1U] = m_pending[i];
-        }
+        std::shift_left(m_pending.begin(),
+                        m_pending.begin() + static_cast<std::ptrdiff_t>(m_pending_count), 1);
         --m_pending_count;
         Add(id);
     }
@@ -234,27 +227,19 @@ public:
 
     void Remove(SDL_JoystickID id)
     {
-        for (std::size_t i = 0U; i < m_pending_count; ++i)
+        const auto pend_end = m_pending.begin() + static_cast<std::ptrdiff_t>(m_pending_count);
+        if (const auto it = std::ranges::find(m_pending.begin(), pend_end, id); it != pend_end)
         {
-            if (m_pending[i] == id)
-            {
-                for (std::size_t j = i + 1U; j < m_pending_count; ++j)
-                {
-                    m_pending[j - 1U] = m_pending[j];
-                }
-                --m_pending_count;
-                break;
-            }
+            std::move(it + 1, pend_end, it);
+            --m_pending_count;
         }
-        for (std::size_t i = 0U; i < m_count; ++i)
+        const auto pad_end = m_pads.begin() + static_cast<std::ptrdiff_t>(m_count);
+        if (const auto it = std::ranges::find(m_pads.begin(), pad_end, id, &Slot::id);
+            it != pad_end)
         {
-            if (m_pads[i].id == id)
-            {
-                SDL_CloseGamepad(m_pads[i].pad);
-                m_pads[i] = m_pads[--m_count];
-                m_pads[m_count] = Slot{};
-                return;
-            }
+            SDL_CloseGamepad(it->pad);
+            *it = m_pads[--m_count];
+            m_pads[m_count] = Slot{};
         }
     }
 
@@ -262,12 +247,12 @@ public:
     {
         int connected = 0;
         std::uint16_t mask = 0U;
-        for (std::size_t i = 0U; i < m_count; ++i)
+        for (const Slot& slot : std::span(m_pads.data(), m_count))
         {
-            if (m_pads[i].pad != nullptr && SDL_GamepadConnected(m_pads[i].pad))
+            if (slot.pad != nullptr && SDL_GamepadConnected(slot.pad))
             {
                 ++connected;
-                mask = static_cast<std::uint16_t>(mask | PollPadGamepadButtons(m_pads[i].pad));
+                mask = static_cast<std::uint16_t>(mask | PollPadGamepadButtons(slot.pad));
             }
         }
         return {connected, mask};
@@ -291,8 +276,7 @@ std::uint16_t MapAnalogStickToDpad(std::int16_t lx, std::int16_t ly) noexcept
 {
     const auto x = static_cast<float>(lx);
     const auto y = static_cast<float>(ly);
-    const float r_sq = (x * x) + (y * y);
-    if (r_sq <= kPadStickDeadzoneSq)
+    if ((x * x) + (y * y) <= kPadStickDeadzoneSq)
     {
         return 0U;
     }
@@ -352,13 +336,11 @@ PadInput::~PadInput() = default;
 
 void PadInput::UpdateFinger(std::uint64_t id, float x, float y) noexcept
 {
-    for (std::size_t i = 0U; i < m_finger_count; ++i)
+    const std::span active(m_fingers.data(), m_finger_count);
+    if (const auto it = std::ranges::find(active, id, &TouchFinger::id); it != active.end())
     {
-        if (m_fingers[i].id == id)
-        {
-            m_fingers[i] = TouchFinger{.id = id, .x = x, .y = y};
-            return;
-        }
+        *it = TouchFinger{.id = id, .x = x, .y = y};
+        return;
     }
     if (m_finger_count < kMaxTouchFingers)
     {
@@ -368,50 +350,48 @@ void PadInput::UpdateFinger(std::uint64_t id, float x, float y) noexcept
 
 void PadInput::ReleaseFinger(std::uint64_t id) noexcept
 {
-    for (std::size_t i = 0U; i < m_finger_count; ++i)
+    const std::span active(m_fingers.data(), m_finger_count);
+    if (const auto it = std::ranges::find(active, id, &TouchFinger::id); it != active.end())
     {
-        if (m_fingers[i].id == id)
-        {
-            m_fingers[i] = m_fingers[--m_finger_count];
-            return;
-        }
+        *it = m_fingers[--m_finger_count];
     }
 }
 
 std::uint16_t PadInput::PollTouch() const noexcept
 {
     std::uint16_t mask = 0U;
-    for (std::size_t i = 0U; i < m_finger_count; ++i)
+    for (const TouchFinger& finger : std::span(m_fingers.data(), m_finger_count))
     {
-        mask =
-            static_cast<std::uint16_t>(mask | TouchPointToPadBit(m_fingers[i].x, m_fingers[i].y));
+        mask = static_cast<std::uint16_t>(mask | TouchPointToPadBit(finger.x, finger.y));
     }
     return mask;
 }
 
 void PadInput::OnEvent(const SDL_Event& event)
 {
-    if (event.type == SDL_EVENT_GAMEPAD_ADDED)
+    switch (event.type)
     {
+    case SDL_EVENT_GAMEPAD_ADDED:
         m_pads->QueueAdd(event.gdevice.which);
-    }
-    else if (event.type == SDL_EVENT_GAMEPAD_REMOVED)
-    {
+        break;
+    case SDL_EVENT_GAMEPAD_REMOVED:
         m_pads->Remove(event.gdevice.which);
-    }
-    else if (event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_MOTION)
-    {
+        break;
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_MOTION:
         UpdateFinger(static_cast<std::uint64_t>(event.tfinger.fingerID), event.tfinger.x,
                      event.tfinger.y);
-    }
-    else if (event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED)
-    {
+        break;
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_CANCELED:
         ReleaseFinger(static_cast<std::uint64_t>(event.tfinger.fingerID));
-    }
-    else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
-             event.type == SDL_EVENT_WILL_ENTER_BACKGROUND)
-    {
+        break;
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+    case SDL_EVENT_WILL_ENTER_BACKGROUND:
         m_finger_count = 0U;
+        break;
+    default:
+        break;
     }
 }
 
