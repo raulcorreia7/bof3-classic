@@ -87,6 +87,7 @@ if(BOF3_PLATFORM_SDL)
             bof3_classic_config
             bof3_sdl_platform
             bof3_sdl_video
+            bof3_raster
             bof3_machine
             ${_classic_psx_link}
             bof3_warnings
