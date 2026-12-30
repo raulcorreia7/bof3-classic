@@ -22,7 +22,8 @@ enum
     DescEv = 0xf1000000u,
     RCntCNT0 = 0xf2000000u,
     RCntCNT3 = 0xf2000003u,
-    CAUSE_EXCMASK = 0x0000003cu
+    CAUSE_EXCMASK = 0x0000003cu,
+    CAUSE_EXCSHIFT = 2u
 };
 
 enum

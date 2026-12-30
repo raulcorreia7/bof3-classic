@@ -7,6 +7,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
+### Added
+
+- **Porting & Platforms**
+  - Added the generic `IGenericPort` porting seam and split the software rasterizer into a
+    zero-SDL3 `bof3_raster` target (#95).
+  - Added Linux MinGW-w64 cross-compilation support for Windows x64 releases (#94).
+
+### Fixed
+
+- **Platform, Console & Decomp**
+  - Hardened platform, console, build, and test paths across desktop and headless configurations
+    (#97).
+  - Synced `third_party/bof3-decomp` with bounds and 64-bit portability fixes (`397b8a3c`).
+
 ## [0.4.20] - 2026-12-29
 
 ### Fixed
