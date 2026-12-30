@@ -941,9 +941,9 @@ public:
         };
         const GpuVertex tmpl{
             .tpage = kTpageNoTextureBit, .r = r, .g = g, .b = b, .a = kOpaqueAlpha};
-        for (const auto [sy, sh] : spans(rect.y, rect.h, kVramHeight))
+        for (const auto& [sy, sh] : spans(rect.y, rect.h, kVramHeight))
         {
-            for (const auto [sx, sw] : spans(rect.x, rect.w, kVramWidth))
+            for (const auto& [sx, sw] : spans(rect.x, rect.w, kVramWidth))
             {
                 if (sh > 0 && sw > 0)
                 {
