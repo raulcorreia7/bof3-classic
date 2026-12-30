@@ -1,18 +1,5 @@
 bof3_rescan_group(_classic_psx_link bof3_psx bof3_psx_backend)
 
-set(_classic_link_args "")
-if(NOT MSVC AND NOT APPLE AND NOT ANDROID)
-    list(APPEND _classic_link_args -static-libstdc++ -static-libgcc)
-    if(MINGW)
-        # Keep winpthread static regardless of link order and omit GCC runtime archives from the import lib.
-        list(
-            APPEND _classic_link_args
-            -Wl,--exclude-libs,libwinpthread.a:libpthread.a:libstdc++.a:libgcc.a:libgcc_eh.a
-            "SHELL:-Wl,--push-state,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,--pop-state"
-        )
-    endif()
-endif()
-
 add_library(bof3_classic_config STATIC config.cpp)
 bof3_add_build_info_header(bof3_classic_config)
 target_sources(
@@ -69,7 +56,7 @@ if(BOF3_PLATFORM_SDL)
                 endforeach()
                 target_link_options(bof3-classic PRIVATE "/EXPORT:SsFCALL,DATA")
             else()
-                set_property(TARGET bof3-classic PROPERTY LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,bof3_machine,bof3_psx,psyz")
+                set_property(TARGET bof3-classic PROPERTY LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,bof3_machine,bof3_psx,bof3_core,psyz")
                 if(APPLE)
                     target_link_options(bof3-classic PRIVATE -Wl,-u,_SsFCALL -Wl,-export_dynamic)
                 endif()
@@ -93,7 +80,7 @@ if(BOF3_PLATFORM_SDL)
             bof3_warnings
     )
     bof3_reuse_pch(bof3_classic_config bof3-classic)
-    target_link_options(bof3-classic PRIVATE ${_classic_link_args})
+    bof3_apply_runtime_link_options(bof3-classic)
     if(MINGW AND NOT BOF3_STATIC_GAME_MODULE)
         # LTO objects hide symbols from the .def generator, so no import library is written without this.
         target_link_options(bof3-classic PRIVATE -Wl,--export-all-symbols)
@@ -104,12 +91,13 @@ if(BUILD_TESTING)
     add_executable(classic_test "${PROJECT_SOURCE_DIR}/tests/app/classic_test.cpp")
     bof3_disable_ipo(classic_test)
     set_target_properties(classic_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
-    target_link_libraries(classic_test PRIVATE bof3_classic_config ${_classic_psx_link} bof3_warnings)
     if(BOF3_PLATFORM_SDL)
-        target_link_libraries(classic_test PRIVATE bof3_sdl_platform SDL3::SDL3)
+        target_link_libraries(classic_test PRIVATE bof3_classic_config bof3_sdl_platform SDL3::SDL3 ${_classic_psx_link} bof3_warnings)
         target_compile_definitions(classic_test PRIVATE BOF3_PLATFORM_SDL=1)
+    else()
+        target_link_libraries(classic_test PRIVATE bof3_classic_config ${_classic_psx_link} bof3_warnings)
     endif()
-    target_link_options(classic_test PRIVATE ${_classic_link_args})
+    bof3_apply_runtime_link_options(classic_test)
     bof3_reuse_pch(bof3_classic_config classic_test)
     add_test(NAME classic_test COMMAND classic_test)
     if(BOF3_PLATFORM_SDL)
@@ -117,7 +105,7 @@ if(BUILD_TESTING)
         set_tests_properties(classic_software PROPERTIES
             ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;BOF3_RENDERER=software"
         )
-        add_test(NAME classic_fallback COMMAND classic_test --software)
+        add_test(NAME classic_fallback COMMAND classic_test --fallback)
         set_tests_properties(classic_fallback PROPERTIES
             ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_GPU_DRIVER=unavailable;BOF3_RENDERER=auto"
         )
@@ -130,23 +118,26 @@ if(BUILD_TESTING)
         add_library(classic_valid_module SHARED "${PROJECT_SOURCE_DIR}/tests/runtime/fixtures/valid_game_module.cpp")
         bof3_disable_ipo(classic_valid_module)
         target_link_libraries(classic_valid_module PRIVATE $<COMPILE_ONLY:bof3_machine> bof3_warnings)
+        bof3_apply_runtime_link_options(classic_valid_module)
         set_target_properties(classic_valid_module PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules")
 
         add_library(classic_bad_abi_module SHARED "${PROJECT_SOURCE_DIR}/tests/runtime/fixtures/bad_abi_game_module.cpp")
         bof3_disable_ipo(classic_bad_abi_module)
         target_link_libraries(classic_bad_abi_module PRIVATE $<COMPILE_ONLY:bof3_machine> bof3_warnings)
+        bof3_apply_runtime_link_options(classic_bad_abi_module)
         set_target_properties(classic_bad_abi_module PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules")
 
         add_library(classic_no_entry_module SHARED "${PROJECT_SOURCE_DIR}/tests/runtime/fixtures/no_entry_game_module.cpp")
         bof3_disable_ipo(classic_no_entry_module)
         target_link_libraries(classic_no_entry_module PRIVATE bof3_warnings)
+        bof3_apply_runtime_link_options(classic_no_entry_module)
         set_target_properties(classic_no_entry_module PROPERTIES PREFIX "" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests/modules")
 
         add_executable(classic_game_module_test "${PROJECT_SOURCE_DIR}/tests/runtime/game_module_test.cpp")
         bof3_disable_ipo(classic_game_module_test)
         set_target_properties(classic_game_module_test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
         target_link_libraries(classic_game_module_test PRIVATE bof3_machine ${_classic_psx_link} bof3_warnings)
-        target_link_options(classic_game_module_test PRIVATE ${_classic_link_args})
+        bof3_apply_runtime_link_options(classic_game_module_test)
         bof3_reuse_pch(bof3_stl_pch classic_game_module_test)
         add_test(
             NAME classic_game_module_test
@@ -155,9 +146,6 @@ if(BUILD_TESTING)
                 "$<TARGET_FILE:classic_valid_module>"
                 "$<TARGET_FILE:classic_bad_abi_module>"
                 "$<TARGET_FILE:classic_no_entry_module>"
-        )
-        set_tests_properties(classic_game_module_test PROPERTIES
-            ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
         )
     endif()
 endif()

@@ -12,14 +12,12 @@
 #include "console/kernel/psyq_ext.h"
 #include "console/kernel/vsync.h"
 #include "console/spu/audio.h"
-
 #include "runtime/game.h"
 #include "runtime/overlay_registry.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <memory>
 #include <span>
 #include <vector>
@@ -36,8 +34,8 @@ std::int32_t RunProgram(const psx::ExecHeader& header)
 {
     if (s_active_machine == nullptr || psx::AttachedDisc() == nullptr || !Machine::PlayLogoMovie())
     {
-        std::fprintf(stderr, "engine: Exec of 0x%08X: no native replacement for that program\n",
-                     header.pc0);
+        core::Log::Warn("machine", "Exec of 0x{:08X}: no native replacement for that program",
+                        header.pc0);
         return 0;
     }
     return 1;

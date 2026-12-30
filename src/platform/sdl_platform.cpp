@@ -3,7 +3,6 @@
 #include "base/log.h"
 #include "base/os.h"
 #include "console/gpu/video.h"
-
 #include "platform/audio/audio_out.h"
 #include "platform/input/pad_input.h"
 #include "platform/video/sdl_video_internal.h"
@@ -71,13 +70,20 @@ bool ShouldSuppressPlatformDialogs() noexcept
 struct PlatformDiscDialogState
 {
     std::atomic<bool> done{false};
+    std::atomic<bool> abandoned{false};
     std::filesystem::path selected;
 };
 
 void SDLCALL OnPlatformDiscFilePicked(void* userdata, const char* const* filelist, int /*filter*/)
 {
-    auto* state = static_cast<PlatformDiscDialogState*>(userdata);
-    if (state == nullptr)
+    std::unique_ptr<std::shared_ptr<PlatformDiscDialogState>> holder(
+        static_cast<std::shared_ptr<PlatformDiscDialogState>*>(userdata));
+    if (!holder || !(*holder))
+    {
+        return;
+    }
+    const std::shared_ptr<PlatformDiscDialogState>& state = *holder;
+    if (state->abandoned.load(std::memory_order_acquire))
     {
         return;
     }
@@ -368,9 +374,10 @@ void ShowErrorDialog(std::string_view title, std::string_view message)
                                    nullptr);
 }
 
-std::filesystem::path PickDiscDialog(std::string_view /*title*/)
+std::filesystem::path PickDiscDialog(std::string_view title)
 {
 #ifdef __ANDROID__
+    (void)title;
     return {};
 #else
     if (ShouldSuppressPlatformDialogs())
@@ -386,21 +393,45 @@ std::filesystem::path PickDiscDialog(std::string_view /*title*/)
         {"PlayStation disc", "cue;bin"},
         {"All files", "*"},
     }};
-    PlatformDiscDialogState state{};
-    SDL_ShowOpenFileDialog(OnPlatformDiscFilePicked, &state, nullptr, kFilters.data(),
-                           static_cast<int>(kFilters.size()), nullptr, false);
+    auto state = std::make_shared<PlatformDiscDialogState>();
+    auto* callback_state = new std::shared_ptr<PlatformDiscDialogState>(state);
+    if (const SDL_PropertiesID props = SDL_CreateProperties(); props != 0U)
+    {
+        SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_FILTERS_POINTER,
+                               const_cast<SDL_DialogFileFilter*>(kFilters.data()));
+        SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER,
+                              static_cast<Sint64>(kFilters.size()));
+        SDL_SetBooleanProperty(props, SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, false);
+        if (!title.empty())
+        {
+            const std::string title_str(title);
+            SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, title_str.c_str());
+        }
+        SDL_ShowFileDialogWithProperties(SDL_FILEDIALOG_OPENFILE, OnPlatformDiscFilePicked,
+                                         callback_state, props);
+        SDL_DestroyProperties(props);
+    }
+    else
+    {
+        SDL_ShowOpenFileDialog(OnPlatformDiscFilePicked, callback_state, nullptr, kFilters.data(),
+                               static_cast<int>(kFilters.size()), nullptr, false);
+    }
     bool aborted = false;
-    while (!state.done.load(std::memory_order_acquire) && !aborted)
+    while (!state->done.load(std::memory_order_acquire) && !aborted)
     {
         SDL_Event event{};
         aborted =
             SDL_WaitEventTimeout(&event, kPlatformDialogWaitMs) && event.type == SDL_EVENT_QUIT;
     }
+    if (aborted)
+    {
+        state->abandoned.store(true, std::memory_order_release);
+    }
     if (initialized_here)
     {
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
     }
-    return aborted ? std::filesystem::path{} : std::move(state.selected);
+    return aborted ? std::filesystem::path{} : std::move(state->selected);
 #endif
 }
 

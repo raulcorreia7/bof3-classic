@@ -3,7 +3,6 @@
 #include "app/classic/build_info_git.h"
 #include "base/fs.h"
 #include "base/strings.h"
-
 #include "platform/video/video.h"
 
 #ifndef BOF3_VERSION
@@ -110,6 +109,31 @@ bool MatchValue(std::span<char*> args, std::size_t& idx, std::string_view flag,
         return true;
     }
     return false;
+}
+
+std::string_view StripComment(std::string_view line) noexcept
+{
+    char quote = '\0';
+    for (std::size_t i = 0U; i < line.size(); ++i)
+    {
+        const char ch = line[i];
+        if (quote != '\0')
+        {
+            if (ch == quote)
+            {
+                quote = '\0';
+            }
+        }
+        else if (ch == '"' || ch == '\'')
+        {
+            quote = ch;
+        }
+        else if (ch == '#')
+        {
+            return line.substr(0U, i);
+        }
+    }
+    return line;
 }
 
 std::string_view Unquote(std::string_view val) noexcept
@@ -225,7 +249,7 @@ std::string HelpText(std::string_view exe_name)
         "  --save-dir PATH      Folder where memory card files are stored\n"
         "  --card1 PATH         Path to memory card 1 file (.mcr)\n"
         "  --card2 PATH         Path to memory card 2 file (.mcr)\n"
-        "  --game-module PATH   Path to the compiled game module library\n"
+        "  --game-module PATH   Path to the compiled game module library (dynamic builds)\n"
         "  --renderer MODE      Graphics mode: auto, vulkan, opengles, or software\n"
         "  -f, --fullscreen     Start in fullscreen mode (press F11 or Alt+Enter to toggle)\n"
         "  --gpu-debug          Turn on extra graphics diagnostics for troubleshooting\n"
@@ -247,7 +271,7 @@ void ParsePlainConfig(std::string_view text, Config& out)
         const std::size_t nl = text.find('\n', pos);
         std::string_view line = text.substr(pos, nl == std::string_view::npos ? nl : nl - pos);
         pos = nl == std::string_view::npos ? text.size() : nl + 1U;
-        line = line.substr(0, line.find('#'));
+        line = StripComment(line);
         const std::size_t eq = line.find('=');
         if (eq == std::string_view::npos)
         {

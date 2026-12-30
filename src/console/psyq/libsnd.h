@@ -104,7 +104,7 @@ PSYQ_ASSERT_SIZE(VagAtr, VagAtr, 32);
 
 PSYQ_EXTERN_C_BEGIN
 
-#if defined(_MSC_VER) && defined(BOF3_PORT)
+#if defined(_MSC_VER) && defined(BOF3_PORT) && !defined(BOF3_STATIC_GAME_MODULE)
 extern __declspec(dllimport) _SsFCALL SsFCALL;
 #else
 extern _SsFCALL SsFCALL;

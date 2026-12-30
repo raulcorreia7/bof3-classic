@@ -1,11 +1,10 @@
 #include "runtime/game_module_loader.h"
 
 #include "base/os.h"
-
 #include "runtime/game.h"
 #include "runtime/game_module.h"
 
-#include <cstring>
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <optional>

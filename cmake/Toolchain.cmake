@@ -158,7 +158,7 @@ endfunction()
 set(_fast_ld_flag "")
 set(_fast_ld_name "")
 set(_is_release_lto FALSE)
-if(BOF3_LTO AND NOT MINGW AND CMAKE_BUILD_TYPE STREQUAL "Release")
+if(BOF3_LTO AND NOT MINGW AND CMAKE_BUILD_TYPE STREQUAL "Release" AND (NOT MSVC OR BOF3_STATIC_GAME_MODULE))
     set(_is_release_lto TRUE)
 endif()
 if(DEFINED CMAKE_LINKER_TYPE AND NOT "${CMAKE_LINKER_TYPE}" STREQUAL "")
@@ -336,6 +336,22 @@ else()
         $<$<AND:$<CONFIG:Release>,$<COMPILE_LANGUAGE:CXX>>:-fvisibility-inlines-hidden>
     )
 endif()
+
+function(bof3_apply_runtime_link_options target)
+    if(NOT TARGET "${target}" OR MSVC OR APPLE OR ANDROID)
+        return()
+    endif()
+    set(_args -static-libstdc++ -static-libgcc)
+    if(MINGW)
+        # Keep winpthread static regardless of link order and omit GCC runtime archives from the import lib.
+        list(
+            APPEND _args
+            -Wl,--exclude-libs,libwinpthread.a:libpthread.a:libstdc++.a:libgcc.a:libgcc_eh.a
+            "SHELL:-Wl,--push-state,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,--pop-state"
+        )
+    endif()
+    target_link_options("${target}" PRIVATE ${_args})
+endfunction()
 
 function(bof3_enable_hot_opt target)
     if(NOT TARGET "${target}" OR MSVC)

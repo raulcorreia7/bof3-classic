@@ -1,7 +1,6 @@
 #include "runtime/overlay_registry.h"
 
 #include "base/log.h"
-
 #include "runtime/game.h"
 
 #include <algorithm>
@@ -97,8 +96,12 @@ const ProgramImage* OverlayRegistry::Find(std::uint32_t destination, std::uint32
 
 const ProgramImage* OverlayRegistry::Named(const char* name) const
 {
+    if (name == nullptr)
+    {
+        return nullptr;
+    }
     return FindImage([&](const ProgramImage& image)
-                     { return std::string_view(image.name) == name; });
+                     { return image.name != nullptr && std::string_view(image.name) == name; });
 }
 
 void OverlayRegistry::Activate(const ProgramImage& image, bool reset_mutable)

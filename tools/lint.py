@@ -288,6 +288,12 @@ def main(argv: list[str] | None = None) -> int:
     commands: list[dict[str, Any]] = json.loads(
         (resolved / "compile_commands.json").read_text()
     )
+    if any("Unity/unity_" in str(entry.get("file", "")) for entry in commands):
+        print(
+            f"lint: {args.build} uses CMake UNITY_BUILD (use a non-unity preset such as build/linux-x64)",
+            file=sys.stderr,
+        )
+        return 1
     all_sources = _source_files(resolved, commands)
     if not all_sources:
         print(

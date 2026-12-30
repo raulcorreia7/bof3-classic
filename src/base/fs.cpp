@@ -29,6 +29,7 @@
 #else
   #include <stdio.h> // NOLINT(modernize-deprecated-headers)
   #include <sys/types.h>
+  #include <unistd.h>
 #endif
 
 namespace core
@@ -114,10 +115,20 @@ bool WriteAllToPath(const std::filesystem::path& path, std::span<const std::uint
     const bool write_ok =
         data.empty() || std::fwrite(data.data(), 1U, data.size(), file.get()) == data.size();
     const bool flush_ok = std::fflush(file.get()) == 0;
+#if !defined(_WIN32)
+    const bool sync_ok = !write_ok || !flush_ok || ::fsync(::fileno(file.get())) == 0;
+#else
+    constexpr bool sync_ok = true;
+#endif
     const bool close_ok = std::fclose(file.release()) == 0;
     if (!write_ok || !flush_ok)
     {
         SetError(error_out, "write failed for \"" + path.string() + "\"");
+        return false;
+    }
+    if (!sync_ok)
+    {
+        SetError(error_out, "sync failed for \"" + path.string() + "\"");
         return false;
     }
     if (!close_ok)

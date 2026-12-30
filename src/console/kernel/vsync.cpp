@@ -494,7 +494,8 @@ void* EventKernel::InterruptCallback(int irq, CallbackFn cb)
         m_default_vsync_dispatch = false;
     }
     const unsigned bit = 1U << static_cast<unsigned>(irq);
-    m_irq_mask = cb != nullptr ? (m_irq_mask | bit) : (m_irq_mask & ~bit);
+    unsigned& mask = m_callbacks_running ? m_irq_mask : m_irq_saved_mask;
+    mask = cb != nullptr ? (mask | bit) : (mask & ~bit);
     ServicePending();
     return reinterpret_cast<void*>(prev);
 }

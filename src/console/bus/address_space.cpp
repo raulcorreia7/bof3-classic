@@ -88,11 +88,27 @@ std::uint32_t PackStaticAddress(std::uintptr_t addr) noexcept
 
 std::uint8_t* UnpackStaticAddress(std::uint32_t address) noexcept
 {
-    std::uint8_t* const host = &s_static_anchor + (static_cast<std::int64_t>(address) -
-                                                   static_cast<std::int64_t>(kStaticWindowBase));
-    return InImageRange(core::MainExecutableImageRange(), reinterpret_cast<std::uintptr_t>(host))
-               ? host
-               : nullptr;
+    const core::ProcessImageRange img = core::MainExecutableImageRange();
+    const auto anchor = reinterpret_cast<std::uintptr_t>(&s_static_anchor);
+    const auto delta =
+        static_cast<std::int64_t>(address) - static_cast<std::int64_t>(kStaticWindowBase);
+    if (delta < 0)
+    {
+        const auto neg = static_cast<std::uint64_t>(-delta);
+        if (neg > static_cast<std::uint64_t>(anchor))
+        {
+            return nullptr;
+        }
+        const auto host_addr = anchor - static_cast<std::uintptr_t>(neg);
+        return InImageRange(img, host_addr) ? reinterpret_cast<std::uint8_t*>(host_addr) : nullptr;
+    }
+    const auto pos = static_cast<std::uint64_t>(delta);
+    if (pos > static_cast<std::uint64_t>(std::numeric_limits<std::uintptr_t>::max() - anchor))
+    {
+        return nullptr;
+    }
+    const auto host_addr = anchor + static_cast<std::uintptr_t>(pos);
+    return InImageRange(img, host_addr) ? reinterpret_cast<std::uint8_t*>(host_addr) : nullptr;
 }
 
 std::uint8_t* UnpackModuleAddress(std::uint32_t address) noexcept

@@ -963,6 +963,7 @@ void Spu::RenderSimpleVoiceBlock(std::size_t voice, int block, const VoiceBlockC
     v.vol_r.current = p.fixed_vr_val;
     const std::uint32_t step = p.clamped_pitch;
     std::int64_t stuck_cycles = StationarySustainCycles(voice);
+    int stuck_samples = 0;
 
     int i = 0;
     while (i < block && AdvanceToReadyBlock(voice))
@@ -1001,18 +1002,23 @@ void Spu::RenderSimpleVoiceBlock(std::size_t voice, int block, const VoiceBlockC
                 stuck_cycles = StationarySustainCycles(voice);
             }
         }
+        else
+        {
+            stuck_samples += run;
+        }
         i += run;
     }
 
-    if (stuck_cycles > 0 && i > 0)
+    if (stuck_cycles > 0 && stuck_samples > 0)
     {
-        if (v.env_wait > i)
+        if (v.env_wait > stuck_samples)
         {
-            v.env_wait -= i;
+            v.env_wait -= stuck_samples;
         }
         else
         {
-            const std::int64_t left = (static_cast<std::int64_t>(i) - v.env_wait) % stuck_cycles;
+            const std::int64_t left =
+                (static_cast<std::int64_t>(stuck_samples) - v.env_wait) % stuck_cycles;
             v.env_wait = left == 0 ? stuck_cycles : (stuck_cycles - left);
         }
     }

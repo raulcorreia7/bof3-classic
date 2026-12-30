@@ -8,7 +8,7 @@ else
   EXE_EXT :=
   ifeq ($(HOST_OS),Darwin)
     HOST_PRESET := macos-arm64
-    HOST_RELEASE_PRESET := macos-arm64
+    HOST_RELEASE_PRESET := macos-arm64-release
   else
     HOST_PRESET := linux-dev
     HOST_RELEASE_PRESET := linux-x64-release
@@ -26,7 +26,11 @@ JOBS ?= $(if $(BOF3_MAX_JOBS),$(shell [ "$(BOF3_MAX_JOBS)" -lt "$(_HOST_CPUS)" ]
 LOAD_LIMIT ?= $(or $(BOF3_LOAD_LIMIT),$(JOBS))
 NINJA_LOAD := $(if $(filter Windows_NT,$(OS)),,-- -l $(LOAD_LIMIT))
 LINT_JOBS ?=
-override LINT_WORKERS := $(or $(LINT_JOBS),$(HEAVY_JOBS),$(JOBS))
+override LINT_WORKERS := $(or $(LINT_JOBS),$(JOBS))
+HEADERS_PRESET ?= $(if $(filter linux-dev,$(PRESET)),linux-x64,$(PRESET))
+LINT_PRESET ?= $(if $(filter linux-dev,$(PRESET)),linux-x64,$(PRESET))
+LINT_BUILD_DIR := build/$(LINT_PRESET)
+DECOMP_CMAKE_ARG := $(if $(wildcard $(BOF3_DECOMP_DIR)),-DFETCHCONTENT_SOURCE_DIR_DECOMP="$(BOF3_DECOMP_DIR)")
 DISC ?=
 PYTHON ?= $(or $(shell command -v python3 2>/dev/null),$(shell command -v python 2>/dev/null),python3)
 CLANG_FORMAT ?= $(if $(shell command -v clang-format 2>/dev/null),clang-format,uvx --quiet clang-format@23.1.8)
@@ -36,7 +40,6 @@ ANDROID_NDK_VERSION := 30.0.16248370
 ANDROID_NDK_HOME ?= $(if $(wildcard $(ANDROID_HOME)/ndk/$(ANDROID_NDK_VERSION)/build/cmake/android.toolchain.cmake),$(ANDROID_HOME)/ndk/$(ANDROID_NDK_VERSION),$(if $(wildcard /opt/android-ndk/build/cmake/android.toolchain.cmake),/opt/android-ndk,$(ANDROID_HOME)/ndk/$(ANDROID_NDK_VERSION)))
 ANDROID_ABI ?= arm64-v8a
 ANDROID_BUILD_DIR ?= $(if $(filter arm64-v8a,$(ANDROID_ABI)),build/android-arm64,build/android-$(ANDROID_ABI))
-ANDROID_TEST_DIR := build/android-tests
 ANDROID_PYTHON ?= $(PYTHON)
 
 .DEFAULT_GOAL := help
@@ -64,13 +67,20 @@ sync: ## Align the initialized submodules with their recorded commits.
 
 ##@ Build
 $(BUILD_DIR)/build.ninja:
-	cmake --preset $(PRESET) $(CMAKE_ARGS)
+	cmake --preset $(PRESET) $(DECOMP_CMAKE_ARG) $(CMAKE_ARGS)
 
 build: $(BUILD_DIR)/build.ninja ## Build bof3-classic and the game module for PRESET into build/<preset>/bin.
-	cmake --build --preset $(PRESET) --target bof3-classic $(if $(filter android-%,$(PRESET)),,bof3_game_module) $(if $(JOBS),-j $(JOBS)) $(NINJA_LOAD)
+	@targets=""; \
+	if ninja -C "$(BUILD_DIR)" -t query bof3-classic >/dev/null 2>&1; then targets="bof3-classic"; fi; \
+	if ninja -C "$(BUILD_DIR)" -t query bof3_game_module >/dev/null 2>&1; then targets="$$targets bof3_game_module"; fi; \
+	if [ -n "$$targets" ]; then \
+		cmake --build --preset $(PRESET) --target $$targets $(if $(JOBS),-j $(JOBS)) $(NINJA_LOAD); \
+	else \
+		cmake --build --preset $(PRESET) $(if $(JOBS),-j $(JOBS)) $(NINJA_LOAD); \
+	fi
 
 dev: ## Configure (if needed) and build the fast linux-dev preset.
-	@if [ ! -f build/linux-dev/build.ninja ]; then cmake --preset linux-dev $(CMAKE_ARGS); fi
+	@if [ ! -f build/linux-dev/build.ninja ]; then cmake --preset linux-dev $(DECOMP_CMAKE_ARG) $(CMAKE_ARGS); fi
 	cmake --build --preset linux-dev $(if $(JOBS),-j $(JOBS)) $(NINJA_LOAD)
 
 debug: build ## Alias for build (Debug preset).
@@ -78,8 +88,9 @@ debug: build ## Alias for build (Debug preset).
 release: ## Build the optimized game binary for RELEASE_PRESET into build/<release preset>/bin.
 	$(MAKE) build PRESET=$(RELEASE_PRESET)
 
-headers: $(BUILD_DIR)/build.ninja ## Verify interface header sets for PRESET.
-	cmake --build --preset $(PRESET) --target all_verify_interface_header_sets $(if $(JOBS),-j $(JOBS)) $(NINJA_LOAD)
+headers: ## Verify interface header sets for HEADERS_PRESET (defaults to linux-x64 on Linux).
+	@if [ ! -f "build/$(HEADERS_PRESET)/build.ninja" ]; then cmake --preset $(HEADERS_PRESET) $(DECOMP_CMAKE_ARG) $(CMAKE_ARGS); fi
+	cmake --build --preset $(HEADERS_PRESET) --target all_verify_interface_header_sets $(if $(JOBS),-j $(JOBS)) $(NINJA_LOAD)
 
 tests: $(BUILD_DIR)/build.ninja ## Build all test binaries and modules for PRESET into build/<preset>/tests.
 	cmake --build --preset $(PRESET) $(if $(JOBS),-j $(JOBS)) $(NINJA_LOAD)
@@ -96,7 +107,7 @@ test-dev: dev ## Build and run unit tests for linux-dev.
 
 android: ## Build test-signed Classic APK: ANDROID_ABI=arm64-v8a|x86_64.
 	ANDROID_NDK_HOME="$(ANDROID_NDK_HOME)" cmake --preset android-arm64 -B "$(ANDROID_BUILD_DIR)" \
-		-DANDROID_ABI=$(ANDROID_ABI) -DFETCHCONTENT_SOURCE_DIR_DECOMP="$(abspath third_party/bof3-decomp)" \
+		-DANDROID_ABI=$(ANDROID_ABI) $(DECOMP_CMAKE_ARG) \
 		-DBOF3_ANDROID_APP=ON -DPython3_EXECUTABLE="$(ANDROID_PYTHON)" $(CMAKE_ARGS)
 	cmake --build "$(ANDROID_BUILD_DIR)" --target bof3-classic $(if $(JOBS),-j $(JOBS))
 	ANDROID_HOME="$(ANDROID_HOME)" ANDROID_NDK_HOME="$(ANDROID_NDK_HOME)" \
@@ -117,8 +128,9 @@ format: ## Format C/C++ sources; CHECK=1 only verifies.
 format-check: ## Verify C/C++ formatting.
 	$(MAKE) format CHECK=1
 
-lint: $(BUILD_DIR)/build.ninja ## Run clang-tidy on classic C++ sources (excludes decomp and PsyQ).
-	@"$(PYTHON)" tools/lint.py --build "$(BUILD_DIR)" --jobs "$(LINT_WORKERS)"
+lint: ## Run clang-tidy on classic C++ sources (uses non-unity LINT_PRESET).
+	@if [ ! -f "$(LINT_BUILD_DIR)/build.ninja" ]; then cmake --preset $(LINT_PRESET) $(DECOMP_CMAKE_ARG) $(CMAKE_ARGS); fi
+	@"$(PYTHON)" tools/lint.py --build "$(LINT_BUILD_DIR)" --jobs "$(LINT_WORKERS)"
 
 check-fast: ## Fast local checks (format, shaders, arch rules, android-tests, android-java).
 	@$(MAKE) --no-print-directory format-check & p1=$$!; \
@@ -131,7 +143,8 @@ preflight: ## Fast local CI-parity check (check-fast + linux-dev build/test + ch
 	@$(MAKE) --no-print-directory check-fast
 	@$(MAKE) --no-print-directory dev
 	@$(MAKE) --no-print-directory test-dev
-	@"$(PYTHON)" tools/lint.py --build build/linux-dev --changed --jobs "$(LINT_WORKERS)"
+	@if [ ! -f "$(LINT_BUILD_DIR)/build.ninja" ]; then cmake --preset $(LINT_PRESET) $(DECOMP_CMAKE_ARG) $(CMAKE_ARGS); fi
+	@"$(PYTHON)" tools/lint.py --build "$(LINT_BUILD_DIR)" --changed --jobs "$(LINT_WORKERS)"
 
 check: ## Run format check, build, header verification, lint, and tests.
 	$(MAKE) format CHECK=1

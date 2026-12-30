@@ -1,8 +1,10 @@
 set(_machine_sources
-    game_module_loader.cpp
     machine.cpp
     overlay_registry.cpp
 )
+if(NOT BOF3_STATIC_GAME_MODULE)
+    list(APPEND _machine_sources game_module_loader.cpp)
+endif()
 
 set(_machine_headers
     game.h

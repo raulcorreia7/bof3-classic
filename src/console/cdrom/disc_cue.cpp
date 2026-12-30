@@ -189,21 +189,39 @@ std::optional<std::filesystem::path> FirstTrackFile(const std::filesystem::path&
     {
         return std::nullopt;
     }
-    const std::string_view text(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+    std::string_view text(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+    if (text.starts_with("\xEF\xBB\xBF"))
+    {
+        text.remove_prefix(3U);
+    }
     for (const std::string_view line : core::SplitTrimmed(text, '\n'))
     {
-        if (!core::StartsWithIgnoreCaseAscii(line, "FILE "))
+        if (line.size() < 5U || !core::StartsWithIgnoreCaseAscii(line, "FILE") ||
+            (line[4] != ' ' && line[4] != '\t'))
         {
             continue;
         }
-        const std::size_t open = line.find('"');
-        const std::size_t close =
-            open == std::string_view::npos ? std::string_view::npos : line.find('"', open + 1);
-        if (close == std::string_view::npos)
+        const std::string_view rest = core::TrimAscii(line.substr(4U));
+        std::string_view ref;
+        if (rest.starts_with('"'))
         {
-            return std::nullopt;
+            const std::size_t close = rest.find('"', 1U);
+            if (close == std::string_view::npos || close <= 1U)
+            {
+                return std::nullopt;
+            }
+            ref = rest.substr(1U, close - 1U);
         }
-        return cue.parent_path() / line.substr(open + 1, close - open - 1);
+        else
+        {
+            const std::size_t sp = rest.find_first_of(" \t");
+            ref = sp == std::string_view::npos ? rest : rest.substr(0U, sp);
+            if (ref.empty())
+            {
+                return std::nullopt;
+            }
+        }
+        return cue.parent_path() / ref;
     }
     return std::nullopt;
 }

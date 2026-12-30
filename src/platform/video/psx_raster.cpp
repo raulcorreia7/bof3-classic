@@ -618,10 +618,41 @@ void PsxRasterizer::MoveImage(const psx::VideoRect& rect, unsigned int dst_x, un
     const int sy = rect.y & kYMask;
     const int dx = static_cast<int>(dst_x & static_cast<unsigned int>(kXMask));
     const int dy = static_cast<int>(dst_y & static_cast<unsigned int>(kYMask));
-    const bool reverse_y =
-        dy > sy && dy < sy + height && sy + height <= kHeight && dy + height <= kHeight;
+    const int delta_y = (dy - sy) & kYMask;
+    const bool bidirectional_wrap = delta_y > 0 && delta_y < height && height + delta_y > kHeight;
+    const bool reverse_y = delta_y > 0 && delta_y < height && !bidirectional_wrap;
     const bool fast =
         m_check_mask == 0 && m_set_mask == 0 && sx + width <= kWidth && dx + width <= kWidth;
+    if (bidirectional_wrap)
+    {
+        std::vector<Pixel> snapshot(static_cast<std::size_t>(width) *
+                                    static_cast<std::size_t>(height));
+        for (int j = 0; j < height; ++j)
+        {
+            const Pixel* src_row = RowPtr(m_vram.data(), sy + j);
+            Pixel* snap_row =
+                snapshot.data() + (static_cast<std::size_t>(j) * static_cast<std::size_t>(width));
+            for (int i = 0; i < width; ++i)
+            {
+                snap_row[i] = src_row[(sx + i) & kXMask];
+            }
+        }
+        for (int j = 0; j < height; ++j)
+        {
+            const Pixel* snap_row =
+                snapshot.data() + (static_cast<std::size_t>(j) * static_cast<std::size_t>(width));
+            Pixel* dst_row = RowPtr(m_vram.data(), dy + j);
+            for (int i = 0; i < width; ++i)
+            {
+                Pixel& dst = dst_row[(dx + i) & kXMask];
+                if ((dst & m_check_mask) == 0)
+                {
+                    dst = static_cast<Pixel>(snap_row[i] | m_set_mask);
+                }
+            }
+        }
+        return;
+    }
     std::array<Pixel, static_cast<std::size_t>(kWidth)> scratch{};
     for (int j = 0; j < height; ++j)
     {

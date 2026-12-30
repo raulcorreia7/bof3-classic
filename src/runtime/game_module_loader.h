@@ -29,6 +29,11 @@ public:
     [[nodiscard]] static std::optional<LoadedGameModule>
     Load(const std::filesystem::path& path, const GameModuleHost& host, std::string& error_out);
 
+    [[nodiscard]] explicit operator bool() const noexcept
+    {
+        return m_handle != nullptr && m_descriptor.game != nullptr;
+    }
+
     [[nodiscard]] const Game& GameDescriptor() const noexcept { return *m_descriptor.game; }
 
     [[nodiscard]] bool IsLoadingTitle() const noexcept

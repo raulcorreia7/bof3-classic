@@ -116,6 +116,7 @@ if(BOF3_ANDROID_APP OR ZLIB_FOUND)
             android_disc_import_test
             PRIVATE bof3_android_disc ZLIB::ZLIB bof3_warnings
         )
+        bof3_apply_runtime_link_options(android_disc_import_test)
         bof3_reuse_pch(bof3_stl_pch android_disc_import_test)
         add_test(NAME android_disc_import_test COMMAND android_disc_import_test)
     endif()

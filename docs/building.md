@@ -135,8 +135,8 @@ the full commit hash, compiler, and build target. When building outside a Git ch
 
 Run `make presets` or `cmake --list-presets` to see presets for your host (`linux-x64`, `linux-dev`,
 `linux-x64-release`, `linux-x64-steamdeck`, `linux-x64-native`, `linux-x64-asan`, `linux-x64-clang`,
-`windows-x64-mingw`, `windows-x64-mingw-release`, `windows-x64-msvc`, `windows-x64-msvc-release`,
-`macos-arm64`, and `android-arm64`).
+`windows-x64-mingw`, `windows-x64-mingw-linux`, `windows-x64-mingw-release`, `windows-x64-msvc`,
+`windows-x64-msvc-release`, `macos-arm64`, `macos-arm64-release`, and `android-arm64`).
 
 To override any of the four bundled dependency folders at configure time, pass absolute paths:
 

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "console/gpu/video.h"
-
 #include "platform/video/video.h"
 
 #include <chrono>
