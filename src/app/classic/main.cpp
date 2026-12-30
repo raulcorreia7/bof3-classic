@@ -1,21 +1,20 @@
-#include "app/classic/build_info.h"
 #include "app/classic/config.h"
 #include "app/classic/pacer.h"
 #include "base/log.h"
 #include "base/os.h"
 #include "console/cdrom/disc.h"
-#include "console/kernel/vsync.h"
 #include "console/memcard.h"
 
-#include "platform/platform.h"
+#include "platform/sdl_platform.h"
 #include "platform/video/video.h"
 #include "runtime/game.h"
-#include "runtime/game_module.h"
-#include "runtime/game_module_loader.h"
 #include "runtime/machine.h"
 
-#ifdef BOF3_ANDROID_APP
+#if defined(BOF3_ANDROID_APP) || defined(BOF3_STATIC_GAME_MODULE)
   #include "game/descriptor.h"
+#else
+  #include "runtime/game_module.h"
+  #include "runtime/game_module_loader.h"
 #endif
 
 #ifndef BOF3_VERSION
@@ -23,6 +22,7 @@
 #endif
 
 #include <array>
+#include <cstddef>
 #include <cstdio>
 #include <filesystem>
 #include <format>
@@ -40,50 +40,16 @@ namespace
 
 constexpr int kUsageExitCode = 2;
 
-bool EnvEqualsOne(const char* name) noexcept
-{
-    const char* value = core::GetEnv(name);
-    return value != nullptr && std::string_view(value) == "1";
-}
-
-void RunPaced(machine::Machine& machine, host::IPlatform& platform)
-{
-    PacedLoop loop;
-    while (platform.PumpFrame())
-    {
-        const PacedTick tick = loop.BeginTick(platform, psx::IsPalVideoMode());
-        if (tick.paused || tick.vblanks == 0U)
-        {
-            continue;
-        }
-        bool running = true;
-        for (unsigned i = 0U; i < tick.vblanks && running; ++i)
-        {
-            const machine::VBlankStep step = machine.RunVBlank({.port1 = platform.PollPad1()});
-            running = step.running;
-            if (running)
-            {
-                platform.PushAudio(machine.Audio());
-            }
-        }
-        loop.EndTick(platform, tick, true);
-        if (!running)
-        {
-            break;
-        }
-    }
-}
-
 std::unique_ptr<psx::IDiscSource> ResolveDisc(const Options& opt, const Config& cfg,
                                               const std::filesystem::path& exe_dir,
                                               const machine::Game& game)
 {
-    const auto locate =
-        [&](std::span<const std::filesystem::path> paths) -> std::unique_ptr<psx::IDiscSource>
+    const auto locate = [&](std::span<const std::filesystem::path> paths)
     {
         auto disc = psx::LocateDisc(paths, game.boot_exe);
-        return (disc && psx::VerifyDisc(*disc, game.serial, game.boot_exe).ok) ? std::move(disc)
-                                                                               : nullptr;
+        return (disc && psx::VerifyDisc(*disc, game.serial, game.boot_exe).ok)
+                   ? std::move(disc)
+                   : std::unique_ptr<psx::IDiscSource>{};
     };
     if (!opt.disc.empty())
     {
@@ -116,25 +82,20 @@ int RunApp(int argc, char** argv)
         std::fputs(HelpText(exe).c_str(), opt.invalid ? stderr : stdout);
         return opt.invalid ? kUsageExitCode : 0;
     }
-    if (opt.version)
+    if (opt.version || opt.build_info)
     {
-        std::fputs(VersionText().c_str(), stdout);
-        return 0;
-    }
-    if (opt.build_info)
-    {
-        std::fputs(BuildInfoText().c_str(), stdout);
+        std::fputs((opt.version ? VersionText() : BuildInfoText()).c_str(), stdout);
         return 0;
     }
     const std::filesystem::path exe_dir = host::ExecutableDir();
-#ifdef BOF3_ANDROID_APP
+#if defined(BOF3_ANDROID_APP) || defined(BOF3_STATIC_GAME_MODULE)
     const machine::Game& game = bof3::GameDescriptor();
 #else
     const std::filesystem::path module_path =
         machine::LoadedGameModule::ResolvePath(exe_dir, opt.game_module);
-    const machine::GameModuleHost module_host{.host_version = BOF3_VERSION};
     std::string module_error;
-    auto game_module = machine::LoadedGameModule::Load(module_path, module_host, module_error);
+    auto game_module = machine::LoadedGameModule::Load(
+        module_path, machine::GameModuleHost{.host_version = BOF3_VERSION}, module_error);
     if (!game_module)
     {
         std::fprintf(stderr, "bof3-classic: %s\n", module_error.c_str());
@@ -156,11 +117,13 @@ int RunApp(int argc, char** argv)
         return kUsageExitCode;
     }
 
+    const char* gpu_debug_env = core::GetEnv("BOF3_GPU_DEBUG");
     const host::PlatformConfig platform_cfg{
         .title = std::format("{} (Classic)", game.title),
         .renderer = opt.renderer.value_or(cfg.renderer.value_or(host::RendererMode::Auto)),
         .fullscreen = opt.fullscreen || cfg.fullscreen,
-        .gpu_debug = opt.gpu_debug || EnvEqualsOne("BOF3_GPU_DEBUG"),
+        .gpu_debug =
+            opt.gpu_debug || (gpu_debug_env != nullptr && std::string_view(gpu_debug_env) == "1"),
     };
     std::string platform_error;
     auto platform = host::CreateSdlPlatform(platform_cfg, platform_error);
@@ -183,16 +146,19 @@ int RunApp(int argc, char** argv)
             ? opt.save_dir
             : (!cfg.save_dir.empty() ? cfg.save_dir : psx::ResolveSaveDir(cfg_dir));
     psx::ConfigureMemCards(save_dir);
-    if (const auto& card1 = !opt.card1.empty() ? opt.card1 : cfg.card1; !card1.empty())
+    const std::array<const std::filesystem::path*, 2> cards = {
+        !opt.card1.empty() ? &opt.card1 : &cfg.card1,
+        !opt.card2.empty() ? &opt.card2 : &cfg.card2,
+    };
+    for (int slot = 0; slot < 2; ++slot)
     {
-        psx::SetMemCardPath(0, card1);
-    }
-    if (const auto& card2 = !opt.card2.empty() ? opt.card2 : cfg.card2; !card2.empty())
-    {
-        psx::SetMemCardPath(1, card2);
+        if (!cards[static_cast<std::size_t>(slot)]->empty())
+        {
+            psx::SetMemCardPath(slot, *cards[static_cast<std::size_t>(slot)]);
+        }
     }
 
-    RunPaced(*machine, *platform);
+    Session(*machine, *platform).Run();
     machine.reset();
     platform.reset();
     core::Log::Flush();

@@ -2,13 +2,12 @@
 
 #include "console/backend.h"
 #include "console/bus/console.h"
-#include "console/cdrom/cd_xa.h"
+#include "console/cdrom/xa_decoder.h"
 #include "console/kernel/vsync.h"
 #include "console/spu/spu.h"
 
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <libspu.h>
 #include <vector>
 
@@ -135,40 +134,6 @@ static_assert(sizeof(PsyqSpuVoiceAttr) == kPsyqSpuVoiceAttrSize);
 static_assert(sizeof(PsyqSpuCommonAttr) == kPsyqSpuCommonAttrSize);
 static_assert(sizeof(PsyqSpuReverbAttr) == kPsyqSpuReverbAttrSize);
 
-template <typename Dst, typename Src> void CopyVoiceAttr(const Src& src, Dst& dst) noexcept
-{
-    dst.voice = static_cast<decltype(dst.voice)>(src.voice);
-    dst.mask = static_cast<decltype(dst.mask)>(src.mask);
-    dst.volume = src.volume;
-    dst.volmode = src.volmode;
-    dst.volumex = src.volumex;
-    dst.pitch = src.pitch;
-    dst.note = src.note;
-    dst.sample_note = src.sample_note;
-    dst.envx = src.envx;
-    dst.addr = static_cast<decltype(dst.addr)>(src.addr);
-    dst.loop_addr = static_cast<decltype(dst.loop_addr)>(src.loop_addr);
-    dst.a_mode = src.a_mode;
-    dst.s_mode = src.s_mode;
-    dst.r_mode = src.r_mode;
-    dst.ar = src.ar;
-    dst.dr = src.dr;
-    dst.sr = src.sr;
-    dst.rr = src.rr;
-    dst.sl = src.sl;
-    dst.adsr1 = src.adsr1;
-    dst.adsr2 = src.adsr2;
-}
-
-template <typename Dst, typename Src> void CopyReverbAttr(const Src& src, Dst& dst) noexcept
-{
-    dst.mask = static_cast<decltype(dst.mask)>(src.mask);
-    dst.mode = src.mode;
-    dst.depth = src.depth;
-    dst.delay = src.delay;
-    dst.feedback = src.feedback;
-}
-
 }
 
 // NOLINTBEGIN(readability-identifier-naming)
@@ -180,8 +145,29 @@ extern "C"
         {
             return;
         }
-        SpuVoiceAttr native{};
-        CopyVoiceAttr(*arg, native);
+        SpuVoiceAttr native{
+            .voice = arg->voice,
+            .mask = arg->mask,
+            .volume = arg->volume,
+            .volmode = arg->volmode,
+            .volumex = arg->volumex,
+            .pitch = arg->pitch,
+            .note = arg->note,
+            .sample_note = arg->sample_note,
+            .envx = arg->envx,
+            .addr = arg->addr,
+            .loop_addr = arg->loop_addr,
+            .a_mode = arg->a_mode,
+            .s_mode = arg->s_mode,
+            .r_mode = arg->r_mode,
+            .ar = arg->ar,
+            .dr = arg->dr,
+            .sr = arg->sr,
+            .rr = arg->rr,
+            .sl = arg->sl,
+            .adsr1 = arg->adsr1,
+            .adsr2 = arg->adsr2,
+        };
         PsxBackend_SpuSetVoiceAttr(&native);
     }
 
@@ -208,8 +194,13 @@ extern "C"
         {
             return -1;
         }
-        SpuReverbAttr native{};
-        CopyReverbAttr(*attr, native);
+        SpuReverbAttr native{
+            .mask = attr->mask,
+            .mode = attr->mode,
+            .depth = attr->depth,
+            .delay = attr->delay,
+            .feedback = attr->feedback,
+        };
         return static_cast<std::int32_t>(PsxBackend_SpuSetReverbModeParam(&native));
     }
 }

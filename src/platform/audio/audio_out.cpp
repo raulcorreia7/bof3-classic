@@ -13,14 +13,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <utility>
 
 namespace host
 {
 namespace
 {
 constexpr std::uint32_t kAudioSampleRate = 44100U;
-constexpr int kAudioChannels = 2;
-constexpr int kAudioBytesPerFrame = kAudioChannels * static_cast<int>(sizeof(std::int16_t));
+constexpr std::size_t kAudioChannels = 2U;
+constexpr std::size_t kAudioBytesPerFrame = kAudioChannels * sizeof(std::int16_t);
 constexpr float kAudioBytesPerMs =
     (static_cast<float>(kAudioSampleRate) * static_cast<float>(kAudioBytesPerFrame)) / 1000.0F;
 constexpr float kAudioTargetQueueMs = 40.0F;
@@ -29,7 +30,23 @@ constexpr float kAudioDrcDeadbandMs = 4.0F;
 constexpr float kAudioDrcMaxShift = 0.005F;
 constexpr float kAudioDrcAlpha = 0.08F;
 constexpr std::size_t kAudioPrimeFrames = 1764U;
-constexpr std::uint32_t kAudioFadeFrames = 64U;
+constexpr std::size_t kAudioFadeFrames = 64U;
+using AudioFadeBuffer = std::array<std::int16_t, kAudioFadeFrames * kAudioChannels>;
+
+template <typename SampleAt>
+void FillAudioFadeRamp(AudioFadeBuffer& out, std::size_t frame_count, std::size_t start_step,
+                       bool ascending, SampleAt&& sample_at) noexcept
+{
+    for (std::size_t i = 0U; i < frame_count; ++i)
+    {
+        const std::size_t step = ascending ? (start_step + i) : (start_step - i);
+        const float gain = static_cast<float>(step) / static_cast<float>(kAudioFadeFrames);
+        const auto [l, r] = sample_at(i);
+        const std::size_t idx = i * kAudioChannels;
+        out[idx] = static_cast<std::int16_t>(std::lround(l * gain));
+        out[idx + 1U] = static_cast<std::int16_t>(std::lround(r * gain));
+    }
+}
 }
 
 float ComputeAudioRateRatio(float queued_ms, float target_ms) noexcept
@@ -45,8 +62,7 @@ float ComputeAudioRateRatio(float queued_ms, float target_ms) noexcept
     }
     const float excess =
         delta > 0.0F ? (delta - kAudioDrcDeadbandMs) : (delta + kAudioDrcDeadbandMs);
-    const float error = excess / target_ms;
-    return std::clamp(1.0F + (error * kAudioDrcMaxShift), 1.0F - kAudioDrcMaxShift,
+    return std::clamp(1.0F + ((excess / target_ms) * kAudioDrcMaxShift), 1.0F - kAudioDrcMaxShift,
                       1.0F + kAudioDrcMaxShift);
 }
 
@@ -61,10 +77,9 @@ void AudioOut::PrimeSilence() noexcept
     {
         return;
     }
-    const std::array<std::int16_t, kAudioPrimeFrames* static_cast<std::size_t>(kAudioChannels)>
-        silence{};
-    const int byte_count = static_cast<int>(silence.size() * sizeof(std::int16_t));
-    (void)SDL_PutAudioStreamData(m_stream, silence.data(), byte_count);
+    const std::array<std::int16_t, kAudioPrimeFrames * kAudioChannels> silence{};
+    (void)SDL_PutAudioStreamData(m_stream, silence.data(),
+                                 static_cast<int>(silence.size() * sizeof(std::int16_t)));
     m_ewma_queued_ms.store(kAudioTargetQueueMs, std::memory_order_release);
     m_last_queued_ms.store(kAudioTargetQueueMs, std::memory_order_release);
     m_last_drc_ratio.store(1.0F, std::memory_order_release);
@@ -87,7 +102,7 @@ bool AudioOut::Open()
     SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");
     const SDL_AudioSpec src_spec{
         .format = SDL_AUDIO_S16,
-        .channels = kAudioChannels,
+        .channels = static_cast<int>(kAudioChannels),
         .freq = static_cast<int>(kAudioSampleRate),
     };
     m_stream =
@@ -102,7 +117,8 @@ bool AudioOut::Open()
         return false;
     }
     PrimeSilence();
-    m_fade_in_remaining.store(kAudioFadeFrames, std::memory_order_release);
+    m_fade_in_remaining.store(static_cast<std::uint32_t>(kAudioFadeFrames),
+                              std::memory_order_release);
     m_last_l.store(0, std::memory_order_release);
     m_last_r.store(0, std::memory_order_release);
     if (!m_paused.load(std::memory_order_acquire) && !SDL_ResumeAudioStreamDevice(m_stream))
@@ -134,7 +150,7 @@ void AudioOut::PushSamples(std::span<const std::int16_t> stereo_s16)
     {
         return;
     }
-    const std::size_t frames = stereo_s16.size() / static_cast<std::size_t>(kAudioChannels);
+    const std::size_t frames = stereo_s16.size() / kAudioChannels;
     if (frames == 0U)
     {
         return;
@@ -157,45 +173,34 @@ void AudioOut::PushSamples(std::span<const std::int16_t> stereo_s16)
         return;
     }
 
-    const int byte_count = static_cast<int>(frames * static_cast<std::size_t>(kAudioBytesPerFrame));
+    const int byte_count = static_cast<int>(frames * kAudioBytesPerFrame);
     const std::uint32_t fade_rem = m_fade_in_remaining.load(std::memory_order_acquire);
     bool pushed = false;
-    std::int16_t final_l = stereo_s16[(frames - 1U) * static_cast<std::size_t>(kAudioChannels)];
-    std::int16_t final_r =
-        stereo_s16[((frames - 1U) * static_cast<std::size_t>(kAudioChannels)) + 1U];
+    std::int16_t final_l = stereo_s16[(frames - 1U) * kAudioChannels];
+    std::int16_t final_r = stereo_s16[((frames - 1U) * kAudioChannels) + 1U];
 
     if (fade_rem > 0U)
     {
         const std::size_t ramp_frames = std::min<std::size_t>(frames, fade_rem);
-        std::array<std::int16_t, static_cast<std::size_t>(kAudioFadeFrames) *
-                                     static_cast<std::size_t>(kAudioChannels)>
-            ramped{};
-        for (std::size_t i = 0U; i < ramp_frames; ++i)
-        {
-            const std::uint32_t step =
-                (kAudioFadeFrames - fade_rem) + static_cast<std::uint32_t>(i);
-            const float gain = static_cast<float>(step) / static_cast<float>(kAudioFadeFrames);
-            const std::size_t idx = i * static_cast<std::size_t>(kAudioChannels);
-            ramped[idx] =
-                static_cast<std::int16_t>(std::lround(static_cast<float>(stereo_s16[idx]) * gain));
-            ramped[idx + 1U] = static_cast<std::int16_t>(
-                std::lround(static_cast<float>(stereo_s16[idx + 1U]) * gain));
-        }
-        const int ramp_bytes =
-            static_cast<int>(ramp_frames * static_cast<std::size_t>(kAudioBytesPerFrame));
+        AudioFadeBuffer ramped{};
+        FillAudioFadeRamp(ramped, ramp_frames, kAudioFadeFrames - fade_rem, true,
+                          [&](std::size_t i)
+                          {
+                              const std::size_t idx = i * kAudioChannels;
+                              return std::pair{static_cast<float>(stereo_s16[idx]),
+                                               static_cast<float>(stereo_s16[idx + 1U])};
+                          });
+        const int ramp_bytes = static_cast<int>(ramp_frames * kAudioBytesPerFrame);
         pushed = SDL_PutAudioStreamData(m_stream, ramped.data(), ramp_bytes);
         if (pushed && ramp_frames < frames)
         {
-            const int rest_bytes = byte_count - ramp_bytes;
-            pushed = SDL_PutAudioStreamData(
-                m_stream,
-                stereo_s16.data() + (ramp_frames * static_cast<std::size_t>(kAudioChannels)),
-                rest_bytes);
+            pushed =
+                SDL_PutAudioStreamData(m_stream, stereo_s16.data() + (ramp_frames * kAudioChannels),
+                                       byte_count - ramp_bytes);
         }
         else if (pushed)
         {
-            const std::size_t last_idx =
-                (ramp_frames - 1U) * static_cast<std::size_t>(kAudioChannels);
+            const std::size_t last_idx = (ramp_frames - 1U) * kAudioChannels;
             final_l = ramped[last_idx];
             final_r = ramped[last_idx + 1U];
         }
@@ -230,18 +235,9 @@ void AudioOut::SetPaused(bool paused) noexcept
     {
         const auto start_l = static_cast<float>(m_last_l.exchange(0, std::memory_order_acq_rel));
         const auto start_r = static_cast<float>(m_last_r.exchange(0, std::memory_order_acq_rel));
-        std::array<std::int16_t, static_cast<std::size_t>(kAudioFadeFrames) *
-                                     static_cast<std::size_t>(kAudioChannels)>
-            fade_out{};
-        for (std::uint32_t i = 0U; i < kAudioFadeFrames; ++i)
-        {
-            const float gain = static_cast<float>(kAudioFadeFrames - 1U - i) /
-                               static_cast<float>(kAudioFadeFrames);
-            const std::size_t idx =
-                static_cast<std::size_t>(i) * static_cast<std::size_t>(kAudioChannels);
-            fade_out[idx] = static_cast<std::int16_t>(std::lround(start_l * gain));
-            fade_out[idx + 1U] = static_cast<std::int16_t>(std::lround(start_r * gain));
-        }
+        AudioFadeBuffer fade_out{};
+        FillAudioFadeRamp(fade_out, kAudioFadeFrames, kAudioFadeFrames - 1U, false,
+                          [start_l, start_r](std::size_t) { return std::pair{start_l, start_r}; });
         (void)SDL_PutAudioStreamData(m_stream, fade_out.data(),
                                      static_cast<int>(fade_out.size() * sizeof(std::int16_t)));
         (void)SDL_PauseAudioStreamDevice(m_stream);
@@ -250,7 +246,8 @@ void AudioOut::SetPaused(bool paused) noexcept
     {
         (void)SDL_ClearAudioStream(m_stream);
         PrimeSilence();
-        m_fade_in_remaining.store(kAudioFadeFrames, std::memory_order_release);
+        m_fade_in_remaining.store(static_cast<std::uint32_t>(kAudioFadeFrames),
+                                  std::memory_order_release);
         (void)SDL_ResumeAudioStreamDevice(m_stream);
     }
 }

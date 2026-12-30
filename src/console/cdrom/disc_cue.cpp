@@ -125,25 +125,6 @@ public:
         return scratch;
     }
 
-    bool ReadSector(std::uint32_t lba, std::uint8_t* raw) override
-    {
-        if (raw == nullptr)
-        {
-            return false;
-        }
-        const auto view =
-            SectorView(lba, std::span<std::uint8_t, kRawSectorSize>(raw, kRawSectorSize));
-        if (view.empty())
-        {
-            return false;
-        }
-        if (view.data() != raw)
-        {
-            std::memcpy(raw, view.data(), kRawSectorSize);
-        }
-        return true;
-    }
-
     [[nodiscard]] std::filesystem::path Cue() const override { return m_image; }
 
     [[nodiscard]] std::uint32_t TotalSectors() const override { return m_total_sectors; }
@@ -208,7 +189,7 @@ std::optional<std::filesystem::path> FirstTrackFile(const std::filesystem::path&
     {
         return std::nullopt;
     }
-    const std::string text(bytes->begin(), bytes->end());
+    const std::string_view text(reinterpret_cast<const char*>(bytes->data()), bytes->size());
     for (const std::string_view line : core::SplitTrimmed(text, '\n'))
     {
         if (!core::StartsWithIgnoreCaseAscii(line, "FILE "))
@@ -222,7 +203,7 @@ std::optional<std::filesystem::path> FirstTrackFile(const std::filesystem::path&
         {
             return std::nullopt;
         }
-        return cue.parent_path() / std::string(line.substr(open + 1, close - open - 1));
+        return cue.parent_path() / line.substr(open + 1, close - open - 1);
     }
     return std::nullopt;
 }

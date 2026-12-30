@@ -48,8 +48,7 @@ bool OnBoot(psx::IDiscSource& disc, machine::OverlayRegistry& overlays)
     psx::ClearResidentRegions();
     for (const machine::StateRegion& region : NativeStateRegions())
     {
-        psx::RegisterResidentRegion(static_cast<std::uint8_t*>(region.ResolvedPtr()),
-                                    region.ResolvedSize());
+        psx::RegisterResidentRegion(static_cast<std::uint8_t*>(region.ptr), region.size);
     }
     NativeResetAll();
     overlays.SetSlotHooks(NativeSlotHooks());

@@ -125,16 +125,6 @@ std::span<const std::uint8_t> MemoryArenas::Region(ArenaId id) const noexcept
     return {SlabData() + (desc.ps1_base - kArenaRangeBase), desc.size};
 }
 
-std::span<std::uint8_t> MemoryArenas::Scratchpad() noexcept
-{
-    return {ScratchpadData(), kArenaScratchpadBytes};
-}
-
-std::span<const std::uint8_t> MemoryArenas::Scratchpad() const noexcept
-{
-    return {ScratchpadData(), kArenaScratchpadBytes};
-}
-
 std::uint8_t* MemoryArenas::Resolve(std::uint32_t ps1_addr) noexcept
 {
     return const_cast<std::uint8_t*>(std::as_const(*this).Resolve(ps1_addr));

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -31,13 +32,26 @@ public:
 
     virtual std::optional<DiscFile> Find(std::string_view path) = 0;
 
-    virtual bool ReadSector(std::uint32_t lba, std::uint8_t* raw) = 0;
-
     virtual std::span<const std::uint8_t>
-    SectorView(std::uint32_t lba, std::span<std::uint8_t, kRawSectorSize> scratch)
+    SectorView(std::uint32_t lba, std::span<std::uint8_t, kRawSectorSize> scratch) = 0;
+
+    virtual bool ReadSector(std::uint32_t lba, std::uint8_t* raw)
     {
-        return ReadSector(lba, scratch.data()) ? std::span<const std::uint8_t>(scratch)
-                                               : std::span<const std::uint8_t>{};
+        if (raw == nullptr)
+        {
+            return false;
+        }
+        const auto view =
+            SectorView(lba, std::span<std::uint8_t, kRawSectorSize>(raw, kRawSectorSize));
+        if (view.size() < kRawSectorSize)
+        {
+            return false;
+        }
+        if (view.data() != raw)
+        {
+            std::memcpy(raw, view.data(), kRawSectorSize);
+        }
+        return true;
     }
 
     virtual void BindSlotLbas(std::span<const std::uint32_t>) {}

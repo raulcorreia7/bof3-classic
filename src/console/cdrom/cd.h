@@ -6,8 +6,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <span>
-#include <vector>
 
 namespace psx
 {
@@ -47,16 +45,6 @@ public:
 
     void DetachDisc() noexcept { m_source = nullptr; }
 
-    void SetSyncCallback(CallbackFn cb) noexcept { m_cbsync = cb; }
-
-    void SetReadyCallback(CallbackFn cb) noexcept { m_cbready = cb; }
-
-    [[nodiscard]] CallbackFn SyncCallback() const noexcept { return m_cbsync; }
-
-    [[nodiscard]] CallbackFn ReadyCallback() const noexcept { return m_cbready; }
-
-    [[nodiscard]] CdLocation Pos() const noexcept { return m_pos; }
-
     void SyncFromPsyqGlobals() noexcept;
     void SyncToPsyqGlobals() const noexcept;
     void InitInterrupts() noexcept;
@@ -71,13 +59,9 @@ public:
     int SetVolume(const CdAtvVolume& volume) const;
     void DeliverSectors(bool is_pal = false);
 
-    [[nodiscard]] bool IsReading() const noexcept { return m_reading || m_read_remaining > 0; }
-
     [[nodiscard]] std::uint32_t HeadLba() const noexcept { return m_head_lba; }
 
     void SetHeadLba(std::uint32_t lba) noexcept { m_head_lba = lba; }
-
-    [[nodiscard]] bool MotorRunning() const noexcept { return m_motor; }
 
     [[nodiscard]] std::uint64_t PendingCommandCycles() const noexcept
     {
@@ -85,8 +69,6 @@ public:
     }
 
     void CompletePendingCommandNow();
-
-    [[nodiscard]] std::uint64_t ReadDelayCycles() const noexcept { return m_read_delay_cycles; }
 
     [[nodiscard]] static std::uint64_t SeekCycles(std::uint32_t from_lba,
                                                   std::uint32_t to_lba) noexcept;

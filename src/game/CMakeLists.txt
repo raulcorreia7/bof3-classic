@@ -52,7 +52,7 @@ add_library(bof3_code STATIC $<TARGET_OBJECTS:bof3_native_bindings> $<TARGET_OBJ
 set_target_properties(bof3_code PROPERTIES LINKER_LANGUAGE CXX POSITION_INDEPENDENT_CODE ON INTERPROCEDURAL_OPTIMIZATION OFF INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF UNITY_BUILD OFF)
 set_target_properties(bof3_game bof3_native_bindings bof3_native_runtime native_game native_slots PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-if(NOT BOF3_ANDROID_APP)
+if(BOF3_PLATFORM_SDL AND NOT BOF3_STATIC_GAME_MODULE)
     add_library(bof3_game_module SHARED module_entry.cpp)
     bof3_enable_release_lto(bof3_game_module)
     set_target_properties(bof3_game_module PROPERTIES OUTPUT_NAME "game" PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin" LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
@@ -76,11 +76,11 @@ if(NOT BOF3_ANDROID_APP)
         endif()
         target_link_options(bof3_game_module PRIVATE ${_mod_link})
     endif()
-else()
+elseif(BOF3_STATIC_GAME_MODULE AND TARGET bof3-classic)
     target_link_libraries(bof3-classic PRIVATE bof3_game bof3_code)
 endif()
 
-if(BUILD_TESTING AND NOT BOF3_ANDROID_APP)
+if(BUILD_TESTING AND BOF3_PLATFORM_SDL AND NOT BOF3_STATIC_GAME_MODULE)
     add_test(NAME classic_game_module_runtime_test COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/runtime/game_module_runtime_test.py"
         --engine "$<TARGET_FILE:bof3-classic>" --module "$<TARGET_FILE:bof3_game_module>" --bad-abi "$<TARGET_FILE:classic_bad_abi_module>")
     set_tests_properties(classic_game_module_runtime_test PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy")

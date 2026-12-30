@@ -3,6 +3,7 @@
 #include "console/kernel/vsync.h"
 
 #include "platform/platform.h"
+#include "runtime/machine.h"
 
 #include <algorithm>
 #include <chrono>
@@ -108,6 +109,66 @@ private:
     bool m_first_frame = true;
     std::int64_t m_accum_ns = 0;
     std::int64_t m_prev_ns = 0;
+};
+
+class Session
+{
+public:
+    Session(machine::Machine& machine, host::IPlatform& platform) noexcept
+        : m_machine(machine), m_platform(platform)
+    {
+    }
+
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+
+    machine::VBlankStep StepVBlank(bool present = true, bool flush = true)
+    {
+        const machine::VBlankStep step = m_machine.RunVBlank({.port1 = m_platform.PollPad1()});
+        if (step.running)
+        {
+            m_platform.PushAudio(m_machine.Audio());
+        }
+        if (present)
+        {
+            m_platform.Present(flush);
+        }
+        return step;
+    }
+
+    bool Tick(std::int64_t now_ns = PacedLoop::NowNs())
+    {
+        if (!m_platform.PumpFrame())
+        {
+            return false;
+        }
+        const PacedTick tick = m_loop.BeginTick(m_platform, psx::IsPalVideoMode(), now_ns);
+        if (tick.paused || tick.vblanks == 0U)
+        {
+            return true;
+        }
+        bool running = true;
+        for (unsigned i = 0U; i < tick.vblanks && running; ++i)
+        {
+            running = StepVBlank(false).running;
+        }
+        m_loop.EndTick(m_platform, tick, true);
+        return running;
+    }
+
+    void Run()
+    {
+        while (Tick())
+        {
+        }
+    }
+
+    void ResetClock() noexcept { m_loop.ResetClock(); }
+
+private:
+    machine::Machine& m_machine;
+    host::IPlatform& m_platform;
+    PacedLoop m_loop;
 };
 
 }

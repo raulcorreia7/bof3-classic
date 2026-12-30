@@ -1,14 +1,41 @@
 #include "app/classic/config.h"
 
+#include "app/classic/build_info_git.h"
 #include "base/fs.h"
 #include "base/strings.h"
 
 #include "platform/video/video.h"
 
+#ifndef BOF3_VERSION
+  #define BOF3_VERSION "0.0.0"
+#endif
+
+#ifndef BOF3_GIT_COMMIT
+  #define BOF3_GIT_COMMIT "unknown"
+#endif
+
+#ifndef BOF3_GIT_COMMIT_FULL
+  #define BOF3_GIT_COMMIT_FULL "unknown"
+#endif
+
+#ifndef BOF3_BUILD_TYPE
+  #define BOF3_BUILD_TYPE "unknown"
+#endif
+
+#ifndef BOF3_COMPILER
+  #define BOF3_COMPILER "unknown"
+#endif
+
+#ifndef BOF3_BUILD_TARGET
+  #define BOF3_BUILD_TARGET "unknown"
+#endif
+
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <filesystem>
 #include <format>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -32,6 +59,12 @@ struct PathFlag
     std::filesystem::path Options::* field;
 };
 
+struct CfgPathField
+{
+    std::string_view key;
+    std::filesystem::path Config::* field;
+};
+
 constexpr std::array<BoolFlag, 5> kBoolFlags = {{
     {"--help", "-h", &Options::help},
     {"--version", "-v", &Options::version},
@@ -48,12 +81,6 @@ constexpr std::array<PathFlag, 6> kPathFlags = {{
     {"--card2", &Options::card2},
     {"--game-module", &Options::game_module},
 }};
-
-struct CfgPathField
-{
-    std::string_view key;
-    std::filesystem::path Config::* field;
-};
 
 constexpr std::array<CfgPathField, 4> kCfgPaths = {{
     {"disc", &Config::disc},
@@ -79,10 +106,7 @@ bool MatchValue(std::span<char*> args, std::size_t& idx, std::string_view flag,
     if (arg.size() > flag.size() && arg.starts_with(flag) && arg[flag.size()] == '=')
     {
         value = arg.substr(flag.size() + 1U);
-        if (value.empty())
-        {
-            invalid = true;
-        }
+        invalid = invalid || value.empty();
         return true;
     }
     return false;
@@ -95,51 +119,48 @@ std::string_view Unquote(std::string_view val) noexcept
     return quoted ? val.substr(1U, val.size() - 2U) : val;
 }
 
-void ApplyBool(std::string_view raw, bool& out)
+void ApplyBool(std::string_view raw, bool& out) noexcept
 {
-    const std::string v = core::LowerAscii(raw);
-    if (v == "1" || v == "true" || v == "yes" || v == "on")
+    const auto eq = [raw](std::string_view token) noexcept
+    { return core::EqualsIgnoreCaseAscii(raw, token); };
+    if (std::ranges::any_of(std::array{"1", "true", "yes", "on"}, eq))
     {
         out = true;
     }
-    else if (v == "0" || v == "false" || v == "no" || v == "off")
+    else if (std::ranges::any_of(std::array{"0", "false", "no", "off"}, eq))
     {
         out = false;
     }
 }
 
-void ApplyConfigEntry(std::string_view key, std::string_view val, Config& out)
-{
-    for (const CfgPathField& entry : kCfgPaths)
-    {
-        if (key == entry.key)
-        {
-            out.*(entry.field) = Unquote(val);
-            return;
-        }
-    }
-    if (key == "renderer")
-    {
-        host::RendererMode mode = host::RendererMode::Auto;
-        if (host::ParseRendererMode(Unquote(val), mode))
-        {
-            out.renderer = mode;
-        }
-    }
-    else if (key == "fullscreen")
-    {
-        ApplyBool(val, out.fullscreen);
-    }
 }
 
-void ReadConfigFile(const std::filesystem::path& path, Config& out)
+const BuildInfo& GetBuildInfo() noexcept
 {
-    if (const auto bytes = core::ReadFileBytes(path))
-    {
-        ParsePlainConfig({reinterpret_cast<const char*>(bytes->data()), bytes->size()}, out);
-    }
+    static constexpr BuildInfo kInfo{
+        .version = BOF3_VERSION,
+        .git_commit = BOF3_GIT_COMMIT,
+        .git_commit_full = BOF3_GIT_COMMIT_FULL,
+        .build_type = BOF3_BUILD_TYPE,
+        .compiler = BOF3_COMPILER,
+        .target = BOF3_BUILD_TARGET,
+    };
+    return kInfo;
 }
 
+std::string VersionText(std::string_view command)
+{
+    const BuildInfo& build = GetBuildInfo();
+    return std::format("{} {} ({} {})\n", command, build.version, build.git_commit,
+                       build.build_type);
+}
+
+std::string BuildInfoText(std::string_view command)
+{
+    const BuildInfo& build = GetBuildInfo();
+    return std::format("{} {}\nCommit: {}\nBuild type: {}\nCompiler: {}\nTarget: {}\n", command,
+                       build.version, build.git_commit_full, build.build_type, build.compiler,
+                       build.target);
 }
 
 Options ParseOptions(int argc, char** argv)
@@ -149,35 +170,24 @@ Options ParseOptions(int argc, char** argv)
     for (std::size_t i = 1U; i < args.size(); ++i)
     {
         const std::string_view arg(args[i]);
-        bool handled = false;
-        for (const BoolFlag& flag : kBoolFlags)
+        if (const auto it = std::ranges::find_if(
+                kBoolFlags, [arg](const BoolFlag& f)
+                { return arg == f.long_name || (!f.short_name.empty() && arg == f.short_name); });
+            it != kBoolFlags.end())
         {
-            if (arg == flag.long_name || (!flag.short_name.empty() && arg == flag.short_name))
-            {
-                opt.*(flag.field) = true;
-                handled = true;
-                break;
-            }
-        }
-        if (handled)
-        {
+            opt.*(it->field) = true;
             continue;
         }
         std::string_view value;
-        for (const PathFlag& flag : kPathFlags)
+        if (const auto it =
+                std::ranges::find_if(kPathFlags, [&](const PathFlag& f)
+                                     { return MatchValue(args, i, f.name, value, opt.invalid); });
+            it != kPathFlags.end())
         {
-            if (MatchValue(args, i, flag.name, value, opt.invalid))
+            if (!value.empty())
             {
-                if (!value.empty())
-                {
-                    opt.*(flag.field) = value;
-                }
-                handled = true;
-                break;
+                opt.*(it->field) = value;
             }
-        }
-        if (handled)
-        {
             continue;
         }
         if (MatchValue(args, i, "--renderer", value, opt.invalid))
@@ -239,10 +249,30 @@ void ParsePlainConfig(std::string_view text, Config& out)
         pos = nl == std::string_view::npos ? text.size() : nl + 1U;
         line = line.substr(0, line.find('#'));
         const std::size_t eq = line.find('=');
-        if (eq != std::string_view::npos)
+        if (eq == std::string_view::npos)
         {
-            ApplyConfigEntry(core::LowerAscii(core::TrimAscii(line.substr(0, eq))),
-                             core::TrimAscii(line.substr(eq + 1U)), out);
+            continue;
+        }
+        const std::string_view key = core::TrimAscii(line.substr(0, eq));
+        const std::string_view val = core::TrimAscii(line.substr(eq + 1U));
+        if (const auto it =
+                std::ranges::find_if(kCfgPaths, [key](const CfgPathField& e)
+                                     { return core::EqualsIgnoreCaseAscii(key, e.key); });
+            it != kCfgPaths.end())
+        {
+            out.*(it->field) = Unquote(val);
+        }
+        else if (core::EqualsIgnoreCaseAscii(key, "renderer"))
+        {
+            host::RendererMode mode = host::RendererMode::Auto;
+            if (host::ParseRendererMode(Unquote(val), mode))
+            {
+                out.renderer = mode;
+            }
+        }
+        else if (core::EqualsIgnoreCaseAscii(key, "fullscreen"))
+        {
+            ApplyBool(val, out.fullscreen);
         }
     }
 }
@@ -251,20 +281,23 @@ Config LoadConfig(const std::filesystem::path& exe_dir, const std::filesystem::p
                   const std::filesystem::path& explicit_path)
 {
     Config cfg;
-    if (!explicit_path.empty())
+    std::filesystem::path path = explicit_path;
+    if (path.empty())
     {
-        ReadConfigFile(explicit_path, cfg);
-        return cfg;
-    }
-    std::error_code ec;
-    for (const auto& dir : {exe_dir, cfg_dir})
-    {
-        const std::filesystem::path candidate = dir / "classic.cfg";
-        if (!dir.empty() && std::filesystem::is_regular_file(candidate, ec))
+        std::error_code ec;
+        for (const auto& dir : {exe_dir, cfg_dir})
         {
-            ReadConfigFile(candidate, cfg);
-            break;
+            const std::filesystem::path candidate = dir / "classic.cfg";
+            if (!dir.empty() && std::filesystem::is_regular_file(candidate, ec))
+            {
+                path = candidate;
+                break;
+            }
         }
+    }
+    if (const auto bytes = !path.empty() ? core::ReadFileBytes(path) : std::nullopt)
+    {
+        ParsePlainConfig({reinterpret_cast<const char*>(bytes->data()), bytes->size()}, cfg);
     }
     return cfg;
 }

@@ -18,7 +18,8 @@
 #include <windows.h>
 #include <psapi.h>
 // clang-format on
-#elif defined(__linux__)
+#elif defined(__linux__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) || \
+    defined(__DragonFly__)
   #include <link.h>
 #elif defined(__APPLE__) && defined(__MACH__)
   #include <mach-o/dyld.h>
@@ -29,7 +30,8 @@ namespace core
 {
 namespace
 {
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) ||   \
+    defined(__DragonFly__)
 struct ModuleSearch
 {
     std::uintptr_t target_address = 0U;
@@ -50,9 +52,9 @@ int FindModuleCallback(dl_phdr_info* info, [[maybe_unused]] std::size_t size, vo
     bool has_load = false;
     bool contains_target = out->target_address == 0U;
     const auto bias = static_cast<std::uintptr_t>(info->dlpi_addr);
-    for (ElfW(Half) i = 0; i < info->dlpi_phnum; ++i)
+    for (decltype(info->dlpi_phnum) i = 0; i < info->dlpi_phnum; ++i)
     {
-        const ElfW(Phdr) & ph = info->dlpi_phdr[i];
+        const auto& ph = info->dlpi_phdr[i];
         if (ph.p_type != PT_LOAD)
         {
             continue;
@@ -81,7 +83,8 @@ int FindModuleCallback(dl_phdr_info* info, [[maybe_unused]] std::size_t size, vo
 
 ProcessImageRange ComputeImageRange(const void* address) noexcept
 {
-#if defined(__linux__)
+#if defined(__linux__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) ||   \
+    defined(__DragonFly__)
     ModuleSearch search{.target_address = reinterpret_cast<std::uintptr_t>(address)};
     dl_iterate_phdr(&FindModuleCallback, &search);
     if (search.found && search.module_base < search.module_end)
@@ -108,6 +111,17 @@ ProcessImageRange ComputeImageRange(const void* address) noexcept
         return {.begin = base, .end = base + static_cast<std::uintptr_t>(mod.SizeOfImage)};
     }
 #elif defined(__APPLE__) && defined(__MACH__)
+  #if defined(__LP64__)
+    using MachHeader = mach_header_64;
+    using SegmentCommand = segment_command_64;
+    constexpr std::uint32_t kMachMagic = MH_MAGIC_64;
+    constexpr std::uint32_t kLcSegment = LC_SEGMENT_64;
+  #else
+    using MachHeader = mach_header;
+    using SegmentCommand = segment_command;
+    constexpr std::uint32_t kMachMagic = MH_MAGIC;
+    constexpr std::uint32_t kLcSegment = LC_SEGMENT;
+  #endif
     const std::uint32_t count = _dyld_image_count();
     const auto target = reinterpret_cast<std::uintptr_t>(address);
     for (std::uint32_t idx = 0U; idx < count; ++idx)
@@ -116,8 +130,8 @@ ProcessImageRange ComputeImageRange(const void* address) noexcept
         {
             break;
         }
-        const auto* header = reinterpret_cast<const mach_header_64*>(_dyld_get_image_header(idx));
-        if (header == nullptr || header->magic != MH_MAGIC_64)
+        const auto* header = reinterpret_cast<const MachHeader*>(_dyld_get_image_header(idx));
+        if (header == nullptr || header->magic != kMachMagic)
         {
             continue;
         }
@@ -128,9 +142,9 @@ ProcessImageRange ComputeImageRange(const void* address) noexcept
         bool contains_target = address == nullptr;
         for (std::uint32_t i = 0U; i < header->ncmds; ++i)
         {
-            if (cmd->cmd == LC_SEGMENT_64)
+            if (cmd->cmd == kLcSegment)
             {
-                const auto* seg = reinterpret_cast<const segment_command_64*>(cmd);
+                const auto* seg = reinterpret_cast<const SegmentCommand*>(cmd);
                 if (seg->vmsize > 0U && std::string_view(seg->segname) != "__PAGEZERO")
                 {
                     const auto seg_begin = slide + static_cast<std::uintptr_t>(seg->vmaddr);

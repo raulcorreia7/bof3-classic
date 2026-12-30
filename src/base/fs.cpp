@@ -1,5 +1,7 @@
 #include "base/fs.h"
 
+#include "base/log.h"
+
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -7,9 +9,11 @@
 #include <filesystem>
 #include <format>
 #include <limits>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -41,6 +45,21 @@ void SetError(std::string* error_out, std::string message)
 }
 
 std::atomic<std::uint64_t> s_atomic_tmp_seq{0U};
+std::mutex s_log_mutex;
+
+const char* LevelTag(LogLevel level) noexcept
+{
+    switch (level)
+    {
+    case LogLevel::Error:
+        return "ERROR";
+    case LogLevel::Warn:
+        return "WARN ";
+    case LogLevel::Info:
+        return "INFO ";
+    }
+    return "INFO ";
+}
 
 bool EnsureParentDir(const std::filesystem::path& file_path, std::string* error_out)
 {
@@ -197,6 +216,19 @@ bool WriteFileAtomic(const std::filesystem::path& file_path, std::span<const std
         return false;
     }
     return true;
+}
+
+void Log::Write(LogLevel level, std::string_view category, std::string_view message)
+{
+    const std::scoped_lock lock(s_log_mutex);
+    std::fprintf(stderr, "[%s] %-7.*s %.*s\n", LevelTag(level), static_cast<int>(category.size()),
+                 category.data(), static_cast<int>(message.size()), message.data());
+}
+
+void Log::Flush()
+{
+    const std::scoped_lock lock(s_log_mutex);
+    std::fflush(stderr);
 }
 
 }

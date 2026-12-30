@@ -44,7 +44,6 @@ bool ConsumeAlready(auto* ev) noexcept
 
 void ArmCounter(auto& c, std::uint32_t now_us) noexcept
 {
-    c.last_us = now_us;
     c.next_us = now_us + c.period_us;
     c.frac_acc = 0;
 }
@@ -254,7 +253,6 @@ void EventKernel::ServiceSingleTimer(std::size_t idx, std::uint32_t now)
     }
     while (static_cast<std::int32_t>(now - c.next_us) >= 0)
     {
-        c.last_us = c.next_us;
         c.next_us += c.period_us;
         c.frac_acc += c.period_frac;
         if (c.frac_acc >= c.clock_hz)

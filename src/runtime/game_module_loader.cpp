@@ -21,7 +21,7 @@
     #define NOMINMAX
   #endif
   #include <windows.h>
-#else
+#elif defined(__unix__) || defined(__APPLE__)
   #include <dlfcn.h>
 #endif
 
@@ -52,7 +52,7 @@ void* OpenNativeLibrary(const std::filesystem::path& path, std::string& error_ou
         error_out = std::format("LoadLibraryW failed (error {})", GetLastError());
     }
     return handle;
-#else
+#elif defined(__unix__) || defined(__APPLE__)
     void* const handle = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
     if (handle == nullptr)
     {
@@ -60,6 +60,10 @@ void* OpenNativeLibrary(const std::filesystem::path& path, std::string& error_ou
         error_out = err != nullptr ? err : "dlopen failed";
     }
     return handle;
+#else
+    (void)path;
+    error_out = "dynamic module loading is not supported on this platform";
+    return nullptr;
 #endif
 }
 
@@ -72,7 +76,9 @@ GameModuleInitFn FindNativeInitSymbol(void* handle, const char* symbol, std::str
         error_out = std::format("GetProcAddress failed (error {})", GetLastError());
         return nullptr;
     }
-#else
+    static_assert(sizeof(GameModuleInitFn) == sizeof(raw));
+    return reinterpret_cast<GameModuleInitFn>(reinterpret_cast<std::uintptr_t>(raw));
+#elif defined(__unix__) || defined(__APPLE__)
     (void)dlerror();
     void* const raw = dlsym(handle, symbol);
     if (raw == nullptr)
@@ -81,9 +87,14 @@ GameModuleInitFn FindNativeInitSymbol(void* handle, const char* symbol, std::str
         error_out = err != nullptr ? err : "symbol not found";
         return nullptr;
     }
-#endif
     static_assert(sizeof(GameModuleInitFn) == sizeof(raw));
     return reinterpret_cast<GameModuleInitFn>(reinterpret_cast<std::uintptr_t>(raw));
+#else
+    (void)handle;
+    (void)symbol;
+    error_out = "dynamic module loading is not supported on this platform";
+    return nullptr;
+#endif
 }
 
 void CloseNativeLibrary(void* handle) noexcept
@@ -94,8 +105,10 @@ void CloseNativeLibrary(void* handle) noexcept
     }
 #if defined(_WIN32)
     FreeLibrary(static_cast<HMODULE>(handle));
-#else
+#elif defined(__unix__) || defined(__APPLE__)
     (void)dlclose(handle);
+#else
+    (void)handle;
 #endif
 }
 

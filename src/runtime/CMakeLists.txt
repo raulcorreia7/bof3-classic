@@ -25,7 +25,7 @@ target_link_libraries(
     PUBLIC bof3_psx bof3_core
     PRIVATE bof3_warnings
 )
-if(UNIX)
+if(UNIX AND NOT BOF3_STATIC_GAME_MODULE)
     target_link_libraries(bof3_machine PRIVATE ${CMAKE_DL_LIBS})
 endif()
 target_include_directories(bof3_machine PUBLIC "${PROJECT_SOURCE_DIR}/src")

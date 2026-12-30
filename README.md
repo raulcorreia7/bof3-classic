@@ -171,8 +171,8 @@ make check-fast
 
 - [Building Classic](docs/building.md): Linux, Windows (MSYS2 and Visual Studio), macOS, and
   Android build steps.
-- [Porting guide](docs/porting.md): architecture layers, `IPlatform` seam, pure C++23 rasterizer,
-  and renderers.
+- [Porting guide](docs/porting.md): two-method `IGenericPort` seam, `classic::Session`, zero-SDL3
+  `bof3_raster` builds, `IPlatform`, and built-in renderers.
 - [CI runners](docs/ci.md): GitHub Actions workflows, self-hosted runners, and release checks.
 - [Contributing](CONTRIBUTING.md): branches, worktrees, and engineering rules.
 - [Agent guide](AGENTS.md): repository boundaries and workflow notes.

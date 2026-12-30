@@ -1,5 +1,6 @@
 #include "console/bus/address_space.h"
 
+#include "base/endian.h"
 #include "base/os.h"
 #include "console/bus/arena.h"
 
@@ -7,7 +8,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <limits>
 #include <span>
 
@@ -24,6 +24,7 @@ constexpr std::uint32_t kModuleWindowSize = 0x08000000U;
 constexpr std::uint32_t kStaticWindowBase = 0x30000000U;
 constexpr std::uint32_t kStaticWindowHalf = 0x08000000U;
 constexpr std::uint64_t kGpuTagTermAddr = 0x00FFFFFFFFFFFFFFULL;
+[[maybe_unused]] constexpr std::uint64_t kGpuTagGuestBit = 0x0000000100000000ULL;
 
 alignas(kGuestRamAlign) std::uint8_t s_static_anchor = 0U;
 
@@ -228,7 +229,14 @@ std::uint64_t EncodeGpuTagAddress(const void* host) noexcept
         return kGpuTagTermAddr;
     }
     const std::uint32_t guest = PackableGuestAddress(host);
-    return guest != 0U ? static_cast<std::uint64_t>(guest) : masked;
+    if constexpr (sizeof(std::uintptr_t) > 4U)
+    {
+        return guest != 0U ? static_cast<std::uint64_t>(guest) : masked;
+    }
+    else
+    {
+        return guest != 0U ? (kGpuTagGuestBit | static_cast<std::uint64_t>(guest)) : masked;
+    }
 }
 
 void* DecodeGpuTagAddress(std::uint64_t addr) noexcept
@@ -238,11 +246,26 @@ void* DecodeGpuTagAddress(std::uint64_t addr) noexcept
     {
         return nullptr;
     }
-    if ((masked >> 32U) == 0ULL)
+    if constexpr (sizeof(std::uintptr_t) > 4U)
     {
-        if (std::uint8_t* host = HostPointer(static_cast<std::uint32_t>(masked)); host != nullptr)
+        if ((masked >> 32U) == 0ULL)
         {
-            return host;
+            if (std::uint8_t* host = HostPointer(static_cast<std::uint32_t>(masked));
+                host != nullptr)
+            {
+                return host;
+            }
+        }
+    }
+    else
+    {
+        if ((masked & kGpuTagGuestBit) != 0ULL)
+        {
+            if (std::uint8_t* host = HostPointer(static_cast<std::uint32_t>(masked));
+                host != nullptr)
+            {
+                return host;
+            }
         }
     }
     return reinterpret_cast<void*>(static_cast<std::uintptr_t>(masked));
@@ -258,7 +281,7 @@ void SeedKernelRam()
     constexpr std::uint32_t kTcbTable = 0x8000E000U;
     if (std::uint8_t* const dst = HostPointer(0x80000110U); dst != nullptr)
     {
-        std::memcpy(dst, &kTcbTable, sizeof(kTcbTable));
+        core::WriteLe32(dst, kTcbTable);
     }
 }
 

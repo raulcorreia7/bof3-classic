@@ -10,7 +10,6 @@ set(_psx_sources
     bus/address_space.cpp
     bus/arena.cpp
     cdrom/cd.cpp
-    cdrom/cd_xa.cpp
     cdrom/xa_decoder.cpp
     bus/console.cpp
     cdrom/disc.cpp
@@ -18,6 +17,12 @@ set(_psx_sources
     cdrom/disc_tree.cpp
     memcard.cpp
     spu/spu.cpp
+    spu/audio.cpp
+    gpu/gpu.cpp
+    kernel/kernel.cpp
+    cdrom/movie.cpp
+    kernel/psyq_ext.cpp
+    kernel/vsync.cpp
 )
 
 set(_psx_headers
@@ -25,7 +30,6 @@ set(_psx_headers
     bus/arena.h
     cdrom/bcd.h
     cdrom/cd.h
-    cdrom/cd_xa.h
     cdrom/xa_decoder.h
     bus/console.h
     cdrom/disc.h
@@ -38,16 +42,6 @@ set(_psx_headers
     cdrom/movie.h
     kernel/psyq_ext.h
     gpu/video.h
-)
-
-list(
-    APPEND _psx_sources
-    spu/audio.cpp
-    gpu/gpu.cpp
-    kernel/kernel.cpp
-    cdrom/movie.cpp
-    kernel/psyq_ext.cpp
-    kernel/vsync.cpp
 )
 
 add_library(bof3_psx STATIC ${_psx_sources})
