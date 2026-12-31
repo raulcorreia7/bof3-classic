@@ -962,6 +962,40 @@ void TestHotAddedPadsOpenOnePerPoll()
 }
 #endif
 
+void TestVectorNormalReturnsSqAndNormalizes()
+{
+    VECTOR zero{0, 0, 0, 0};
+    VECTOR out{1, 2, 3, 0};
+    CHECK(VectorNormal(&zero, &out) == 0);
+    CHECK(out.vx == 0 && out.vy == 0 && out.vz == 0);
+
+    VECTOR axis{0x100, 0, 0, 0};
+    const int32_t axis_sq = VectorNormal(&axis, &out);
+    CHECK(axis_sq == 0x10000);
+    CHECK(SquareRoot0(axis_sq) == 0x100);
+    CHECK(out.vx == 0x1000 && out.vy == 0 && out.vz == 0);
+
+    VECTOR diag{30, 40, 0, 0};
+    const int32_t diag_sq = VectorNormal(&diag, &out);
+    CHECK(diag_sq == 2500);
+    CHECK(SquareRoot0(diag_sq) >= 49 && SquareRoot0(diag_sq) <= 50);
+    CHECK(out.vx >= 2450 && out.vx <= 2465);
+    CHECK(out.vy >= 3270 && out.vy <= 3285);
+    CHECK(out.vz == 0);
+
+    // Aliased in-place normalization matching area103_13.c:148 (VectorNormal(&from, &from)).
+    VECTOR aliased{-0x300, 0x400, 0, 0};
+    const int32_t aliased_sq = VectorNormal(&aliased, &aliased);
+    CHECK(aliased_sq == 0x190000);
+    CHECK(SquareRoot0(aliased_sq) >= 0x4FC && SquareRoot0(aliased_sq) <= 0x500);
+    CHECK(aliased.vx == -2457 && aliased.vy == 3276 && aliased.vz == 0);
+
+    VECTOR vec3d{100, 200, -300, 0};
+    const int32_t vec3d_sq = VectorNormal(&vec3d, &out);
+    CHECK(vec3d_sq == 140000);
+    CHECK(out.vx == 1097 && out.vy == 2194 && out.vz == -3292);
+}
+
 }
 }
 
@@ -1006,6 +1040,7 @@ int main(int argc, char** argv)
     CHECK(csqrt(0) == 0);
     CHECK(csqrt(4096) == 4096);
     CHECK(csqrt(16384) == 8192);
+    classic::test::TestVectorNormalReturnsSqAndNormalizes();
     const int code = classic::test::g_failures == 0 ? 0 : 1;
     if (code == 0)
     {
