@@ -244,6 +244,19 @@ std::size_t FileMaxBytes(std::span<const std::uint8_t> data, int first_slot, std
                                  CollectBlockChain(data, first_slot, chain) * kMemCardBlockSize);
 }
 
+std::uint32_t BlockStateForIndex(std::size_t index, std::size_t blocks)
+{
+    if (index == 0)
+    {
+        return kBlockStateInUseFirst;
+    }
+    if (index + 1 == blocks)
+    {
+        return kBlockStateInUseLast;
+    }
+    return kBlockStateInUseMid;
+}
+
 int AllocateFile(std::span<std::uint8_t> data, bool& dirty, std::string_view name,
                  std::size_t blocks)
 {
@@ -257,7 +270,8 @@ int AllocateFile(std::span<std::uint8_t> data, bool& dirty, std::string_view nam
     {
         if ((core::ReadLe32(FramePtr(data, slot + 1)) & kBlockStateMask) == kBlockStateFree)
         {
-            free_slots[found++] = static_cast<int>(slot);
+            free_slots[found] = static_cast<int>(slot);
+            ++found;
         }
     }
     if (found < blocks)
@@ -268,15 +282,14 @@ int AllocateFile(std::span<std::uint8_t> data, bool& dirty, std::string_view nam
     {
         const auto slot = static_cast<std::size_t>(free_slots[i]);
         std::memset(data.data() + ((slot + 1) * kMemCardBlockSize), 0, kMemCardBlockSize);
-        const std::uint32_t state =
-            i == 0 ? kBlockStateInUseFirst
-                   : (i + 1 == blocks ? kBlockStateInUseLast : kBlockStateInUseMid);
+        const std::uint32_t state = BlockStateForIndex(i, blocks);
         const std::uint16_t next =
             i + 1 == blocks ? kNextBlockEnd : static_cast<std::uint16_t>(free_slots[i + 1]);
-        WriteDirFrame(FramePtr(data, slot + 1), state,
-                      i == 0 ? static_cast<std::uint32_t>(blocks * kMemCardBlockSize) : 0U, next,
-                      i == 0 ? name.substr(0, std::min(name.size(), kDirNameCapacity))
-                             : std::string_view{});
+        const std::uint32_t file_size =
+            i == 0 ? static_cast<std::uint32_t>(blocks * kMemCardBlockSize) : 0U;
+        const std::string_view entry_name =
+            i == 0 ? name.substr(0, std::min(name.size(), kDirNameCapacity)) : std::string_view{};
+        WriteDirFrame(FramePtr(data, slot + 1), state, file_size, next, entry_name);
     }
     dirty = true;
     return free_slots[0];
