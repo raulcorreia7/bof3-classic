@@ -79,11 +79,14 @@ jobs:
             libxss-dev libxtst-dev libasound2-dev libwayland-dev libxkbcommon-dev wayland-protocols
           echo "CC=gcc-15" >> "$GITHUB_ENV"
           echo "CXX=g++-15" >> "$GITHUB_ENV"
+      - name: Setup uv for pinned clang-format (GitHub-hosted fallback)
+        if: runner.environment != 'self-hosted'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
       - name: Check formatting, shaders, Android tests and architecture rules
         run: |
-          if command -v clang-format >/dev/null 2>&1; then
-            make format-check
-          fi
+          make format-check
           python3 tools/build_shaders.py --output src/platform/video/psx_spv.h --check
           make android-test
           if command -v ripwire >/dev/null 2>&1; then
