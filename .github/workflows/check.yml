@@ -88,15 +88,27 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
+      - name: Install pinned ripwire (GitHub-hosted fallback)
+        if: runner.environment != 'self-hosted'
+        run: |
+          if command -v ripwire >/dev/null 2>&1; then exit 0; fi
+          BIN="$HOME/.local/bin"
+          mkdir -p "$BIN"
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL -o "$tmp/ripwire.tar.gz" \
+            https://github.com/redhat-et/ripwire/releases/download/v0.7.2/ripwire-0.7.2-linux-x64.tar.gz
+          echo "21c024cedf6131c5407b3f1868d81cfee2efb2c1114a587092cee4dc119a6183  $tmp/ripwire.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp/ripwire.tar.gz" -C "$tmp"
+          install -m 755 "$(find "$tmp" -type f -name ripwire -print -quit)" "$BIN/ripwire"
+          echo "$BIN" >> "$GITHUB_PATH"
       - name: Check formatting, shaders, Android tests and architecture rules
         run: |
           make format-check
           python3 tools/build_shaders.py --output src/platform/video/psx_spv.h --check
           make android-test
-          if command -v ripwire >/dev/null 2>&1; then
-            ripwire . --arch=arch_rules.txt
-            ripwire . --quality-delta
-          fi
+          ripwire . --arch=arch_rules.txt
+          ripwire . --quality-delta
       - name: Build, verify headers and test
         run: |
           make headers PRESET=linux-x64 JOBS="$(nproc)" LOAD_LIMIT="$(nproc)"
