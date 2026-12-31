@@ -110,7 +110,8 @@ void OuterProduct0(VECTOR* v0, VECTOR* v1, VECTOR* v2);
 void OuterProduct12(VECTOR* v0, VECTOR* v1, VECTOR* v2);
 psx_long_t SquareRoot0(psx_long_t a);
 psx_long_t SquareRoot12(psx_long_t a);
-int32_t VectorNormal(VECTOR* v0, VECTOR* v1);
+int32_t Psyq_VectorNormal(VECTOR* v0, VECTOR* v1);
+#define VectorNormal Psyq_VectorNormal
 psx_long_t VectorNormalS(VECTOR* v0, SVECTOR* v1);
 psx_long_t VectorNormalSS(SVECTOR* v0, SVECTOR* v1);
 

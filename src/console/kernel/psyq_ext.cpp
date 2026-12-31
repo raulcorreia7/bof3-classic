@@ -195,5 +195,15 @@ extern "C"
     {
         return static_cast<int32_t>(SquareRoot12(a));
     }
+
+    int32_t Psyq_VectorNormal(VECTOR* v0, VECTOR* v1)
+    {
+        SVECTOR out{};
+        const auto sq = VectorNormalS(v0, &out);
+        v1->vx = out.vx;
+        v1->vy = out.vy;
+        v1->vz = out.vz;
+        return static_cast<int32_t>(sq);
+    }
 }
 // NOLINTEND(bugprone-reserved-identifier,readability-identifier-naming)
