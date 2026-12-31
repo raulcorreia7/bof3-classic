@@ -70,8 +70,7 @@
 - Shift left with the narrowest local gates: run `make format CHECK=1`, `make check-fast`,
   and `make preflight` before pushing; run `make check` for parity, header, lint, and test
   coverage. Report verification caveats honestly and keep CI aligned with these commands.
-- Group related edits into one consolidated pull request. Route visual, UI, and
-  adversarial QA through Astra.
+- Group related edits into one consolidated pull request. Use independent visual and adversarial QA.
 - Public privacy boundary: never commit or name game data, disc images, extracted assets,
   local filesystem paths, home directories, retail disc paths, or private repositories and
   runner names. Author commits naturally as the repository owner with no AI co-author
