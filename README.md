@@ -22,7 +22,10 @@ game files. Bring your own disc.
 
 [Latest release](https://github.com/raulcorreia7/bof3-classic/releases/latest) ·
 [Quick start](#quick-start) · [Controls](#controls) · [Graphics](#graphics) ·
-[Options](#options-and-classiccfg) · [Saves](#saves) · [Developers](#developers)
+[Options](#options-and-classiccfg) · [Saves](#saves) · [Developers](#developers) ·
+[Previews](https://raulcorreia7.github.io/bof3-previews/)
+
+[![Breath of Fire III Classic gameplay preview](docs/assets/youtube-classic.webp)](https://www.youtube.com/watch?v=rrq7uiPPyJs)
 
 ## Quick start
 
@@ -44,11 +47,10 @@ game files. Bring your own disc.
 You can also double-click the executable or place your disc files in the same folder (or a `disc`
 subfolder) so Classic finds them automatically.
 
-## Video
+## Video and previews
 
-[![Breath of Fire 3 - Classic video thumbnail](docs/assets/youtube-classic.jpg)](https://www.youtube.com/watch?v=rrq7uiPPyJs)
-
-Watch [Breath of Fire 3 - Classic](https://www.youtube.com/watch?v=rrq7uiPPyJs) on YouTube.
+Watch [Breath of Fire 3 - Classic](https://www.youtube.com/watch?v=rrq7uiPPyJs) on YouTube. Browse
+more captures in [bof3-previews](https://raulcorreia7.github.io/bof3-previews/).
 
 ## Controls
 
@@ -158,7 +160,8 @@ user preferences folder.
 
 ## Developers
 
-Build and test from the repository root with Make and CMake presets:
+A fresh clone builds and checks with the Make targets below; it needs no files outside the
+repository. Build and test from the repository root with Make and CMake presets:
 
 ```sh
 make setup
