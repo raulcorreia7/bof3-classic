@@ -47,3 +47,13 @@ Classic is the native 1:1 PlayStation port. Work in a topic branch and Git workt
   `>= 1280x720` `+faststart` H.264/AAC MP4 clips (`<= 3.5 MB`) with authentic captured game audio
   only (never synthetic audio; `-an` only if genuinely silent) plus lossless WebP stills and
   2x crops, HTTP-200 raw URLs, and zero redundant GIFs.
+
+## Previewing changes and PR previews
+
+Run `make run DISC=<cue>` for a local Classic session, or follow the canonical fleet flow with
+`make preview` or `bof3 studio`. Visual PR evidence lives in
+[bof3-previews](https://raulcorreia7.github.io/bof3-previews/) as pure data (`site.json`,
+`public/previews/catalog.json`, and track manifests for share, Open Graph, and reproduction)
+with zero code edits. CI publishes a PR preview summary and artifact; run
+`make preview-pr PR=<N>` to reproduce that bundle locally. Keep previews free of retail data,
+disc images, private repository names, runner names, and local paths.
