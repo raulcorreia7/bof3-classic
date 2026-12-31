@@ -72,6 +72,38 @@ std::unique_ptr<psx::IDiscSource> ResolveDisc(const Options& opt, const Config& 
     return !picked.empty() ? locate(std::span(&picked, 1U)) : nullptr;
 }
 
+std::filesystem::path ResolveSaveDirectory(const Options& opt, const Config& cfg,
+                                           const std::filesystem::path& cfg_dir)
+{
+    if (!opt.save_dir.empty())
+    {
+        return opt.save_dir;
+    }
+    if (!cfg.save_dir.empty())
+    {
+        return cfg.save_dir;
+    }
+    return psx::ResolveSaveDir(cfg_dir);
+}
+
+void ConfigureSessionMemCards(const Options& opt, const Config& cfg,
+                              const std::filesystem::path& cfg_dir)
+{
+    psx::ConfigureMemCards(ResolveSaveDirectory(opt, cfg, cfg_dir));
+    const std::array<const std::filesystem::path*, 2> cards = {
+        !opt.card1.empty() ? &opt.card1 : &cfg.card1,
+        !opt.card2.empty() ? &opt.card2 : &cfg.card2,
+    };
+    for (int slot = 0; slot < 2; ++slot)
+    {
+        const auto* card_path = cards[static_cast<std::size_t>(slot)];
+        if (!card_path->empty())
+        {
+            psx::SetMemCardPath(slot, *card_path);
+        }
+    }
+}
+
 int RunApp(int argc, char** argv)
 {
     const Options opt = ParseOptions(argc, argv);
@@ -140,23 +172,7 @@ int RunApp(int argc, char** argv)
         return 1;
     }
 
-    const std::filesystem::path save_dir =
-        !opt.save_dir.empty()
-            ? opt.save_dir
-            : (!cfg.save_dir.empty() ? cfg.save_dir : psx::ResolveSaveDir(cfg_dir));
-    psx::ConfigureMemCards(save_dir);
-    const std::array<const std::filesystem::path*, 2> cards = {
-        !opt.card1.empty() ? &opt.card1 : &cfg.card1,
-        !opt.card2.empty() ? &opt.card2 : &cfg.card2,
-    };
-    for (int slot = 0; slot < 2; ++slot)
-    {
-        if (!cards[static_cast<std::size_t>(slot)]->empty())
-        {
-            psx::SetMemCardPath(slot, *cards[static_cast<std::size_t>(slot)]);
-        }
-    }
-
+    ConfigureSessionMemCards(opt, cfg, cfg_dir);
     Session(*machine, *platform).Run();
     machine.reset();
     platform.reset();

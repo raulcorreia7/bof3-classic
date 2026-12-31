@@ -660,10 +660,12 @@ public:
         m_vram_1x = make_tex(SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
         m_vram_sample = make_tex(SDL_GPU_TEXTUREUSAGE_SAMPLER);
         SDL_GPUSamplerCreateInfo sinfo{};
-        sinfo.min_filter = sinfo.mag_filter = SDL_GPU_FILTER_NEAREST;
+        sinfo.min_filter = SDL_GPU_FILTER_NEAREST;
+        sinfo.mag_filter = SDL_GPU_FILTER_NEAREST;
         sinfo.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-        sinfo.address_mode_u = sinfo.address_mode_v = sinfo.address_mode_w =
-            SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        sinfo.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        sinfo.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        sinfo.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
         sinfo.max_anisotropy = 1.0F;
         m_sampler.Reset(dev, SDL_CreateGPUSampler(dev, &sinfo));
         m_vbuf = make_buf(SDL_GPU_BUFFERUSAGE_VERTEX, kVbufRingBytes);
@@ -1075,229 +1077,27 @@ public:
         }
         const auto code = static_cast<std::uint8_t>((packets[0] >> 24U) & 0xFFU);
         const bool textured = (code & 0x04U) != 0U;
-        const bool gouraud = (code & 0x10U) != 0U;
-        const bool semi = (code & 0x02U) != 0U;
-        const bool shade = (code & 1U) == 0U || !textured;
-        int at = 1;
-
-        if ((code & 0x60U) == 0x20U)
+        const PrimFlags flags{
+            .code = code,
+            .textured = textured,
+            .gouraud = (code & 0x10U) != 0U,
+            .semi = (code & 0x02U) != 0U,
+            .shade = (code & 1U) == 0U || !textured,
+        };
+        const auto kind = static_cast<std::uint8_t>(code & 0x60U);
+        if (kind == 0x20U)
         {
-            const bool quad = (code & 0x08U) != 0U;
-            const std::size_t n_verts = quad ? 4U : 3U;
-            std::array<GpuVertex, 4> verts{};
-            std::uint16_t clut = 0U;
-            std::uint32_t color_word = packets[0];
-            for (std::size_t i = 0U; i < n_verts && at < max_len; ++i)
-            {
-                SetVertexColor(verts[i], color_word, shade, semi);
-                const std::uint32_t xy = packets[at++];
-                verts[i].x = static_cast<std::int16_t>(core::SignExtend<11U>(xy));
-                verts[i].y = static_cast<std::int16_t>(core::SignExtend<11U>(xy >> 16U));
-                if (textured && at < max_len)
-                {
-                    const std::uint32_t uv = packets[at++];
-                    verts[i].u = static_cast<std::int16_t>(uv & 0xFFU);
-                    verts[i].v = static_cast<std::int16_t>((uv >> 8U) & 0xFFU);
-                    if (i == 0U)
-                    {
-                        clut = static_cast<std::uint16_t>(uv >> 16U);
-                    }
-                    else if (i == 1U)
-                    {
-                        m_cur_tpage = static_cast<std::uint16_t>((uv >> 16U) & kTpageMask);
-                    }
-                }
-                if (gouraud && i + 1U < n_verts && at < max_len)
-                {
-                    color_word = packets[at++];
-                }
-            }
-            const auto [u_min, u_max] = ComputeAxisUv(verts, n_verts, &GpuVertex::u, &GpuVertex::x,
-                                                      textured && (m_cur_twin & 0xFFU) == 0xFFU);
-            const auto [v_min, v_max] =
-                ComputeAxisUv(verts, n_verts, &GpuVertex::v, &GpuVertex::y,
-                              textured && ((m_cur_twin >> 8U) & 0xFFU) == 0xFFU);
-            const auto packed_tpage = static_cast<std::uint16_t>(
-                (m_cur_tpage & kTpageMask) | (textured ? 0U : kTpageNoTextureBit) |
-                kTpagePolygonBit |
-                ((shade && (gouraud || textured) && m_dither_flag) ? kTpageDitherBit : 0U));
-            for (std::size_t i = 0U; i < n_verts; ++i)
-            {
-                verts[i].clut = clut;
-                verts[i].tpage = packed_tpage;
-                verts[i].twin = m_cur_twin;
-                verts[i].u_min = u_min;
-                verts[i].v_min = v_min;
-                verts[i].u_max = u_max;
-                verts[i].v_max = v_max;
-            }
-            const bool t0 = ValidTriangleSpan(verts[0], verts[1], verts[2]);
-            const bool t1 = quad && ValidTriangleSpan(verts[2], verts[1], verts[3]);
-            const std::uint16_t* idx = kQuadIdx.data() + (t0 ? 0U : 3U);
-            const std::size_t n_idx = (t0 ? 3U : 0U) + (t1 ? 3U : 0U);
-            const SDL_Rect box =
-                n_idx != 0U ? ClipVertexBounds(verts.data(), n_verts) : SDL_Rect{0, 0, 0, 0};
-            if (box.w > 0 && box.h > 0)
-            {
-                FlushForHazard(textured, semi, m_cur_tpage, clut, box, n_verts, n_idx);
-                AppendVertices(verts.data(), n_verts, idx, n_idx, textured, semi, box, m_cur_tpage,
-                               clut);
-            }
-            return at;
+            return PushPolygon(packets, max_len, flags);
         }
-
-        if ((code & 0x60U) == 0x40U)
+        if (kind == 0x40U)
         {
-            struct Pt
-            {
-                int x = 0;
-                int y = 0;
-                std::uint32_t color = 0U;
-            };
-
-            const int raw_pts = static_cast<int>((static_cast<unsigned>(code) >> 2U) & 3U) + 1;
-            const int points = std::max(2, raw_pts);
-            std::array<Pt, 4> pts{};
-            std::uint32_t color = packets[0];
-            std::size_t parsed = 0U;
-            for (int i = 0; i < points && at < max_len; ++i)
-            {
-                const std::uint32_t xy = packets[at++];
-                pts[parsed++] = {core::SignExtend<11U>(xy), core::SignExtend<11U>(xy >> 16U),
-                                 color};
-                if (gouraud && i + 1 < points && at < max_len)
-                {
-                    color = packets[at++];
-                }
-            }
-            if (raw_pts != 1 && at < max_len)
-            {
-                ++at;
-            }
-            GpuVertex tmpl{.tpage = static_cast<std::uint16_t>(
-                               (m_cur_tpage & kTpageMask) | kTpageNoTextureBit |
-                               (m_dither_flag ? kTpageDitherBit : 0U)),
-                           .twin = m_cur_twin};
-            const auto emit = [&](int qx0, int qy0, int qx1, int qy1, std::uint32_t col)
-            {
-                SetVertexColor(tmpl, col, true, semi);
-                EmitQuad({.x0 = qx0, .y0 = qy0, .x1 = qx1, .y1 = qy1, .tmpl = tmpl, .semi = semi});
-            };
-            for (std::size_t s = 0U; s + 1U < parsed; ++s)
-            {
-                const auto [x0, y0, c0] = pts[s];
-                const auto [x1, y1, c1] = pts[s + 1U];
-                const int dx = x1 - x0;
-                const int dy = y1 - y0;
-                if (std::abs(dx) >= kVramWidth || std::abs(dy) >= kVramHeight)
-                {
-                    continue;
-                }
-                const SDL_Rect raw{std::min(x0, x1) + m_draw_offset_x,
-                                   std::min(y0, y1) + m_draw_offset_y, std::abs(dx) + 1,
-                                   std::abs(dy) + 1};
-                SDL_Rect seg_box{};
-                if (!SDL_GetRectIntersection(&raw, &m_scissor, &seg_box))
-                {
-                    continue;
-                }
-                FlushForHazard(false, semi, m_cur_tpage, 0U, seg_box, 4U, 6U);
-                const int steps = std::max(std::abs(dx), std::abs(dy));
-                if (steps == 0)
-                {
-                    emit(x0, y0, x0 + 1, y0 + 1, c0);
-                    continue;
-                }
-                LineDda dda = LineDda::Create(x0, y0, dx, dy, steps);
-                if ((c0 & 0x00FFFFFFU) == (c1 & 0x00FFFFFFU))
-                {
-                    const bool horiz = std::abs(dx) >= std::abs(dy);
-                    auto [rx0, ry0] = dda.Pos();
-                    auto [rx1, ry1] = dda.Pos();
-                    const auto flush_run = [&]()
-                    {
-                        emit(std::min(rx0, rx1), std::min(ry0, ry1), std::max(rx0, rx1) + 1,
-                             std::max(ry0, ry1) + 1, c0);
-                    };
-                    for (int i = 1; i <= steps; ++i)
-                    {
-                        dda.Advance();
-                        const auto [cx, cy] = dda.Pos();
-                        if (horiz ? (cy == ry0) : (cx == rx0))
-                        {
-                            rx1 = cx;
-                            ry1 = cy;
-                            continue;
-                        }
-                        flush_run();
-                        rx0 = rx1 = cx;
-                        ry0 = ry1 = cy;
-                    }
-                    flush_run();
-                }
-                else
-                {
-                    for (int i = 0; i <= steps; ++i, dda.Advance())
-                    {
-                        const auto [cx, cy] = dda.Pos();
-                        emit(cx, cy, cx + 1, cy + 1, LerpLineColor(c0, c1, i, steps));
-                    }
-                }
-            }
-            return at;
+            return PushLine(packets, max_len, flags);
         }
-
-        if ((code & 0x60U) == 0x60U && at < max_len)
+        if (kind == 0x60U && max_len > 1)
         {
-            const std::uint32_t xy = packets[at++];
-            const int x = core::SignExtend<11U>(xy);
-            const int y = core::SignExtend<11U>(xy >> 16U);
-            int tu = 0;
-            int tv = 0;
-            std::uint16_t clut = 0U;
-            if (textured && at < max_len)
-            {
-                const std::uint32_t uv = packets[at++];
-                tu = static_cast<int>(uv & 0xFFU);
-                tv = static_cast<int>((uv >> 8U) & 0xFFU);
-                clut = static_cast<std::uint16_t>(uv >> 16U);
-            }
-            static constexpr std::array<int, 4> kTileSizes = {0, 1, 8, 16};
-            int w = kTileSizes[(static_cast<unsigned>(code) >> 3U) & 3U];
-            int h = w;
-            if (w == 0 && at < max_len)
-            {
-                const std::uint32_t wh = packets[at++];
-                w = static_cast<int>(wh & 0x3FFU);
-                h = static_cast<int>((wh >> 16U) & 0x1FFU);
-            }
-            if (w > 0 && h > 0)
-            {
-                GpuVertex tmpl{
-                    .clut = clut,
-                    .tpage = static_cast<std::uint16_t>((m_cur_tpage & kTpageMask) |
-                                                        (textured ? 0U : kTpageNoTextureBit)),
-                    .twin = m_cur_twin,
-                    .u_min = static_cast<std::int16_t>(m_tex_flip_x ? (tu - w + 1) : tu),
-                    .v_min = static_cast<std::int16_t>(m_tex_flip_y ? (tv - h + 1) : tv),
-                    .u_max = static_cast<std::int16_t>(m_tex_flip_x ? tu : (tu + w - 1)),
-                    .v_max = static_cast<std::int16_t>(m_tex_flip_y ? tv : (tv + h - 1))};
-                SetVertexColor(tmpl, packets[0], shade, semi);
-                EmitQuad({.x0 = x,
-                          .y0 = y,
-                          .x1 = x + w,
-                          .y1 = y + h,
-                          .u0 = m_tex_flip_x ? (tu + 1) : tu,
-                          .v0 = m_tex_flip_y ? (tv + 1) : tv,
-                          .u1 = m_tex_flip_x ? (tu + 1 - w) : (tu + w),
-                          .v1 = m_tex_flip_y ? (tv + 1 - h) : (tv + h),
-                          .tmpl = tmpl,
-                          .textured = textured,
-                          .semi = semi,
-                          .check_hazard = true});
-            }
+            return PushRect(packets, max_len, flags);
         }
-        return at;
+        return 1;
     }
 
     void FlushBuffer() override { FlushBatch(false); }
@@ -1305,6 +1105,267 @@ public:
     [[nodiscard]] psx::FrameInfo GetFrameInfo() const override { return m_frame; }
 
 private:
+    struct PrimFlags
+    {
+        std::uint8_t code = 0U;
+        bool textured = false;
+        bool gouraud = false;
+        bool semi = false;
+        bool shade = false;
+    };
+
+    struct LinePoint
+    {
+        int x = 0;
+        int y = 0;
+        std::uint32_t color = 0U;
+    };
+
+    int PushPolygon(const std::uint32_t* packets, int max_len, const PrimFlags& flags)
+    {
+        const bool quad = (flags.code & 0x08U) != 0U;
+        const std::size_t n_verts = quad ? 4U : 3U;
+        std::array<GpuVertex, 4> verts{};
+        std::uint16_t clut = 0U;
+        std::uint32_t color_word = packets[0];
+        int at = 1;
+        for (std::size_t i = 0U; i < n_verts && at < max_len; ++i)
+        {
+            SetVertexColor(verts[i], color_word, flags.shade, flags.semi);
+            const std::uint32_t xy = packets[at];
+            ++at;
+            verts[i].x = static_cast<std::int16_t>(core::SignExtend<11U>(xy));
+            verts[i].y = static_cast<std::int16_t>(core::SignExtend<11U>(xy >> 16U));
+            if (flags.textured && at < max_len)
+            {
+                const std::uint32_t uv = packets[at];
+                ++at;
+                verts[i].u = static_cast<std::int16_t>(uv & 0xFFU);
+                verts[i].v = static_cast<std::int16_t>((uv >> 8U) & 0xFFU);
+                if (i == 0U)
+                {
+                    clut = static_cast<std::uint16_t>(uv >> 16U);
+                }
+                else if (i == 1U)
+                {
+                    m_cur_tpage = static_cast<std::uint16_t>((uv >> 16U) & kTpageMask);
+                }
+            }
+            if (flags.gouraud && i + 1U < n_verts && at < max_len)
+            {
+                color_word = packets[at];
+                ++at;
+            }
+        }
+        SubmitPolygon(verts, n_verts, quad, clut, flags);
+        return at;
+    }
+
+    void SubmitPolygon(std::array<GpuVertex, 4>& verts, std::size_t n_verts, bool quad,
+                       std::uint16_t clut, const PrimFlags& flags)
+    {
+        const auto [u_min, u_max] = ComputeAxisUv(verts, n_verts, &GpuVertex::u, &GpuVertex::x,
+                                                  flags.textured && (m_cur_twin & 0xFFU) == 0xFFU);
+        const auto [v_min, v_max] =
+            ComputeAxisUv(verts, n_verts, &GpuVertex::v, &GpuVertex::y,
+                          flags.textured && ((m_cur_twin >> 8U) & 0xFFU) == 0xFFU);
+        const bool dither = flags.shade && (flags.gouraud || flags.textured) && m_dither_flag;
+        const auto packed_tpage = static_cast<std::uint16_t>(
+            (m_cur_tpage & kTpageMask) | (flags.textured ? 0U : kTpageNoTextureBit) |
+            kTpagePolygonBit | (dither ? kTpageDitherBit : 0U));
+        for (std::size_t i = 0U; i < n_verts; ++i)
+        {
+            verts[i].clut = clut;
+            verts[i].tpage = packed_tpage;
+            verts[i].twin = m_cur_twin;
+            verts[i].u_min = u_min;
+            verts[i].v_min = v_min;
+            verts[i].u_max = u_max;
+            verts[i].v_max = v_max;
+        }
+        const bool t0 = ValidTriangleSpan(verts[0], verts[1], verts[2]);
+        const bool t1 = quad && ValidTriangleSpan(verts[2], verts[1], verts[3]);
+        const std::uint16_t* idx = kQuadIdx.data() + (t0 ? 0U : 3U);
+        const std::size_t n_idx = (t0 ? 3U : 0U) + (t1 ? 3U : 0U);
+        const SDL_Rect box =
+            n_idx != 0U ? ClipVertexBounds(verts.data(), n_verts) : SDL_Rect{0, 0, 0, 0};
+        if (box.w > 0 && box.h > 0)
+        {
+            FlushForHazard(flags.textured, flags.semi, m_cur_tpage, clut, box, n_verts, n_idx);
+            AppendVertices(verts.data(), n_verts, idx, n_idx, flags.textured, flags.semi, box,
+                           m_cur_tpage, clut);
+        }
+    }
+
+    void EmitFlatLineSegment(LineDda& dda, int steps, bool horiz, std::uint32_t color,
+                             GpuVertex& tmpl, bool semi)
+    {
+        auto [rx0, ry0] = dda.Pos();
+        auto [rx1, ry1] = dda.Pos();
+        const auto flush_run = [&]()
+        {
+            SetVertexColor(tmpl, color, true, semi);
+            EmitQuad({.x0 = std::min(rx0, rx1),
+                      .y0 = std::min(ry0, ry1),
+                      .x1 = std::max(rx0, rx1) + 1,
+                      .y1 = std::max(ry0, ry1) + 1,
+                      .tmpl = tmpl,
+                      .semi = semi});
+        };
+        for (int i = 1; i <= steps; ++i)
+        {
+            dda.Advance();
+            const auto [cx, cy] = dda.Pos();
+            if (horiz ? (cy == ry0) : (cx == rx0))
+            {
+                rx1 = cx;
+                ry1 = cy;
+                continue;
+            }
+            flush_run();
+            rx0 = cx;
+            rx1 = cx;
+            ry0 = cy;
+            ry1 = cy;
+        }
+        flush_run();
+    }
+
+    void EmitLineSegment(const LinePoint& p0, const LinePoint& p1, GpuVertex& tmpl, bool semi)
+    {
+        const int dx = p1.x - p0.x;
+        const int dy = p1.y - p0.y;
+        if (std::abs(dx) >= kVramWidth || std::abs(dy) >= kVramHeight)
+        {
+            return;
+        }
+        const SDL_Rect raw{std::min(p0.x, p1.x) + m_draw_offset_x,
+                           std::min(p0.y, p1.y) + m_draw_offset_y, std::abs(dx) + 1,
+                           std::abs(dy) + 1};
+        SDL_Rect seg_box{};
+        if (!SDL_GetRectIntersection(&raw, &m_scissor, &seg_box))
+        {
+            return;
+        }
+        FlushForHazard(false, semi, m_cur_tpage, 0U, seg_box, 4U, 6U);
+        const int steps = std::max(std::abs(dx), std::abs(dy));
+        if (steps == 0)
+        {
+            SetVertexColor(tmpl, p0.color, true, semi);
+            EmitQuad({.x0 = p0.x,
+                      .y0 = p0.y,
+                      .x1 = p0.x + 1,
+                      .y1 = p0.y + 1,
+                      .tmpl = tmpl,
+                      .semi = semi});
+            return;
+        }
+        LineDda dda = LineDda::Create(p0.x, p0.y, dx, dy, steps);
+        if ((p0.color & 0x00FFFFFFU) == (p1.color & 0x00FFFFFFU))
+        {
+            EmitFlatLineSegment(dda, steps, std::abs(dx) >= std::abs(dy), p0.color, tmpl, semi);
+            return;
+        }
+        for (int i = 0; i <= steps; ++i)
+        {
+            const auto [cx, cy] = dda.Pos();
+            SetVertexColor(tmpl, LerpLineColor(p0.color, p1.color, i, steps), true, semi);
+            EmitQuad({.x0 = cx, .y0 = cy, .x1 = cx + 1, .y1 = cy + 1, .tmpl = tmpl, .semi = semi});
+            dda.Advance();
+        }
+    }
+
+    int PushLine(const std::uint32_t* packets, int max_len, const PrimFlags& flags)
+    {
+        const int raw_pts = static_cast<int>((static_cast<unsigned>(flags.code) >> 2U) & 3U) + 1;
+        const int points = std::max(2, raw_pts);
+        std::array<LinePoint, 4> pts{};
+        std::uint32_t color = packets[0];
+        std::size_t parsed = 0U;
+        int at = 1;
+        for (int i = 0; i < points && at < max_len; ++i)
+        {
+            const std::uint32_t xy = packets[at];
+            ++at;
+            pts[parsed] = {core::SignExtend<11U>(xy), core::SignExtend<11U>(xy >> 16U), color};
+            ++parsed;
+            if (flags.gouraud && i + 1 < points && at < max_len)
+            {
+                color = packets[at];
+                ++at;
+            }
+        }
+        if (raw_pts != 1 && at < max_len)
+        {
+            ++at;
+        }
+        GpuVertex tmpl{.tpage = static_cast<std::uint16_t>((m_cur_tpage & kTpageMask) |
+                                                           kTpageNoTextureBit |
+                                                           (m_dither_flag ? kTpageDitherBit : 0U)),
+                       .twin = m_cur_twin};
+        for (std::size_t s = 0U; s + 1U < parsed; ++s)
+        {
+            EmitLineSegment(pts[s], pts[s + 1U], tmpl, flags.semi);
+        }
+        return at;
+    }
+
+    int PushRect(const std::uint32_t* packets, int max_len, const PrimFlags& flags)
+    {
+        int at = 1;
+        const std::uint32_t xy = packets[at];
+        ++at;
+        const int x = core::SignExtend<11U>(xy);
+        const int y = core::SignExtend<11U>(xy >> 16U);
+        int tu = 0;
+        int tv = 0;
+        std::uint16_t clut = 0U;
+        if (flags.textured && at < max_len)
+        {
+            const std::uint32_t uv = packets[at];
+            ++at;
+            tu = static_cast<int>(uv & 0xFFU);
+            tv = static_cast<int>((uv >> 8U) & 0xFFU);
+            clut = static_cast<std::uint16_t>(uv >> 16U);
+        }
+        static constexpr std::array<int, 4> kTileSizes = {0, 1, 8, 16};
+        int w = kTileSizes[(static_cast<unsigned>(flags.code) >> 3U) & 3U];
+        int h = w;
+        if (w == 0 && at < max_len)
+        {
+            const std::uint32_t wh = packets[at];
+            ++at;
+            w = static_cast<int>(wh & 0x3FFU);
+            h = static_cast<int>((wh >> 16U) & 0x1FFU);
+        }
+        if (w > 0 && h > 0)
+        {
+            GpuVertex tmpl{
+                .clut = clut,
+                .tpage = static_cast<std::uint16_t>((m_cur_tpage & kTpageMask) |
+                                                    (flags.textured ? 0U : kTpageNoTextureBit)),
+                .twin = m_cur_twin,
+                .u_min = static_cast<std::int16_t>(m_tex_flip_x ? (tu - w + 1) : tu),
+                .v_min = static_cast<std::int16_t>(m_tex_flip_y ? (tv - h + 1) : tv),
+                .u_max = static_cast<std::int16_t>(m_tex_flip_x ? tu : (tu + w - 1)),
+                .v_max = static_cast<std::int16_t>(m_tex_flip_y ? tv : (tv + h - 1))};
+            SetVertexColor(tmpl, packets[0], flags.shade, flags.semi);
+            EmitQuad({.x0 = x,
+                      .y0 = y,
+                      .x1 = x + w,
+                      .y1 = y + h,
+                      .u0 = m_tex_flip_x ? (tu + 1) : tu,
+                      .v0 = m_tex_flip_y ? (tv + 1) : tv,
+                      .u1 = m_tex_flip_x ? (tu + 1 - w) : (tu + w),
+                      .v1 = m_tex_flip_y ? (tv + 1 - h) : (tv + h),
+                      .tmpl = tmpl,
+                      .textured = flags.textured,
+                      .semi = flags.semi,
+                      .check_hazard = true});
+        }
+        return at;
+    }
+
     [[nodiscard]] SDL_GPUCommandBuffer* AcquireCmd()
     {
         if (m_cmd == nullptr && m_device)

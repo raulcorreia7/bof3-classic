@@ -8,17 +8,25 @@
 
 <!-- One sentence: why the change is needed. -->
 
-## Usage and examples
+## Links
 
-<!-- Concrete commands, inputs/outputs, or config snippets for user-facing or CLI changes. Write N/A if internal-only. -->
+<!-- Related issues, discussions, or bof3-previews track URLs. -->
 
-## Visual proof
+## How to reproduce
 
-<!-- Before/after screenshots, GIFs, or short clips for visual, UI, rendering, or motion changes. Write N/A otherwise. -->
+<!-- Concrete commands, inputs/outputs, or config snippets to reproduce or exercise the change. Write N/A if internal-only. -->
+
+## How to contribute
+
+<!-- Relevant docs, test targets, or review guidance for contributors touching this area. -->
+
+## Visual Proof
+
+<!-- Matched before/after lossless WebP stills, 2x crops, and compact >=1280x720 +faststart H.264/AAC MP4 clips (<=3.5 MB, real --audio-out engine audio or -an when silent, zero GIFs) published to bof3-previews. Write N/A (non-visual: <reason>) otherwise. -->
 
 ## Verification and numbers
 
-<!-- Exact commands run and empirical metrics (test counts, build/bench timings, memory, or size deltas). -->
+<!-- Exact commands run and empirical metrics (test counts, build/bench timings, ripwire quality-delta, memory, or size deltas). -->
 
 ## Checks
 
