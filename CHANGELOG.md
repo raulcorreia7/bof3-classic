@@ -7,7 +7,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [0.5.1] - 2027-01-02
+## [0.5.2] - 2027-01-02
 
 ### Added
 
@@ -32,8 +32,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Released native slot storage on game module unload, freed the logo decoder when quitting during
   playback (0 AddressSanitizer leaks), and avoided loading a second C++ runtime with the Linux game
   module (#111, #112).
-- Derived monotonic Android `versionCode` values from the project version (`500199` for `0.5.1`) so
+- Derived monotonic Android `versionCode` values from the project version (`500299` for `0.5.2`) so
   release upgrades sort reliably above development and release-candidate builds (#114).
+- Fixed Linux x64 release packaging verification on Ubuntu 24.04 when `readelf --notes` returns exit
+  status 1 on SDL3 FDO metadata notes after decoding the GNU x86-64 ISA property.
 
 ## [0.5.0] - 2026-12-30
 
@@ -626,5 +628,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [0.4.18]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.17...v0.4.18
 [0.4.20]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.18...v0.4.20
 [0.5.0]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.20...v0.5.0
-[0.5.1]: https://github.com/raulcorreia7/bof3-classic/compare/v0.5.0...v0.5.1
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.5.1...HEAD
+[0.5.2]: https://github.com/raulcorreia7/bof3-classic/compare/v0.5.0...v0.5.2
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.5.2...HEAD

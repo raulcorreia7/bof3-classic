@@ -331,8 +331,11 @@ jobs:
             fi
             case "$TARGET" in
               linux-x64)
+                # Ubuntu 24.04 readelf can return 1 for unrelated FDO notes even when the
+                # GNU ISA property decoded successfully. Require that property on error.
                 for elf in "$binary" "$game_mod"; do
-                  if ! notes="$(LC_ALL=C readelf --notes "$elf")"; then
+                  if ! notes="$(LC_ALL=C readelf --notes "$elf")" &&
+                    ! grep -Fq 'ISA needed: x86-64' <<<"$notes"; then
                     echo "Cannot inspect CPU requirements for $elf" >&2
                     exit 1
                   fi
