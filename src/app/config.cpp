@@ -1,6 +1,6 @@
-#include "app/classic/config.h"
+#include "app/config.h"
 
-#include "app/classic/build_info_git.h"
+#include "app/build_info_git.h"
 #include "base/fs.h"
 #include "base/strings.h"
 #include "platform/video/video.h"
