@@ -7,6 +7,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve projected spell radii and release native slot storage when the game module unloads (#111).
+- Release the logo decoder when quitting during playback and avoid a second C++ runtime when
+  loading the Linux game module (#112).
+- Use matching actor and gauge callbacks and access palette banks by row with the updated
+  game module (`4122a42b`, #113).
+- Derive the Android package version code from the project version so newer releases sort
+  after older builds.
+
 ## [0.5.0] - 2026-12-30
 
 ### Added
@@ -592,5 +602,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [0.4.11]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.10...v0.4.11
 [0.4.12]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.11...v0.4.12
 [0.4.13]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.12...v0.4.13
-[0.4.17]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.13...v0.4.17
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.17...HEAD
+[0.4.14]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.13...v0.4.14
+[0.4.15]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.14...v0.4.15
+[0.4.17]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.15...v0.4.17
+[0.4.18]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.17...v0.4.18
+[0.4.20]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.18...v0.4.20
+[0.5.0]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.20...v0.5.0
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.5.0...HEAD

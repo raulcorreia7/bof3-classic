@@ -148,6 +148,13 @@ make android-test                # Runs Android Python tests and Java/DEX check
 
 Android compiles the game module into the app shared library and disables `BUILD_TESTING`.
 
+Android orders upgrades by the CMake project version. The version code reserves three
+digits each for the minor and patch numbers and two for the build stage. Local builds and
+manual builds identified by commit use stage `01`, candidates `rc.0` through `rc.96` use
+`02` through `98`, and stable releases use `99`. For example, `0.5.1` becomes `500199`.
+The packager rejects mismatched release versions and numbers outside these fields or
+the [Android version code range](https://developer.android.com/studio/publish/versioning).
+
 ## Install and build info
 
 Copy the executable, game module (`game.so`, `game.dylib`, or `game.dll`), and docs into a folder:
