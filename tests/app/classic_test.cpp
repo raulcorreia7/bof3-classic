@@ -128,6 +128,17 @@ void CheckGpuBasics(psx::IVideo& gpu)
     CHECK(gpu.PushPrim(kQuad, 3) == 3);
 }
 
+void TestPadConfig()
+{
+    Config cfg{};
+    CHECK(cfg.pad.keymap == host::Keymap::Modern && !cfg.pad.confirm_cancel_swap);
+    ParsePlainConfig("keymap = classic\nconfirm_cancel_swap = true\n", cfg);
+    CHECK(cfg.pad.keymap == host::Keymap::Classic && cfg.pad.confirm_cancel_swap);
+    ParsePlainConfig("keymap = modern\nconfirm_cancel_swap = false\n", cfg);
+    CHECK(cfg.pad.keymap == host::Keymap::Modern && !cfg.pad.confirm_cancel_swap);
+    CHECK(ParseArgs({"bof3-classic", "--classic-keys"}).classic_keys);
+}
+
 void TestPlainConfigAndStrictCli()
 {
     Config cfg{};
@@ -946,6 +957,46 @@ void TestMathAndEndianBitExact()
 }
 
 #ifdef BOF3_PLATFORM_SDL
+void TestPadKeys()
+{
+    using namespace psx::PadBit;
+    const auto map =
+        [](std::initializer_list<SDL_Scancode> codes, host::Keymap layout = host::Keymap::Modern)
+    {
+        std::array<bool, SDL_SCANCODE_COUNT> keys{};
+        for (const auto code : codes)
+        {
+            keys[static_cast<std::size_t>(code)] = true;
+        }
+        return host::MapKeyboard(keys, layout);
+    };
+    CHECK(map({SDL_SCANCODE_W, SDL_SCANCODE_LEFT}) == (kUp | kLeft));
+    CHECK(map({SDL_SCANCODE_UP, SDL_SCANCODE_A}) == (kUp | kLeft));
+    CHECK(map({SDL_SCANCODE_S, SDL_SCANCODE_D}) == (kDown | kRight));
+    CHECK(map({SDL_SCANCODE_Q, SDL_SCANCODE_E}) == (kL1 | kR1));
+    CHECK(map({SDL_SCANCODE_W, SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_RETURN},
+              host::Keymap::Classic) == (kR1 | kSquare | kTriangle | kStart));
+    CHECK(map({SDL_SCANCODE_LALT, SDL_SCANCODE_RETURN}) == 0U);
+    CHECK(map({SDL_SCANCODE_LCTRL, SDL_SCANCODE_Q}) == 0U);
+    CHECK(psx::SwapConfirmCancel(map({SDL_SCANCODE_RETURN, SDL_SCANCODE_X})) ==
+          (kTriangle | kCircle));
+    CHECK(psx::SwapConfirmCancel(map({SDL_SCANCODE_BACKSPACE})) == kCross);
+    CHECK(psx::SwapConfirmCancel(map({SDL_SCANCODE_SPACE, SDL_SCANCODE_V})) ==
+          (kCross | kTriangle));
+
+    SDL_Event event{};
+    event.type = SDL_EVENT_KEY_DOWN;
+    event.key.key = SDLK_ESCAPE;
+    CHECK(!host::RequestsQuit(event));
+    event.key.key = SDLK_Q;
+    CHECK(!host::RequestsQuit(event));
+    event.key.mod = SDL_KMOD_CTRL;
+    CHECK(host::RequestsQuit(event));
+    event.key.key = SDLK_F4;
+    event.key.mod = SDL_KMOD_ALT;
+    CHECK(host::RequestsQuit(event));
+}
+
 void TestHotAddedPadsOpenOnePerPoll()
 {
     host::PadInput input;
@@ -1034,6 +1085,7 @@ int main(int argc, char** argv)
     (void)argc;
     (void)argv;
 #endif
+    classic::test::TestPadConfig();
     classic::test::TestPlainConfigAndStrictCli();
     classic::test::TestFaithfulHardwareDefaults();
     classic::test::TestDeterministicHBlankGpuModel();
@@ -1048,6 +1100,7 @@ int main(int argc, char** argv)
     classic::test::TestMathAndEndianBitExact();
     classic::test::TestMemCardExplicitPathAndSerial();
 #ifdef BOF3_PLATFORM_SDL
+    classic::test::TestPadKeys();
     classic::test::TestHotAddedPadsOpenOnePerPoll();
 #endif
     classic::test::TestMemCardFailedPersistRollsBackWrite();

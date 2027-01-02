@@ -7,8 +7,12 @@
 #include <string>
 #include <string_view>
 
+union SDL_Event;
+
 namespace host
 {
+
+[[nodiscard]] bool RequestsQuit(const SDL_Event& event) noexcept;
 
 [[nodiscard]] std::unique_ptr<IPlatform> CreateSdlPlatform(const PlatformConfig& cfg,
                                                            std::string& error_out);
