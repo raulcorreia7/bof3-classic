@@ -10,13 +10,13 @@
 namespace psx
 {
 
-inline constexpr std::size_t kArenaCount = 16U;
-inline constexpr std::size_t kArenaAlign = 16U;
-inline constexpr std::uint32_t kArenaRangeBase = 0x80010000U;
-inline constexpr std::uint32_t kArenaRangeEnd = 0x80140000U;
-inline constexpr std::size_t kArenaTotalBytes = kArenaRangeEnd - kArenaRangeBase;
-inline constexpr std::uint32_t kArenaScratchpadBase = 0x1F800000U;
-inline constexpr std::size_t kArenaScratchpadBytes = 0x400U;
+inline constexpr std::size_t arena_count = 16U;
+inline constexpr std::size_t arena_align = 16U;
+inline constexpr std::uint32_t arena_range_base = 0x80010000U;
+inline constexpr std::uint32_t arena_range_end = 0x80140000U;
+inline constexpr std::size_t arena_total_bytes = arena_range_end - arena_range_base;
+inline constexpr std::uint32_t arena_scratchpad_base = 0x1F800000U;
+inline constexpr std::size_t arena_scratchpad_bytes = 0x400U;
 
 enum class ArenaId : std::uint8_t
 {
@@ -46,7 +46,7 @@ struct ArenaDesc
     std::uint32_t size = 0U;
 };
 
-inline constexpr std::array<ArenaDesc, kArenaCount> kArenaTable{{
+inline constexpr std::array<ArenaDesc, arena_count> arena_table{{
     {ArenaId::Text, "text", 0x80010000U, 0x010000U},
     {ArenaId::GfxPrim, "gfx_prim", 0x80020000U, 0x012000U},
     {ArenaId::AreaHeight, "area_height", 0x80032000U, 0x001800U},
@@ -81,12 +81,12 @@ public:
     [[nodiscard]] std::uint32_t GuestAddress(const void* host) const noexcept;
 
 private:
-    struct alignas(kArenaAlign) AlignedBlock
+    struct alignas(arena_align) AlignedBlock
     {
-        std::array<std::uint8_t, kArenaAlign> bytes{};
+        std::array<std::uint8_t, arena_align> bytes{};
     };
 
-    static constexpr std::size_t kArenaBlockCount = kArenaTotalBytes / kArenaAlign;
+    static constexpr std::size_t arena_block_count = arena_total_bytes / arena_align;
 
     void EnsureOwnSlab() const;
     [[nodiscard]] std::uint8_t* SlabData() noexcept;
@@ -94,11 +94,11 @@ private:
     [[nodiscard]] std::uint8_t* ScratchpadData() noexcept;
     [[nodiscard]] const std::uint8_t* ScratchpadData() const noexcept;
 
-    mutable std::unique_ptr<AlignedBlock[]> m_slab;
-    std::uint8_t* m_external_slab = nullptr;
-    std::uint8_t* m_external_scratchpad = nullptr;
+    mutable std::unique_ptr<AlignedBlock[]> slab_;
+    std::uint8_t* external_slab_ = nullptr;
+    std::uint8_t* external_scratchpad_ = nullptr;
     alignas(
-        kArenaAlign) std::array<std::uint8_t, kArenaScratchpadBytes + kArenaAlign> m_scratchpad{};
+        arena_align) std::array<std::uint8_t, arena_scratchpad_bytes + arena_align> scratchpad_{};
 };
 
 [[nodiscard]] MemoryArenas* ActiveArenas();

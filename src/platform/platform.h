@@ -6,7 +6,6 @@
 
 #include <chrono>
 #include <cstdint>
-#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -24,12 +23,12 @@ struct PlatformConfig
     bool gpu_debug = false;
 };
 
-class IPlatform
+class Platform
 {
 public:
-    virtual ~IPlatform() = default;
+    virtual ~Platform() = default;
 
-    [[nodiscard]] virtual psx::IVideo& Video() noexcept = 0;
+    [[nodiscard]] virtual psx::Video& Video() noexcept = 0;
     [[nodiscard]] virtual bool PumpFrame() = 0;
     [[nodiscard]] virtual std::uint16_t PollPad1() = 0;
     virtual void PushAudio(std::span<const std::int16_t> stereo_s16) = 0;
@@ -51,46 +50,5 @@ public:
         }
     }
 };
-
-struct FrameView
-{
-    const std::uint32_t* xrgb8888 = nullptr;
-    int width = 0;
-    int height = 0;
-    int stride_pixels = 0;
-    float display_aspect = 4.0F / 3.0F;
-    bool display_on = false;
-};
-
-class IGenericPort
-{
-public:
-    virtual ~IGenericPort() = default;
-
-    virtual void DrawFrame(const FrameView& frame) = 0;
-    [[nodiscard]] virtual std::uint16_t PollInput() = 0;
-
-    [[nodiscard]] virtual bool PumpEvents() { return true; }
-
-    virtual void PushAudio(std::span<const std::int16_t> /*stereo_s16*/) {}
-
-    virtual void SleepNs(std::int64_t ns) noexcept
-    {
-        if (ns > 0)
-        {
-            std::this_thread::sleep_for(std::chrono::nanoseconds(ns));
-        }
-    }
-
-    [[nodiscard]] virtual bool IsVsyncActive() const noexcept { return false; }
-
-    [[nodiscard]] virtual bool IsPaused() const noexcept { return false; }
-
-    [[nodiscard]] virtual bool ConsumeClockReset() noexcept { return false; }
-
-    [[nodiscard]] virtual std::string_view Name() const noexcept { return "generic"; }
-};
-
-[[nodiscard]] std::unique_ptr<IPlatform> CreateGenericPlatform(IGenericPort& port);
 
 }

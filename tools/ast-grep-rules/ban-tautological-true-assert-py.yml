@@ -1,0 +1,10 @@
+id: ban-tautological-true-assert-py
+language: python
+severity: error
+message: Avoid tautological 'assert True' checks. Assert an observable post-condition instead.
+files:
+  - "tools/**"
+  - "tests/**"
+  - "android/**"
+rule:
+  pattern: assert True

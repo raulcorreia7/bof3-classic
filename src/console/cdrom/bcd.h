@@ -8,39 +8,39 @@
 namespace psx
 {
 
-inline constexpr std::uint32_t kDecimalBase = 10;
-inline constexpr unsigned kBcdHighShift = 4U;
-inline constexpr std::uint32_t kBcdLowMask = 0x0FU;
+inline constexpr std::uint32_t decimal_base = 10;
+inline constexpr unsigned bcd_high_shift = 4U;
+inline constexpr std::uint32_t bcd_low_mask = 0x0FU;
 
 // Canonical CD-ROM Mode-2 / XA sector layout constants shared across console/cdrom.
-inline constexpr std::uint32_t kFramesPerSecond = 75U;
-inline constexpr std::uint32_t kSecondsPerMinute = 60U;
-inline constexpr std::uint32_t kLeadInFrames = 150U;
-inline constexpr std::uint8_t kMode2 = 2U;
-inline constexpr std::size_t kXaFileOffset = 16U;
-inline constexpr std::size_t kXaChannelOffset = 17U;
-inline constexpr std::size_t kXaSubmodeOffset = 18U;
-inline constexpr std::size_t kXaUserOffset = 24U;
-inline constexpr std::uint8_t kXaSubmodeAudio = 0x04U;
+inline constexpr std::uint32_t frames_per_second = 75U;
+inline constexpr std::uint32_t seconds_per_minute = 60U;
+inline constexpr std::uint32_t lead_in_frames = 150U;
+inline constexpr std::uint8_t mode2 = 2U;
+inline constexpr std::size_t xa_file_offset = 16U;
+inline constexpr std::size_t xa_channel_offset = 17U;
+inline constexpr std::size_t xa_submode_offset = 18U;
+inline constexpr std::size_t xa_user_offset = 24U;
+inline constexpr std::uint8_t xa_submode_audio = 0x04U;
 
 [[nodiscard]] inline constexpr std::uint8_t ToBcd(std::uint32_t value) noexcept
 {
-    return static_cast<std::uint8_t>(((value / kDecimalBase) << kBcdHighShift) |
-                                     (value % kDecimalBase));
+    return static_cast<std::uint8_t>(((value / decimal_base) << bcd_high_shift) |
+                                     (value % decimal_base));
 }
 
 [[nodiscard]] inline constexpr std::uint32_t FromBcd(std::uint8_t bcd) noexcept
 {
-    return (static_cast<std::uint32_t>(bcd >> kBcdHighShift) * kDecimalBase) +
-           static_cast<std::uint32_t>(bcd & kBcdLowMask);
+    return (static_cast<std::uint32_t>(bcd >> bcd_high_shift) * decimal_base) +
+           static_cast<std::uint32_t>(bcd & bcd_low_mask);
 }
 
 inline constexpr void WriteMsf(std::uint32_t lba, std::uint8_t* dst) noexcept
 {
-    const std::uint32_t frames = lba + kLeadInFrames;
-    dst[0] = ToBcd(frames / (kSecondsPerMinute * kFramesPerSecond));
-    dst[1] = ToBcd((frames / kFramesPerSecond) % kSecondsPerMinute);
-    dst[2] = ToBcd(frames % kFramesPerSecond);
+    const std::uint32_t frames = lba + lead_in_frames;
+    dst[0] = ToBcd(frames / (seconds_per_minute * frames_per_second));
+    dst[1] = ToBcd((frames / frames_per_second) % seconds_per_minute);
+    dst[2] = ToBcd(frames % frames_per_second);
 }
 
 [[nodiscard]] inline std::size_t NormalizeDiscPathInto(std::string_view path, char* out,

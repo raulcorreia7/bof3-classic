@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: LicenseRef-MITNC-1.0 */
 #ifndef PSYQ_STRINGS_H
 #define PSYQ_STRINGS_H
 

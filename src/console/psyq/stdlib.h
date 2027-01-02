@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: MIT */
+/* SPDX-License-Identifier: LicenseRef-MITNC-1.0 */
 #ifndef PSYQ_STDLIB_H
 #define PSYQ_STDLIB_H
 

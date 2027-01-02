@@ -1,0 +1,8 @@
+id: ban-hungarian-member-var
+valid:
+  - "struct S { int count_ = 0; int s_mode = 0; };"
+  - "static int global_count = 0;"
+invalid:
+  - "struct S { int m_count = 0; };"
+  - "static int s_state = 0;"
+  - "int g_failures = 0;"

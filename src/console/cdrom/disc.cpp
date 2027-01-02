@@ -43,8 +43,8 @@ std::optional<std::filesystem::path> SingleCueIn(const std::filesystem::path& fo
     return cue;
 }
 
-std::unique_ptr<IDiscSource> OpenCandidate(const std::filesystem::path& candidate,
-                                           std::string_view boot_exe)
+std::unique_ptr<DiscSource> OpenCandidate(const std::filesystem::path& candidate,
+                                          std::string_view boot_exe)
 {
     std::error_code ec;
     if (std::filesystem::is_regular_file(candidate, ec))
@@ -73,38 +73,38 @@ std::unique_ptr<IDiscSource> OpenCandidate(const std::filesystem::path& candidat
 
 }
 
-std::optional<std::vector<std::uint8_t>> IDiscSource::ReadFile(std::string_view path)
+std::optional<std::vector<std::uint8_t>> DiscSource::ReadFile(std::string_view path)
 {
     const auto file = Find(path);
     if (!file)
     {
         return std::nullopt;
     }
-    const std::uint32_t last_sector = file->size == 0U ? 0U : (file->size - 1U) / kSectorSize;
+    const std::uint32_t last_sector = file->size == 0U ? 0U : (file->size - 1U) / sector_size;
     if (last_sector > std::numeric_limits<std::uint32_t>::max() - file->lba)
     {
         return std::nullopt;
     }
     std::vector<std::uint8_t> data;
-    std::array<std::uint8_t, kRawSectorSize> scratch{};
+    std::array<std::uint8_t, raw_sector_size> scratch{};
     for (std::uint32_t offset = 0U; offset < file->size;)
     {
-        const std::uint32_t count = std::min(kSectorSize, file->size - offset);
+        const std::uint32_t count = std::min(sector_size, file->size - offset);
         const std::span<const std::uint8_t> view =
-            SectorView(file->lba + (offset / kSectorSize), scratch);
-        if (view.size() < kXaUserOffset + count)
+            SectorView(file->lba + (offset / sector_size), scratch);
+        if (view.size() < xa_user_offset + count)
         {
             return std::nullopt;
         }
-        const auto payload = view.subspan(kXaUserOffset, count);
+        const auto payload = view.subspan(xa_user_offset, count);
         data.insert(data.end(), payload.begin(), payload.end());
         offset += count;
     }
     return data;
 }
 
-std::unique_ptr<IDiscSource> LocateDisc(std::span<const std::filesystem::path> candidates,
-                                        std::string_view boot_exe)
+std::unique_ptr<DiscSource> LocateDisc(std::span<const std::filesystem::path> candidates,
+                                       std::string_view boot_exe)
 {
     for (const std::filesystem::path& candidate : candidates)
     {
@@ -128,15 +128,15 @@ std::string NormalizeDiscPath(std::string_view path)
 
 std::optional<std::string> SerialInSystemCnf(std::string_view text)
 {
-    constexpr std::string_view kShape = "AAAA_000.00";
-    for (std::size_t at = 0U; at + kShape.size() <= text.size(); ++at)
+    constexpr std::string_view shape = "AAAA_000.00";
+    for (std::size_t at = 0U; at + shape.size() <= text.size(); ++at)
     {
         bool ok = true;
-        for (std::size_t i = 0U; i < kShape.size() && ok; ++i)
+        for (std::size_t i = 0U; i < shape.size() && ok; ++i)
         {
             const char ch = text[at + i];
             const auto uc = static_cast<unsigned char>(ch);
-            const char pat = kShape[i];
+            const char pat = shape[i];
             ok = pat == 'A' ? (std::isalpha(uc) != 0)
                             : (pat == '0' ? (std::isdigit(uc) != 0) : (ch == pat));
         }
@@ -149,7 +149,7 @@ std::optional<std::string> SerialInSystemCnf(std::string_view text)
     return std::nullopt;
 }
 
-DiscVerifyResult VerifyDisc(IDiscSource& disc, std::string_view expected_serial,
+DiscVerifyResult VerifyDisc(DiscSource& disc, std::string_view expected_serial,
                             std::string_view boot_exe)
 {
     const auto system = disc.ReadFile("SYSTEM.CNF");

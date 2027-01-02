@@ -15,7 +15,7 @@ layer psyq        = src/console/psyq/
 layer psx         = src/console/backend.h src/console/bus/ src/console/cdrom/ src/console/gpu/ src/console/kernel/ src/console/memcard.cpp src/console/memcard.h src/console/pad_bits.h src/console/spu/
 layer machine     = src/runtime/
 layer game        = src/game/
-layer host_io     = src/platform/android/ src/platform/audio/ src/platform/input/ src/platform/generic_platform.cpp src/platform/platform.h src/platform/sdl_platform.cpp src/platform/sdl_platform.h
+layer host_io     = src/platform/android/ src/platform/audio/ src/platform/input/ src/platform/platform.h src/platform/sdl_platform.cpp src/platform/sdl_platform.h
 layer host_video  = src/platform/video/
 layer app         = src/app/
 layer third_party = third_party/
@@ -71,7 +71,7 @@ deny game -> host_io
 deny game -> host_video
 deny game -> app
 deny game -> third_party
-deny path ^src/game/ -> ^(?:src/console/cdrom/xa_decoder\.h$|src/console/gpu/gpu_tag\.h$)
+deny path ^src/game/ -> ^(?:src/console/cdrom/xa_decoder\.h$|src/console/gpu/tag\.h$)
 deny path ^src/game/ -> ^src/runtime/(?:machine|game_module_loader)\.h$
 
 # host_io and host_video stay below app and isolated from game and machine.
@@ -84,10 +84,9 @@ deny host_video -> app
 deny path ^src/platform/video/ -> ^(?:src/console/cdrom/|src/console/kernel/|src/console/memcard\.|src/console/pad_bits\.h$|src/console/spu/)
 deny path ^src/platform/video/psx_raster\. -> ^SDL3/
 deny path ^src/platform/video/video\.h$ -> ^SDL3/
-deny path ^src/platform/video/ -> ^src/platform/(?:platform\.h|sdl_platform\.h|sdl_platform\.cpp|generic_platform\.cpp)$
+deny path ^src/platform/video/ -> ^src/platform/(?:platform\.h|sdl_platform\.h|sdl_platform\.cpp)$
 deny path ^src/platform/platform\.h$ -> ^SDL3/
 deny path ^src/platform/sdl_platform\.h$ -> ^SDL3/
-deny path ^src/platform/generic_platform\. -> ^SDL3/
 deny path ^src/platform/sdl_platform\.cpp$ -> ^src/platform/video/gpu_sdl3\.cpp$
 deny path ^src/platform/(?:audio|input|android)/ -> ^SDL3/SDL_gpu\.h$
 deny path ^src/platform/sdl_platform\.cpp$ -> ^SDL3/SDL_gpu\.h$

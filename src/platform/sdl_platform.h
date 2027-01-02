@@ -2,6 +2,7 @@
 
 #include "platform/platform.h"
 
+#include <expected>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -14,8 +15,8 @@ namespace host
 
 [[nodiscard]] bool RequestsQuit(const SDL_Event& event) noexcept;
 
-[[nodiscard]] std::unique_ptr<IPlatform> CreateSdlPlatform(const PlatformConfig& cfg,
-                                                           std::string& error_out);
+[[nodiscard]] std::expected<std::unique_ptr<Platform>, std::string>
+CreateSdlPlatform(const PlatformConfig& cfg);
 
 void ShowErrorDialog(std::string_view title, std::string_view message);
 [[nodiscard]] std::filesystem::path PickDiscDialog(std::string_view title);

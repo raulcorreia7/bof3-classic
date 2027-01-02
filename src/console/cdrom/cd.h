@@ -1,6 +1,5 @@
 #pragma once
 
-#include "console/bus/event_sink.h"
 #include "console/cdrom/disc.h"
 
 #include <array>
@@ -30,25 +29,23 @@ struct CdAtvVolume
 class CdDrive
 {
 public:
-    static constexpr std::size_t kResultBytes = 8U;
+    static constexpr std::size_t result_bytes = 8U;
 
     using CallbackFn = void (*)(unsigned char intr, unsigned char* result);
 
-    void SetXaDecoder(XaDecoder* xa) noexcept { m_xa = xa; }
-
-    void SetEventSink(IEventSink* sink) noexcept { m_event_sink = sink; }
+    void SetXaDecoder(XaDecoder* xa) noexcept { xa_ = xa; }
 
     void Reset();
-    void AttachDisc(IDiscSource& source);
+    void AttachDisc(DiscSource& source);
 
-    [[nodiscard]] IDiscSource* AttachedDisc() const noexcept { return m_source; }
+    [[nodiscard]] DiscSource* AttachedDisc() const noexcept { return source_; }
 
-    void DetachDisc() noexcept { m_source = nullptr; }
+    void DetachDisc() noexcept { source_ = nullptr; }
 
     void SyncFromPsyqGlobals() noexcept;
     void SyncToPsyqGlobals() const noexcept;
     void InitInterrupts() noexcept;
-    int ExecuteCommand(std::uint8_t raw_command, const std::uint8_t* param, std::uint8_t* result);
+    int DispatchCommand(std::uint8_t raw_command, const std::uint8_t* param, std::uint8_t* result);
     int ControlWrite(std::uint8_t command, const std::uint8_t* param, std::uint8_t* result,
                      bool async_ack = false);
     int Sync(std::uint8_t* result) const;
@@ -59,13 +56,13 @@ public:
     int SetVolume(const CdAtvVolume& volume) const;
     void DeliverSectors(bool is_pal = false);
 
-    [[nodiscard]] std::uint32_t HeadLba() const noexcept { return m_head_lba; }
+    [[nodiscard]] std::uint32_t HeadLba() const noexcept { return head_lba_; }
 
-    void SetHeadLba(std::uint32_t lba) noexcept { m_head_lba = lba; }
+    void SetHeadLba(std::uint32_t lba) noexcept { head_lba_ = lba; }
 
     [[nodiscard]] std::uint64_t PendingCommandCycles() const noexcept
     {
-        return m_pending_cmd_cycles;
+        return pending_cmd_cycles_;
     }
 
     void CompletePendingCommandNow();
@@ -91,7 +88,7 @@ private:
     void FlushAudioBuffers() const;
     void CancelPendingCommand() noexcept;
     void SchedulePendingCommand(std::uint8_t command, std::uint64_t delay_cycles,
-                                const std::uint8_t* result_bytes, std::size_t result_size);
+                                const std::uint8_t* bytes, std::size_t result_size);
     void NotifySyncComplete();
     void CompletePendingCommand();
     [[nodiscard]] std::uint64_t ComputeReadStartupDelay(std::uint32_t target_lba,
@@ -99,8 +96,8 @@ private:
     [[nodiscard]] bool DrainReadDelay(std::uint64_t& cycles, std::uint32_t target_lba) noexcept;
     void FinishOrSchedule(std::uint8_t raw_command, std::uint64_t delay_cycles,
                           std::uint8_t* result);
-    int ExecuteSeekCommand(std::uint8_t raw_command, std::uint8_t* result);
-    int ExecuteDelayedCommand(std::uint8_t raw_command, std::uint8_t* result);
+    int DispatchSeekCommand(std::uint8_t raw_command, std::uint8_t* result);
+    int DispatchDelayedCommand(std::uint8_t raw_command, std::uint8_t* result);
     void StartReading();
     void StopReading();
     void SeekToPosition();
@@ -111,53 +108,52 @@ private:
     int ApplyParamCommand(std::uint8_t raw_command, const std::uint8_t* param,
                           std::uint8_t* result);
 
-    IDiscSource* m_source = nullptr;
-    XaDecoder* m_xa = nullptr;
-    IEventSink* m_event_sink = nullptr;
+    DiscSource* source_ = nullptr;
+    XaDecoder* xa_ = nullptr;
 
-    std::array<std::uint8_t, kRawSectorSize> m_raw{};
-    std::array<std::uint8_t, kResultBytes> m_last_result{};
-    std::array<std::uint8_t, kResultBytes> m_pending_result{};
-    std::size_t m_last_result_size = 0;
-    std::size_t m_pending_result_size = 0;
-    int m_last_interrupt = 2;
-    std::uint32_t m_lba = 0;
-    std::uint32_t m_head_lba = 0;
-    unsigned m_getsector_calls = 0;
-    std::uint8_t m_filter_file = 0;
-    std::uint8_t m_filter_channel = 0;
-    std::uint64_t m_cycle_budget = 0;
-    std::uint64_t m_pending_cmd_cycles = 0;
-    std::uint64_t m_read_delay_cycles = 0;
-    std::uint8_t m_pending_cmd = 0;
-    bool m_pending_has_result = false;
-    bool m_motor = true;
-    bool m_last_speed_2x = true;
-    bool m_reading = false;
-    bool m_valid = false;
-    bool m_has_header = false;
-    bool m_consumed = false;
+    std::array<std::uint8_t, raw_sector_size> raw_{};
+    std::array<std::uint8_t, result_bytes> last_result_{};
+    std::array<std::uint8_t, result_bytes> pending_result_{};
+    std::size_t last_result_size_ = 0;
+    std::size_t pending_result_size_ = 0;
+    int last_interrupt_ = 2;
+    std::uint32_t lba_ = 0;
+    std::uint32_t head_lba_ = 0;
+    unsigned getsector_calls_ = 0;
+    std::uint8_t filter_file_ = 0;
+    std::uint8_t filter_channel_ = 0;
+    std::uint64_t cycle_budget_ = 0;
+    std::uint64_t pending_cmd_cycles_ = 0;
+    std::uint64_t read_delay_cycles_ = 0;
+    std::uint8_t pending_cmd_ = 0;
+    bool pending_has_result_ = false;
+    bool motor_ = true;
+    bool last_speed_2x_ = true;
+    bool reading_ = false;
+    bool valid_ = false;
+    bool has_header_ = false;
+    bool consumed_ = false;
 
-    std::uint8_t* m_read_buffer = nullptr;
-    std::uint32_t m_read_lba = 0;
-    int m_read_remaining = 0;
-    std::size_t m_read_written = 0;
-    std::size_t m_read_sector_size = 0;
-    std::size_t m_read_sector_offset = 0;
+    std::uint8_t* read_buffer_ = nullptr;
+    std::uint32_t read_lba_ = 0;
+    int read_remaining_ = 0;
+    std::size_t read_written_ = 0;
+    std::size_t read_sector_size_ = 0;
+    std::size_t read_sector_offset_ = 0;
 
-    CdLocation m_pos{};
-    std::uint8_t m_mode = 0;
-    std::uint8_t m_com = 0;
-    int m_status = 0x02;
-    CallbackFn m_cbsync = nullptr;
-    CallbackFn m_cbready = nullptr;
+    CdLocation pos_{};
+    std::uint8_t mode_ = 0;
+    std::uint8_t com_ = 0;
+    int status_ = 0x02;
+    CallbackFn cbsync_ = nullptr;
+    CallbackFn cbready_ = nullptr;
 };
 
-bool AttachDisc(IDiscSource& source);
+bool AttachDisc(DiscSource& source);
 
 void DetachDisc();
 
-IDiscSource* AttachedDisc();
+DiscSource* AttachedDisc();
 
 void DeliverCdSectors();
 

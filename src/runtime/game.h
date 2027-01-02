@@ -7,7 +7,7 @@
 
 namespace psx
 {
-class IDiscSource;
+class DiscSource;
 }
 
 namespace machine
@@ -46,7 +46,7 @@ struct Game
     std::uint32_t logo_movie_sectors = 0;
 
     std::span<const ProgramImage> overlays{};
-    bool (*on_boot)(psx::IDiscSource& disc, OverlayRegistry& overlays) = nullptr;
+    bool (*on_boot)(psx::DiscSource& disc, OverlayRegistry& overlays) = nullptr;
     void (*main)() = nullptr;
 };
 

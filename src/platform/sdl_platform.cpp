@@ -3,20 +3,32 @@
 #include "base/log.h"
 #include "base/os.h"
 #include "console/gpu/video.h"
-#include "platform/audio/audio_out.h"
+#include "platform/audio/out.h"
 #include "platform/input/pad_input.h"
+#include "platform/platform.h"
 #include "platform/video/sdl_video_internal.h"
 #include "platform/video/video.h"
 #ifdef __ANDROID__
   #include <SDL3/SDL_system.h>
 #endif
-#include <SDL3/SDL.h>
 #include <SDL3/SDL_dialog.h>
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_hints.h>
+#include <SDL3/SDL_init.h>
+#include <SDL3/SDL_keycode.h>
+#include <SDL3/SDL_messagebox.h>
+#include <SDL3/SDL_properties.h>
+#include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_timer.h>
+#include <SDL3/SDL_video.h>
 
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <expected>
 #include <filesystem>
 #include <format>
 #include <memory>
@@ -41,10 +53,10 @@ bool RequestsQuit(const SDL_Event& event) noexcept
 
 namespace
 {
-constexpr int kPlatformWindowWidth = 1280;
-constexpr int kPlatformWindowHeight = 960;
+constexpr int platform_window_width = 1280;
+constexpr int platform_window_height = 960;
 #ifndef __ANDROID__
-constexpr int kPlatformDialogWaitMs = 50;
+constexpr int platform_dialog_wait_ms = 50;
 #endif
 
 bool ShouldSuppressPlatformDialogs() noexcept
@@ -105,29 +117,29 @@ void SDLCALL OnPlatformDiscFilePicked(void* userdata, const char* const* filelis
 }
 #endif
 
-class SdlPlatform final : public IPlatform
+class SdlPlatform final : public Platform
 {
 public:
     SdlPlatform() = default;
 
     ~SdlPlatform() override
     {
-        if (m_event_watch_installed)
+        if (event_watch_installed_)
         {
             SDL_RemoveEventWatch(OnAppEvent, this);
         }
-        m_audio.Close();
-        m_pad.reset();
-        if (m_video && psx::ActiveVideo() == m_video.get())
+        audio_.Close();
+        pad_.reset();
+        if (video_ && psx::ActiveVideo() == video_.get())
         {
             psx::SetActiveVideo(nullptr);
         }
-        m_video.reset();
-        if (m_window != nullptr)
+        video_.reset();
+        if (window_ != nullptr)
         {
-            SDL_DestroyWindow(m_window);
+            SDL_DestroyWindow(window_);
         }
-        if (m_sdl_initialized)
+        if (sdl_initialized_)
         {
             SDL_Quit();
         }
@@ -136,19 +148,19 @@ public:
     SdlPlatform(const SdlPlatform&) = delete;
     SdlPlatform& operator=(const SdlPlatform&) = delete;
 
-    [[nodiscard]] bool Init(const PlatformConfig& cfg, std::string& error_out)
+    [[nodiscard]] static std::expected<std::unique_ptr<Platform>, std::string>
+    Create(const PlatformConfig& cfg)
     {
-        error_out.clear();
+        auto self = std::make_unique<SdlPlatform>();
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
 
         if (!SDL_Init(SDL_INIT_VIDEO))
         {
             const char* err = SDL_GetError();
             core::Log::Error("platform", "SDL_Init: {}", err);
-            error_out = std::format("Video subsystem failed to start ({}).", err);
-            return false;
+            return std::unexpected(std::format("Video subsystem failed to start ({}).", err));
         }
-        m_sdl_initialized = true;
+        self->sdl_initialized_ = true;
 
         RendererMode mode = cfg.renderer;
         if (mode == RendererMode::Auto)
@@ -156,42 +168,42 @@ public:
             if (const char* setting = core::GetEnv("BOF3_RENDERER");
                 setting != nullptr && setting[0] != '\0' && !ParseRendererMode(setting, mode))
             {
-                error_out = "BOF3_RENDERER must be auto, vulkan, opengles or software.";
-                return false;
+                return std::unexpected("BOF3_RENDERER must be auto, vulkan, opengles or software.");
             }
         }
 
         const std::string title = cfg.title.empty() ? std::string("Breath of Fire III") : cfg.title;
-        m_window = SDL_CreateWindow(title.c_str(), kPlatformWindowWidth, kPlatformWindowHeight,
-                                    SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
-        if (m_window == nullptr)
+        self->window_ =
+            SDL_CreateWindow(title.c_str(), platform_window_width, platform_window_height,
+                             SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        if (self->window_ == nullptr)
         {
             const char* err = SDL_GetError();
             core::Log::Error("platform", "SDL_CreateWindow: {}", err);
-            error_out = std::format("Could not create game window ({}).", err);
-            return false;
+            return std::unexpected(std::format("Could not create game window ({}).", err));
         }
-        SDL_SyncWindow(m_window);
+        SDL_SyncWindow(self->window_);
 
-        m_video = CreateSdlHostVideo(
-            {.window = m_window, .requested = mode, .gpu_debug = cfg.gpu_debug}, error_out);
-        if (!m_video)
+        auto video = CreateSdlHostVideo(
+            {.window = self->window_, .requested = mode, .gpu_debug = cfg.gpu_debug});
+        if (!video)
         {
-            return false;
+            return std::unexpected(std::move(video.error()));
         }
+        self->video_ = std::move(*video);
 
-        psx::SetActiveVideo(m_video.get());
-        m_pad.emplace(cfg.pad);
-        (void)m_audio.Open();
-        m_event_watch_installed = SDL_AddEventWatch(OnAppEvent, this);
+        psx::SetActiveVideo(self->video_.get());
+        self->pad_.emplace(cfg.pad);
+        (void)self->audio_.Open();
+        self->event_watch_installed_ = SDL_AddEventWatch(OnAppEvent, self.get());
         if (cfg.fullscreen)
         {
-            ApplyFullscreen(true);
+            self->ApplyFullscreen(true);
         }
-        return true;
+        return self;
     }
 
-    [[nodiscard]] psx::IVideo& Video() noexcept override { return *m_video; }
+    [[nodiscard]] psx::Video& Video() noexcept override { return *video_; }
 
     [[nodiscard]] bool PumpFrame() override
     {
@@ -201,7 +213,7 @@ public:
         {
             if (RequestsQuit(event))
             {
-                m_quit_requested.store(true, std::memory_order_release);
+                quit_requested_.store(true, std::memory_order_release);
             }
             else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
                      (event.key.key == SDLK_F11 ||
@@ -209,59 +221,58 @@ public:
             {
                 toggle_fullscreen = !toggle_fullscreen;
             }
-            if (m_pad)
+            if (pad_)
             {
-                m_pad->OnEvent(event);
+                pad_->OnEvent(event);
             }
         }
         if (toggle_fullscreen)
         {
-            ApplyFullscreen(!m_fullscreen);
+            ApplyFullscreen(!fullscreen_);
         }
-        return !m_quit_requested.load(std::memory_order_acquire) &&
-               !(m_video && m_video->NeedsQuit());
+        return !quit_requested_.load(std::memory_order_acquire) && !(video_ && video_->NeedsQuit());
     }
 
     [[nodiscard]] std::uint16_t PollPad1() override
     {
-        if (m_window != nullptr && (SDL_GetWindowFlags(m_window) & SDL_WINDOW_INPUT_FOCUS) == 0U)
+        if (window_ != nullptr && (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) == 0U)
         {
             return 0U;
         }
-        return m_pad ? m_pad->PollPort1() : 0U;
+        return pad_ ? pad_->PollPort1() : 0U;
     }
 
     void PushAudio(std::span<const std::int16_t> stereo_s16) override
     {
-        m_audio.PushSamples(stereo_s16);
+        audio_.PushSamples(stereo_s16);
     }
 
     void Present(bool flush = true) override
     {
-        if (m_video)
+        if (video_)
         {
-            m_video->Present(flush);
+            video_->Present(flush);
         }
     }
 
     [[nodiscard]] std::string_view RendererName() const noexcept override
     {
-        return m_video ? m_video->RendererName() : std::string_view{};
+        return video_ ? video_->RendererName() : std::string_view{};
     }
 
     [[nodiscard]] bool IsDriverVsyncActive() const noexcept override
     {
-        return m_video && m_video->IsDriverVsyncActive();
+        return video_ && video_->IsDriverVsyncActive();
     }
 
     [[nodiscard]] bool IsPaused() const noexcept override
     {
-        return m_in_background.load(std::memory_order_acquire);
+        return in_background_.load(std::memory_order_acquire);
     }
 
     [[nodiscard]] bool ConsumeClockReset() noexcept override
     {
-        return m_clock_reset.exchange(false, std::memory_order_acq_rel);
+        return clock_reset_.exchange(false, std::memory_order_acq_rel);
     }
 
     void SleepNs(std::int64_t ns) noexcept override
@@ -286,37 +297,37 @@ private:
     {
         const auto set_surface = [this](bool restored)
         {
-            if (m_video)
+            if (video_)
             {
                 if (restored)
                 {
-                    m_video->OnSurfaceRestored();
+                    video_->OnSurfaceRestored();
                 }
                 else
                 {
-                    m_video->OnSurfaceLost();
+                    video_->OnSurfaceLost();
                 }
             }
         };
         switch (event.type)
         {
         case SDL_EVENT_TERMINATING:
-            m_quit_requested.store(true, std::memory_order_release);
-            m_audio.SetPaused(true);
+            quit_requested_.store(true, std::memory_order_release);
+            audio_.SetPaused(true);
             break;
         case SDL_EVENT_WILL_ENTER_BACKGROUND:
         case SDL_EVENT_DID_ENTER_BACKGROUND:
-            if (!m_in_background.exchange(true, std::memory_order_acq_rel))
+            if (!in_background_.exchange(true, std::memory_order_acq_rel))
             {
                 set_surface(false);
-                m_audio.SetPaused(true);
+                audio_.SetPaused(true);
             }
             break;
         case SDL_EVENT_DID_ENTER_FOREGROUND:
-            m_in_background.store(false, std::memory_order_release);
+            in_background_.store(false, std::memory_order_release);
             set_surface(true);
-            m_audio.SetPaused(false);
-            m_clock_reset.store(true, std::memory_order_release);
+            audio_.SetPaused(false);
+            clock_reset_.store(true, std::memory_order_release);
             break;
         case SDL_EVENT_RENDER_DEVICE_LOST:
             set_surface(false);
@@ -324,7 +335,7 @@ private:
         case SDL_EVENT_RENDER_TARGETS_RESET:
         case SDL_EVENT_RENDER_DEVICE_RESET:
             set_surface(true);
-            m_clock_reset.store(true, std::memory_order_release);
+            clock_reset_.store(true, std::memory_order_release);
             break;
         default:
             break;
@@ -333,32 +344,31 @@ private:
 
     void ApplyFullscreen(bool fullscreen)
     {
-        if (m_window != nullptr && SDL_SetWindowFullscreen(m_window, fullscreen))
+        if (window_ != nullptr && SDL_SetWindowFullscreen(window_, fullscreen))
         {
-            m_fullscreen = fullscreen;
-            SDL_SyncWindow(m_window);
+            fullscreen_ = fullscreen;
+            SDL_SyncWindow(window_);
         }
     }
 
-    SDL_Window* m_window = nullptr;
-    std::unique_ptr<IHostVideo> m_video;
-    AudioOut m_audio;
-    std::optional<PadInput> m_pad;
-    bool m_sdl_initialized = false;
-    bool m_event_watch_installed = false;
-    bool m_fullscreen = false;
+    SDL_Window* window_ = nullptr;
+    std::unique_ptr<psx::Video> video_;
+    AudioOut audio_;
+    std::optional<PadInput> pad_;
+    bool sdl_initialized_ = false;
+    bool event_watch_installed_ = false;
+    bool fullscreen_ = false;
 
-    std::atomic<bool> m_quit_requested{false};
-    std::atomic<bool> m_in_background{false};
-    std::atomic<bool> m_clock_reset{false};
+    std::atomic<bool> quit_requested_{false};
+    std::atomic<bool> in_background_{false};
+    std::atomic<bool> clock_reset_{false};
 };
 
 }
 
-std::unique_ptr<IPlatform> CreateSdlPlatform(const PlatformConfig& cfg, std::string& error_out)
+std::expected<std::unique_ptr<Platform>, std::string> CreateSdlPlatform(const PlatformConfig& cfg)
 {
-    auto platform = std::make_unique<SdlPlatform>();
-    return platform->Init(cfg, error_out) ? std::move(platform) : nullptr;
+    return SdlPlatform::Create(cfg);
 }
 
 void ShowErrorDialog(std::string_view title, std::string_view message)
@@ -389,7 +399,7 @@ std::filesystem::path PickDiscDialog(std::string_view title)
     {
         return {};
     }
-    static constexpr std::array<SDL_DialogFileFilter, 2> kFilters = {{
+    static constexpr std::array<SDL_DialogFileFilter, 2> filters = {{
         {"PlayStation disc", "cue;bin"},
         {"All files", "*"},
     }};
@@ -398,9 +408,9 @@ std::filesystem::path PickDiscDialog(std::string_view title)
     if (const SDL_PropertiesID props = SDL_CreateProperties(); props != 0U)
     {
         SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_FILTERS_POINTER,
-                               const_cast<SDL_DialogFileFilter*>(kFilters.data()));
+                               const_cast<SDL_DialogFileFilter*>(filters.data()));
         SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER,
-                              static_cast<Sint64>(kFilters.size()));
+                              static_cast<Sint64>(filters.size()));
         SDL_SetBooleanProperty(props, SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, false);
         if (!title.empty())
         {
@@ -413,15 +423,15 @@ std::filesystem::path PickDiscDialog(std::string_view title)
     }
     else
     {
-        SDL_ShowOpenFileDialog(OnPlatformDiscFilePicked, callback_state, nullptr, kFilters.data(),
-                               static_cast<int>(kFilters.size()), nullptr, false);
+        SDL_ShowOpenFileDialog(OnPlatformDiscFilePicked, callback_state, nullptr, filters.data(),
+                               static_cast<int>(filters.size()), nullptr, false);
     }
     bool aborted = false;
     while (!state->done.load(std::memory_order_acquire) && !aborted)
     {
         SDL_Event event{};
         aborted =
-            SDL_WaitEventTimeout(&event, kPlatformDialogWaitMs) && event.type == SDL_EVENT_QUIT;
+            SDL_WaitEventTimeout(&event, platform_dialog_wait_ms) && event.type == SDL_EVENT_QUIT;
     }
     if (aborted)
     {

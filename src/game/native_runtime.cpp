@@ -78,8 +78,8 @@ NativeTables BuildNativeTables()
 
 const NativeTables& Tables()
 {
-    static const NativeTables s_tables = BuildNativeTables();
-    return s_tables;
+    static const NativeTables tables = BuildNativeTables();
+    return tables;
 }
 
 void OnSlotActivate(std::uint32_t index, bool reset_mutable)

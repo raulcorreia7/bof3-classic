@@ -52,9 +52,9 @@ void CloseFd(int fd) noexcept
 #endif
 }
 
-constexpr std::string_view kRedumpCue = "Breath of Fire III (USA).cue";
-constexpr std::string_view kRedumpTrack1 = "Breath of Fire III (USA) (Track 1).bin";
-constexpr std::string_view kRedumpTrack2 = "Breath of Fire III (USA) (Track 2).bin";
+constexpr std::string_view redump_cue = "Breath of Fire III (USA).cue";
+constexpr std::string_view redump_track1 = "Breath of Fire III (USA) (Track 1).bin";
+constexpr std::string_view redump_track2 = "Breath of Fire III (USA) (Track 2).bin";
 
 struct TempDir
 {
@@ -285,11 +285,11 @@ void TestRedumpDamagedCueGuard()
     const TempDir root("damaged_redump");
     const fs::path disc = root.path / "disc";
     // Write a valid-looking CUE + tracks with wrong sizes under the pinned Redump filenames.
-    WriteText(disc / kRedumpCue,
+    WriteText(disc / redump_cue,
               "FILE \"Breath of Fire III (USA) (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\n"
               "FILE \"Breath of Fire III (USA) (Track 2).bin\" BINARY\n  TRACK 02 AUDIO\n");
-    WriteText(disc / kRedumpTrack1, "bad track 1");
-    WriteText(disc / kRedumpTrack2, "bad track 2");
+    WriteText(disc / redump_track1, "bad track 1");
+    WriteText(disc / redump_track2, "bad track 2");
 
     bof3_android_disc_status status{};
     Expect(bof3_android_disc_inspect(root.path.string().c_str(), &status) == 0,
@@ -420,9 +420,9 @@ void TestZipImportCustomAndZipSlipRejection()
 
     // Redump-named zip with wrong checksum must fail SHA-1 verification.
     const auto bad_redump_zip = BuildZip({
-        {.name = std::string(kRedumpCue), .data = {'a'}, .deflate = false},
-        {.name = std::string(kRedumpTrack1), .data = {'b'}, .deflate = false},
-        {.name = std::string(kRedumpTrack2), .data = {'c'}, .deflate = false},
+        {.name = std::string(redump_cue), .data = {'a'}, .deflate = false},
+        {.name = std::string(redump_track1), .data = {'b'}, .deflate = false},
+        {.name = std::string(redump_track2), .data = {'c'}, .deflate = false},
     });
     const fs::path redump_zip_path = root.path / "redump_bad.zip";
     WriteBytes(redump_zip_path, bad_redump_zip);
@@ -439,9 +439,9 @@ void TestZipImportCustomAndZipSlipRejection()
     // Exact Redump CUE size (218 bytes) with wrong content must fail SHA-1 checksum check.
     const std::vector<std::uint8_t> bad_cue_218(218U, 'Z');
     const auto sha_zip = BuildZip({
-        {.name = std::string(kRedumpCue), .data = bad_cue_218, .deflate = true},
-        {.name = std::string(kRedumpTrack1), .data = {'b'}, .deflate = false},
-        {.name = std::string(kRedumpTrack2), .data = {'c'}, .deflate = false},
+        {.name = std::string(redump_cue), .data = bad_cue_218, .deflate = true},
+        {.name = std::string(redump_track1), .data = {'b'}, .deflate = false},
+        {.name = std::string(redump_track2), .data = {'c'}, .deflate = false},
     });
     const fs::path sha_zip_path = root.path / "redump_bad_sha.zip";
     WriteBytes(sha_zip_path, sha_zip);

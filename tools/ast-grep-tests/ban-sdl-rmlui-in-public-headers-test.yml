@@ -1,0 +1,7 @@
+id: ban-sdl-rmlui-in-public-headers
+valid:
+  - "#include <cstdint>"
+  - "#include \"console/gpu/video.h\""
+invalid:
+  - "#include <SDL3/SDL_video.h>"
+  - "#include <RmlUi/Core.h>"

@@ -35,16 +35,16 @@ extern "C"
 namespace
 {
 
-constexpr int kMaxSeqAccess = 32;
-constexpr int kMaxSeqPerSep = 16;
-constexpr int kMaxMidiChannels = 16;
-constexpr int kMaxTonesPerProgram = 16;
-constexpr int kMaxMidiValue = 127;
-constexpr int kMidiPanCenter = 64;
-constexpr unsigned int kSpuMaxVolume = 0x3FFFU;
-constexpr int kNoiseVagIndex = 0xFF;
-constexpr uint8_t kNrpnLoopStart = 20U;
-constexpr unsigned int kSeqFlagTempoRamp = 0xC0U;
+constexpr int max_seq_access = 32;
+constexpr int max_seq_per_sep = 16;
+constexpr int max_midi_channels = 16;
+constexpr int max_tones_per_program = 16;
+constexpr int max_midi_value = 127;
+constexpr int midi_pan_center = 64;
+constexpr unsigned int spu_max_volume = 0x3FFFU;
+constexpr int noise_vag_index = 0xFF;
+constexpr uint8_t nrpn_loop_start = 20U;
+constexpr unsigned int seq_flag_tempo_ramp = 0xC0U;
 
 struct SeqNrpnState
 {
@@ -56,11 +56,11 @@ struct SeqNrpnState
     bool has_loop_count = false;
 };
 
-std::array<std::array<SeqNrpnState, kMaxSeqPerSep>, kMaxSeqAccess> s_nrpn{};
-std::array<std::array<uint16_t, kMaxSeqPerSep>, kMaxSeqAccess> s_damper_mask{};
-std::array<uint8_t, NUM_VOICES> s_voice_damper_deferred{};
+std::array<std::array<SeqNrpnState, max_seq_per_sep>, max_seq_access> nrpn{};
+std::array<std::array<uint16_t, max_seq_per_sep>, max_seq_access> damper_mask{};
+std::array<uint8_t, NUM_VOICES> voice_damper_deferred{};
 
-constexpr std::array<uint16_t, 192> kPitchTable = {
+constexpr std::array<uint16_t, 192> pitch_table = {
     0x1000, 0x100E, 0x101D, 0x102C, 0x103B, 0x104A, 0x1059, 0x1068, 0x1078, 0x1087, 0x1096, 0x10A5,
     0x10B5, 0x10C4, 0x10D4, 0x10E3, 0x10F3, 0x1103, 0x1113, 0x1122, 0x1132, 0x1142, 0x1152, 0x1162,
     0x1172, 0x1182, 0x1193, 0x11A3, 0x11B3, 0x11C4, 0x11D4, 0x11E5, 0x11F5, 0x1206, 0x1216, 0x1227,
@@ -79,9 +79,9 @@ constexpr std::array<uint16_t, 192> kPitchTable = {
     0x1EA4, 0x1EC1, 0x1EDD, 0x1EFA, 0x1F16, 0x1F33, 0x1F50, 0x1F6D, 0x1F8A, 0x1FA7, 0x1FC5, 0x1FE2,
 };
 
-constexpr std::array<uint16_t, 8> kDefaultVoiceRegs = {0x0000, 0x0000, 0x1000, 0x3000,
-                                                       0x00BF, 0x0000, 0x0000, 0x0000};
-constexpr std::array<uint16_t, 16> kDefaultStateRegs = {0x3FFF, 0x3FFF};
+constexpr std::array<uint16_t, 8> default_voice_regs = {0x0000, 0x0000, 0x1000, 0x3000,
+                                                        0x00BF, 0x0000, 0x0000, 0x0000};
+constexpr std::array<uint16_t, 16> default_state_regs = {0x3FFF, 0x3FFF};
 
 [[nodiscard]] constexpr int16_t MakeSeqSep(int16_t access, int16_t seq) noexcept
 {
@@ -96,7 +96,7 @@ constexpr std::array<uint16_t, 16> kDefaultStateRegs = {0x3FFF, 0x3FFF};
 
 [[nodiscard]] constexpr bool ValidScoreIndex(int16_t access, int16_t seq) noexcept
 {
-    return access >= 0 && access < kMaxSeqAccess && seq >= 0 && seq < kMaxSeqPerSep;
+    return access >= 0 && access < max_seq_access && seq >= 0 && seq < max_seq_per_sep;
 }
 
 [[nodiscard]] constexpr bool ValidVoiceIndex(int voice) noexcept
@@ -113,12 +113,12 @@ constexpr std::array<uint16_t, 16> kDefaultStateRegs = {0x3FFF, 0x3FFF};
         semitone += 12;
         octave -= 1;
     }
-    unsigned int pitch = kPitchTable[static_cast<size_t>(semitone) * 16U +
+    unsigned int pitch = pitch_table[static_cast<size_t>(semitone) * 16U +
                                      static_cast<size_t>(std::clamp(step, 0, 15))];
     const int shift = octave - 5;
     if (shift > 0)
     {
-        pitch = shift >= 16 ? kSpuMaxVolume : (pitch << shift);
+        pitch = shift >= 16 ? spu_max_volume : (pitch << shift);
     }
     else if (shift < 0)
     {
@@ -142,13 +142,13 @@ void WriteSpuWords(unsigned int base, std::span<const uint16_t> words)
 
 void ApplyPan(uint8_t pan, unsigned int& left, unsigned int& right) noexcept
 {
-    if (pan < kMidiPanCenter)
+    if (pan < midi_pan_center)
     {
         right = right * pan / 63U;
     }
     else
     {
-        left = left * static_cast<unsigned int>(kMaxMidiValue - pan) / 63U;
+        left = left * static_cast<unsigned int>(max_midi_value - pan) / 63U;
     }
 }
 
@@ -158,8 +158,8 @@ void VoiceKeyOff(int voice)
     {
         return;
     }
-    s_voice_damper_deferred[static_cast<size_t>(voice)] = 0;
-    if (_svm_voice[voice].vag_idx == kNoiseVagIndex)
+    voice_damper_deferred[static_cast<size_t>(voice)] = 0;
+    if (_svm_voice[voice].vag_idx == noise_vag_index)
     {
         vmNoiseOff(static_cast<char>(voice));
     }
@@ -181,9 +181,9 @@ void ApplyLevels(int voice, int volume, int pan)
     {
         return;
     }
-    const int tone = v->fake_program * kMaxTonesPerProgram + v->tone;
+    const int tone = v->fake_program * max_tones_per_program + v->tone;
     unsigned int scale =
-        _svm_vh->mvol * static_cast<unsigned int>(volume) * kSpuMaxVolume / 0x3F01U;
+        _svm_vh->mvol * static_cast<unsigned int>(volume) * spu_max_volume / 0x3F01U;
     scale = scale * _svm_pg[v->prog].mvol * _svm_tn[tone].vol / 0x3F01U;
     unsigned int left = scale;
     unsigned int right = scale;
@@ -191,8 +191,8 @@ void ApplyLevels(int voice, int volume, int pan)
     {
         const auto [access, seq] = UnpackSeqSep(v->seq_sep_no);
         const SeqStruct* score = Score(access, seq);
-        left = scale * score->voll / kMaxMidiValue;
-        right = scale * score->volr / kMaxMidiValue;
+        left = scale * score->voll / max_midi_value;
+        right = scale * score->volr / max_midi_value;
     }
     ApplyPan(_svm_tn[tone].pan, left, right);
     ApplyPan(_svm_pg[v->prog].mpan, left, right);
@@ -201,8 +201,8 @@ void ApplyLevels(int voice, int volume, int pan)
     {
         left = right = std::max(left, right);
     }
-    _svm_sreg_buf[voice].volume.left = static_cast<int16_t>(left * left / kSpuMaxVolume);
-    _svm_sreg_buf[voice].volume.right = static_cast<int16_t>(right * right / kSpuMaxVolume);
+    _svm_sreg_buf[voice].volume.left = static_cast<int16_t>(left * left / spu_max_volume);
+    _svm_sreg_buf[voice].volume.right = static_cast<int16_t>(right * right / spu_max_volume);
     _svm_sreg_dirty[voice] = static_cast<char>(static_cast<uint8_t>(_svm_sreg_dirty[voice]) | 3U);
 }
 
@@ -220,7 +220,7 @@ void RefreshChannel(int16_t access, int16_t seq)
     {
         if (IsChannelVoice(i, sep, channel))
         {
-            ApplyLevels(i, _svm_voice[i].voll1 * score->vol[channel] / kMaxMidiValue,
+            ApplyLevels(i, _svm_voice[i].voll1 * score->vol[channel] / max_midi_value,
                         score->panpot[channel]);
         }
     }
@@ -342,7 +342,7 @@ extern "C"
 
     unsigned short note2pitch2(unsigned short note, unsigned short fine)
     {
-        const int tone = _svm_cur.tone + (_svm_cur.fake_program * kMaxTonesPerProgram);
+        const int tone = _svm_cur.tone + (_svm_cur.fake_program * max_tones_per_program);
         int step = (fine + _svm_tn[tone].shift) / 8;
         int octave_base = 0;
         if (step >= 16)
@@ -360,15 +360,15 @@ extern "C"
         Psyz_SpuBindExternalRegs(reinterpret_cast<unsigned short*>(_spu_RXX));
         for (int i = 0; i < NUM_VOICES; ++i)
         {
-            WriteSpuWords(static_cast<unsigned int>(i) * 0x10U, kDefaultVoiceRegs);
+            WriteSpuWords(static_cast<unsigned int>(i) * 0x10U, default_voice_regs);
         }
-        WriteSpuWords(0x180U, kDefaultStateRegs);
+        WriteSpuWords(0x180U, default_state_regs);
         std::memset(_ss_spu_vm_rec, 0, sizeof(_ss_spu_vm_rec));
         _SsVmInit(NUM_VOICES);
         std::memset(_SsMarkCallback, 0, sizeof(_SsMarkCallback));
-        s_nrpn.fill({});
-        s_damper_mask.fill({});
-        s_voice_damper_deferred.fill(0);
+        nrpn.fill({});
+        damper_mask.fill({});
+        voice_damper_deferred.fill(0);
         _svm_envx_ptr = 0;
         _autovol = nullptr;
         _autopan = nullptr;
@@ -390,7 +390,7 @@ extern "C"
         {
             const bool damper_on =
                 ValidScoreIndex(access, seq) &&
-                ((s_damper_mask[static_cast<size_t>(access)][static_cast<size_t>(seq)] &
+                ((damper_mask[static_cast<size_t>(access)][static_cast<size_t>(seq)] &
                   static_cast<uint16_t>(1U << channel)) != 0U);
             for (int i = 0; i < _SsVmMaxVoice; ++i)
             {
@@ -402,7 +402,7 @@ extern "C"
                 }
                 if (damper_on)
                 {
-                    s_voice_damper_deferred[static_cast<size_t>(i)] = 1;
+                    voice_damper_deferred[static_cast<size_t>(i)] = 1;
                 }
                 else
                 {
@@ -417,7 +417,7 @@ extern "C"
         }
         for (int tone = 0; tone < _svm_pg[prog].tones; ++tone)
         {
-            const int tn = _svm_cur.fake_program * kMaxTonesPerProgram + tone;
+            const int tn = _svm_cur.fake_program * max_tones_per_program + tone;
             if (note < _svm_tn[tn].min || note > _svm_tn[tn].max || _svm_tn[tn].vag == 0)
             {
                 continue;
@@ -427,7 +427,7 @@ extern "C"
             _svm_cur.fine = 0;
             _svm_cur.tone = static_cast<char>(tone);
             _svm_cur.pan = static_cast<char>(score->panpot[channel]);
-            _svm_cur.volume = static_cast<char>(vel * score->vol[channel] / kMaxMidiValue);
+            _svm_cur.volume = static_cast<char>(vel * score->vol[channel] / max_midi_value);
             _svm_cur.mvol = static_cast<char>(_svm_pg[prog].mvol);
             _svm_cur.mpan = static_cast<char>(_svm_pg[prog].mpan);
             _svm_cur.prog_tones = static_cast<char>(_svm_pg[prog].tones);
@@ -458,9 +458,9 @@ extern "C"
             _svm_voice[voice].pan = static_cast<char>(score->panpot[channel]);
             _svm_voice[voice].pad4[0] = static_cast<u8>(channel);
             _svm_voice[voice].unk1b = 1U;
-            s_voice_damper_deferred[static_cast<size_t>(voice)] = 0;
+            voice_damper_deferred[static_cast<size_t>(voice)] = 0;
             _SsVmDoAllocate();
-            if (_svm_cur.tone_vag_idx == kNoiseVagIndex)
+            if (_svm_cur.tone_vag_idx == noise_vag_index)
             {
                 vmNoiseOn(static_cast<char>(voice));
             }
@@ -493,7 +493,7 @@ extern "C"
                 continue;
             }
             _svm_cur.tone = static_cast<char>(_svm_voice[i].tone);
-            const int tn = _svm_cur.fake_program * kMaxTonesPerProgram + _svm_cur.tone;
+            const int tn = _svm_cur.fake_program * max_tones_per_program + _svm_cur.tone;
             const int range = bend >= 0 ? _svm_tn[tn].pbmax : _svm_tn[tn].pbmin;
             const int total =
                 std::max(0, (_svm_voice[i].note * 128) + (bend * range * 128 / 0x2000));
@@ -570,7 +570,7 @@ extern "C"
     {
         if (ValidScoreIndex(access, seq))
         {
-            SeqNrpnState& st = s_nrpn[static_cast<size_t>(access)][static_cast<size_t>(seq)];
+            SeqNrpnState& st = nrpn[static_cast<size_t>(access)][static_cast<size_t>(seq)];
             st.lsb = value;
             st.has_lsb = true;
             st.has_msb = false;
@@ -581,7 +581,7 @@ extern "C"
     {
         SeqStruct* score = Score(access, seq);
         SeqNrpnState* st = ValidScoreIndex(access, seq)
-                               ? &s_nrpn[static_cast<size_t>(access)][static_cast<size_t>(seq)]
+                               ? &nrpn[static_cast<size_t>(access)][static_cast<size_t>(seq)]
                                : nullptr;
 
         if (st != nullptr)
@@ -590,7 +590,7 @@ extern "C"
             st->has_msb = true;
             st->has_lsb = false;
         }
-        if (value == kNrpnLoopStart)
+        if (value == nrpn_loop_start)
         {
             score->loop_pos = score->seq_ptr;
             score->unk21 = 0;
@@ -607,7 +607,7 @@ extern "C"
                 {
                     return;
                 }
-                if (st->loop_count < kMaxMidiValue)
+                if (st->loop_count < max_midi_value)
                 {
                     --st->loop_count;
                     if (st->loop_count == 0U)
@@ -632,8 +632,8 @@ extern "C"
         }
         const int channel = Score(access, seq)->channel_idx;
         const short sep = MakeSeqSep(access, seq);
-        uint16_t& mask = s_damper_mask[static_cast<size_t>(access)][static_cast<size_t>(seq)];
-        if (value >= kMidiPanCenter)
+        uint16_t& mask = damper_mask[static_cast<size_t>(access)][static_cast<size_t>(seq)];
+        if (value >= midi_pan_center)
         {
             mask |= static_cast<uint16_t>(1U << channel);
             _svm_damper = 2;
@@ -643,7 +643,7 @@ extern "C"
         _svm_damper = 0;
         for (int i = 0; i < _SsVmMaxVoice; ++i)
         {
-            if (ValidVoiceIndex(i) && s_voice_damper_deferred[static_cast<size_t>(i)] != 0U &&
+            if (ValidVoiceIndex(i) && voice_damper_deferred[static_cast<size_t>(i)] != 0U &&
                 IsChannelVoice(i, sep, channel))
             {
                 VoiceKeyOff(i);
@@ -658,10 +658,10 @@ extern "C"
             return;
         }
         SeqStruct* score = Score(access, seq);
-        SeqNrpnState& st = s_nrpn[static_cast<size_t>(access)][static_cast<size_t>(seq)];
+        SeqNrpnState& st = nrpn[static_cast<size_t>(access)][static_cast<size_t>(seq)];
         if (st.has_msb)
         {
-            if (st.msb == kNrpnLoopStart)
+            if (st.msb == nrpn_loop_start)
             {
                 st.loop_count = value;
                 st.has_loop_count = true;
@@ -681,7 +681,7 @@ extern "C"
                 const int prog = score->programs[score->channel_idx];
                 if (_SsVmVSetUp(score->vab_id, static_cast<short>(prog)) == 0)
                 {
-                    const VagAtr attr = _svm_tn[_svm_cur.fake_program * kMaxTonesPerProgram];
+                    const VagAtr attr = _svm_tn[_svm_cur.fake_program * max_tones_per_program];
                     reinterpret_cast<CcEntryFn>(SsFCALL.ccentry[st.lsb])(
                         score->vab_id, static_cast<short>(prog), 0, attr, 0, value);
                 }
@@ -799,11 +799,11 @@ extern "C"
                 score->tempo = score->unkA8;
                 SetTempoRate(score);
                 score->unkA4 = 0;
-                score->flags &= ~kSeqFlagTempoRamp;
+                score->flags &= ~seq_flag_tempo_ramp;
             }
             return;
         }
-        score->flags &= ~kSeqFlagTempoRamp;
+        score->flags &= ~seq_flag_tempo_ramp;
     }
 
     void SsSetMarkCallback(short access, short seq, SsMarkCallbackProc proc)
@@ -828,8 +828,8 @@ extern "C"
         const auto [access, seq] = UnpackSeqSep(seq_sep_no);
         SeqStruct* score = Score(access, seq);
         _svm_cur.seq_sep_no = seq_sep_no;
-        score->voll = std::min<u16>(voll == 0U ? u16{1} : voll, kMaxMidiValue);
-        score->volr = std::min<u16>(volr == 0U ? u16{1} : volr, kMaxMidiValue);
+        score->voll = std::min<u16>(voll == 0U ? u16{1} : voll, max_midi_value);
+        score->volr = std::min<u16>(volr == 0U ? u16{1} : volr, max_midi_value);
         if (arg3 == 1)
         {
             for (int i = 0; i < _SsVmMaxVoice; ++i)
@@ -837,11 +837,11 @@ extern "C"
                 if (static_cast<u16>(_svm_voice[i].seq_sep_no) == static_cast<u16>(seq_sep_no))
                 {
                     int channel = _svm_voice[i].pad4[0];
-                    if (channel < 0 || channel >= kMaxMidiChannels)
+                    if (channel < 0 || channel >= max_midi_channels)
                     {
                         channel = score->channel_idx;
                     }
-                    ApplyLevels(i, _svm_voice[i].voll1 * score->vol[channel] / kMaxMidiValue,
+                    ApplyLevels(i, _svm_voice[i].voll1 * score->vol[channel] / max_midi_value,
                                 score->panpot[channel]);
                 }
             }
@@ -991,9 +991,9 @@ extern "C"
         score->flags |= SEQ_FLAG_4;
         if (ValidScoreIndex(sep_access_num, seq_num))
         {
-            s_damper_mask[static_cast<size_t>(sep_access_num)][static_cast<size_t>(seq_num)] = 0;
+            damper_mask[static_cast<size_t>(sep_access_num)][static_cast<size_t>(seq_num)] = 0;
             SeqNrpnState& st =
-                s_nrpn[static_cast<size_t>(sep_access_num)][static_cast<size_t>(seq_num)];
+                nrpn[static_cast<size_t>(sep_access_num)][static_cast<size_t>(seq_num)];
             st.has_msb = false;
             st.has_lsb = false;
         }
@@ -1001,7 +1001,7 @@ extern "C"
         {
             if (_svm_voice[i].seq_sep_no == sep)
             {
-                s_voice_damper_deferred[static_cast<size_t>(i)] = 0;
+                voice_damper_deferred[static_cast<size_t>(i)] = 0;
             }
         }
         _SsVmSeqKeyOff(sep);
@@ -1024,14 +1024,14 @@ extern "C"
         score->unk54 = score->unk56;
         score->seq_ptr = score->read_pos;
         score->next_sep_pos = score->read_pos;
-        for (int i = 0; i < kMaxMidiChannels; ++i)
+        for (int i = 0; i < max_midi_channels; ++i)
         {
             score->programs[i] = static_cast<u8>(i);
-            score->panpot[i] = kMidiPanCenter;
-            score->vol[i] = kMaxMidiValue;
+            score->panpot[i] = midi_pan_center;
+            score->vol[i] = max_midi_value;
         }
-        score->unk5C = kMaxMidiValue;
-        score->unk5E = kMaxMidiValue;
+        score->unk5C = max_midi_value;
+        score->unk5E = max_midi_value;
     }
 
     void SsSeqStop(short seq_access_num)

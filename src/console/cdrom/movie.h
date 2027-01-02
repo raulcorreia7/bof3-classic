@@ -6,11 +6,11 @@
 
 namespace psx
 {
-class IDiscSource;
+class DiscSource;
 
-inline constexpr std::uint32_t kDefaultLogoLastFrame = 0xDCU;
-inline constexpr std::uint8_t kDefaultLogoAudioFile = 1U;
-inline constexpr std::uint8_t kDefaultLogoAudioChannel = 1U;
+inline constexpr std::uint32_t default_logo_last_frame = 0xDCU;
+inline constexpr std::uint8_t default_logo_audio_file = 1U;
+inline constexpr std::uint8_t default_logo_audio_channel = 1U;
 
 struct LogoMovieSpec
 {
@@ -18,12 +18,12 @@ struct LogoMovieSpec
     std::string_view path;
     std::uint32_t sectors = 0;
     bool is_pal = false;
-    std::uint32_t last_frame = kDefaultLogoLastFrame;
-    std::uint8_t audio_file = kDefaultLogoAudioFile;
-    std::uint8_t audio_channel = kDefaultLogoAudioChannel;
+    std::uint32_t last_frame = default_logo_last_frame;
+    std::uint8_t audio_file = default_logo_audio_file;
+    std::uint8_t audio_channel = default_logo_audio_channel;
 };
 
-bool PlayLogoMovie(IDiscSource& disc, const LogoMovieSpec& spec);
+bool PlayLogoMovie(DiscSource& disc, const LogoMovieSpec& spec);
 
 class LogoMovie
 {
@@ -34,9 +34,9 @@ public:
     void Reset() noexcept;
 
 private:
-    friend bool PlayLogoMovie(IDiscSource& disc, const LogoMovieSpec& spec);
+    friend bool PlayLogoMovie(DiscSource& disc, const LogoMovieSpec& spec);
     struct Playback;
-    std::unique_ptr<Playback> m_playback;
+    std::unique_ptr<Playback> playback_;
 };
 
 }

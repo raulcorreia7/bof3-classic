@@ -12,7 +12,7 @@
 namespace host
 {
 
-class PsxRasterizer : public IHostVideo
+class PsxRasterizer : public psx::Video
 {
 public:
     PsxRasterizer();
@@ -24,22 +24,22 @@ public:
     void Reset() override;
     void HardReset() override;
 
-    void DisplayEnable(bool on) override { m_frame.display_on = on; }
+    void DisplayEnable(bool on) override { frame_.display_on = on; }
 
     void DisplayArea(unsigned int x, unsigned int y) override
     {
-        m_frame.display_x = static_cast<int>(x & 1023U);
-        m_frame.display_y = static_cast<int>(y & 511U);
+        frame_.display_x = static_cast<int>(x & 1023U);
+        frame_.display_y = static_cast<int>(y & 511U);
     }
 
     void DisplayHorizontalRange(unsigned int start, unsigned int end) override
     {
-        m_horizontal = end > start ? static_cast<int>((end - start) / 10U) : 256;
+        horizontal_ = end > start ? static_cast<int>((end - start) / 10U) : 256;
     }
 
     void DisplayVerticalRange(unsigned int start, unsigned int end) override
     {
-        m_vertical = end > start ? static_cast<int>(end - start) : 240;
+        vertical_ = end > start ? static_cast<int>(end - start) : 240;
     }
 
     void SetDisplayMode(const psx::VideoDisplayMode& mode) override;
@@ -49,26 +49,26 @@ public:
 
     void SetAreaStart(int x, int y) override
     {
-        m_left = std::max(0, x);
-        m_top = std::max(0, y);
+        left_ = std::max(0, x);
+        top_ = std::max(0, y);
     }
 
     void SetAreaEnd(int x, int y) override
     {
-        m_right = std::min(static_cast<int>(psx::kCanonicalVramWidth) - 1, x);
-        m_bottom = std::min(static_cast<int>(psx::kCanonicalVramHeight) - 1, y);
+        right_ = std::min(static_cast<int>(psx::canonical_vram_width) - 1, x);
+        bottom_ = std::min(static_cast<int>(psx::canonical_vram_height) - 1, y);
     }
 
     void SetOffset(int x, int y) override
     {
-        m_offset_x = core::SignExtend<11U>(static_cast<std::uint32_t>(x));
-        m_offset_y = core::SignExtend<11U>(static_cast<std::uint32_t>(y));
+        offset_x_ = core::SignExtend<11U>(static_cast<std::uint32_t>(x));
+        offset_y_ = core::SignExtend<11U>(static_cast<std::uint32_t>(y));
     }
 
     void SetMask(int set_mask, int check_mask) override
     {
-        m_set_mask = set_mask != 0 ? 0x8000 : 0;
-        m_check_mask = check_mask != 0 ? 0x8000 : 0;
+        set_mask_ = set_mask != 0 ? 0x8000 : 0;
+        check_mask_ = check_mask != 0 ? 0x8000 : 0;
     }
 
     void ClearImage(const psx::VideoRect& rect, std::uint8_t r, std::uint8_t g,
@@ -80,37 +80,37 @@ public:
 
     void FlushBuffer() override {}
 
-    [[nodiscard]] psx::FrameInfo GetFrameInfo() const override { return m_frame; }
+    [[nodiscard]] psx::FrameInfo GetFrameInfo() const override { return frame_; }
 
     void ScanoutXrgb8888(std::uint32_t* dst, int pitch_bytes) const noexcept;
 
     [[nodiscard]] float DisplayAspect() const noexcept
     {
-        return ConsoleDisplayAspect(m_horizontal, m_vertical, m_pal);
+        return ConsoleDisplayAspect(horizontal_, vertical_, pal_);
     }
 
 private:
-    std::vector<std::uint16_t> m_vram;
-    psx::FrameInfo m_frame{};
-    int m_horizontal = 256;
-    int m_vertical = 240;
-    bool m_pal = false;
-    int m_left = 0;
-    int m_top = 0;
-    int m_right = static_cast<int>(psx::kCanonicalVramWidth) - 1;
-    int m_bottom = static_cast<int>(psx::kCanonicalVramHeight) - 1;
-    int m_offset_x = 0;
-    int m_offset_y = 0;
-    int m_set_mask = 0;
-    int m_check_mask = 0;
-    int m_page = 0;
-    int m_keep_u = 255;
-    int m_keep_v = 255;
-    int m_set_u = 0;
-    int m_set_v = 0;
-    bool m_flip_x = false;
-    bool m_flip_y = false;
-    bool m_dither = false;
+    std::vector<std::uint16_t> vram_;
+    psx::FrameInfo frame_{};
+    int horizontal_ = 256;
+    int vertical_ = 240;
+    bool pal_ = false;
+    int left_ = 0;
+    int top_ = 0;
+    int right_ = static_cast<int>(psx::canonical_vram_width) - 1;
+    int bottom_ = static_cast<int>(psx::canonical_vram_height) - 1;
+    int offset_x_ = 0;
+    int offset_y_ = 0;
+    int set_mask_ = 0;
+    int check_mask_ = 0;
+    int page_ = 0;
+    int keep_u_ = 255;
+    int keep_v_ = 255;
+    int set_u_ = 0;
+    int set_v_ = 0;
+    bool flip_x_ = false;
+    bool flip_y_ = false;
+    bool dither_ = false;
 };
 
 }

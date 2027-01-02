@@ -1,0 +1,13 @@
+id: ban-sdl-rmlui-in-public-headers
+language: cpp
+severity: error
+message: Keep SDL3 and RmlUi headers quarantined to platform backends, never in non-platform headers.
+files:
+  - "src/**/*.h"
+ignores:
+  - "src/platform/**"
+rule:
+  kind: preproc_include
+  has:
+    field: path
+    regex: "^<(SDL3|RmlUi)/"

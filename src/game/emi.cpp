@@ -12,7 +12,7 @@
 
 namespace
 {
-constexpr std::uint32_t kEmiSectorBytes = 0x800U;
+constexpr std::uint32_t emi_sector_bytes = 0x800U;
 
 struct EmiState
 {
@@ -23,7 +23,7 @@ struct EmiState
     int next_emi_entry = -1;
 };
 
-EmiState s_emi;
+EmiState emi;
 
 bool TransferCoversCode(const machine::ProgramImage& image, std::uint32_t destination,
                         std::uint32_t size)
@@ -38,15 +38,15 @@ bool TransferCoversCode(const machine::ProgramImage& image, std::uint32_t destin
 
 const machine::ProgramImage* ResolveCandidate(std::uint32_t load_arg, std::uint32_t first_word)
 {
-    const int emi_slot = s_emi.next_emi_slot;
-    const int emi_entry = s_emi.next_emi_entry;
-    s_emi.next_emi_slot = -1;
-    s_emi.next_emi_entry = -1;
+    const int emi_slot = emi.next_emi_slot;
+    const int emi_entry = emi.next_emi_entry;
+    emi.next_emi_slot = -1;
+    emi.next_emi_entry = -1;
 
-    if (s_emi.bindings.find_by_emi != nullptr && emi_slot >= 0 && emi_entry >= 0)
+    if (emi.bindings.find_by_emi != nullptr && emi_slot >= 0 && emi_entry >= 0)
     {
-        const int idx = s_emi.bindings.find_by_emi(emi_slot, emi_entry);
-        const auto all = s_emi.registry->All();
+        const int idx = emi.bindings.find_by_emi(emi_slot, emi_entry);
+        const auto all = emi.registry->All();
         if (idx >= 0 && static_cast<std::size_t>(idx) < all.size())
         {
             const machine::ProgramImage& image = all[static_cast<std::size_t>(idx)];
@@ -54,7 +54,7 @@ const machine::ProgramImage* ResolveCandidate(std::uint32_t load_arg, std::uint3
         }
         return nullptr;
     }
-    return s_emi.registry->Find(load_arg, first_word);
+    return emi.registry->Find(load_arg, first_word);
 }
 
 }
@@ -63,25 +63,25 @@ const machine::ProgramImage* ResolveCandidate(std::uint32_t load_arg, std::uint3
 extern "C" int Port_ActivateOverlay(std::uint32_t load_arg, std::uint32_t first_word,
                                     std::uint32_t bytes_left)
 {
-    if (s_emi.registry == nullptr || s_emi.bindings.step == nullptr)
+    if (emi.registry == nullptr || emi.bindings.step == nullptr)
     {
         return 0;
     }
-    if (*s_emi.bindings.step == 0U)
+    if (*emi.bindings.step == 0U)
     {
-        s_emi.entry_image = nullptr;
-        constexpr std::uint64_t kRamEnd = static_cast<std::uint64_t>(psx::kRamBase) + psx::kRamSize;
-        if (load_arg >= psx::kRamBase && load_arg < kRamEnd && bytes_left > 0U)
+        emi.entry_image = nullptr;
+        constexpr std::uint64_t ram_end = static_cast<std::uint64_t>(psx::ram_base) + psx::ram_size;
+        if (load_arg >= psx::ram_base && load_arg < ram_end && bytes_left > 0U)
         {
             const std::uint64_t end =
-                std::min<std::uint64_t>(static_cast<std::uint64_t>(load_arg) + bytes_left, kRamEnd);
-            s_emi.registry->ForgetOverlapping(load_arg, static_cast<std::uint32_t>(end));
+                std::min<std::uint64_t>(static_cast<std::uint64_t>(load_arg) + bytes_left, ram_end);
+            emi.registry->ForgetOverlapping(load_arg, static_cast<std::uint32_t>(end));
         }
         if (const machine::ProgramImage* candidate = ResolveCandidate(load_arg, first_word))
         {
             if (TransferCoversCode(*candidate, load_arg, bytes_left))
             {
-                s_emi.entry_image = candidate;
+                emi.entry_image = candidate;
             }
             else
             {
@@ -93,10 +93,10 @@ extern "C" int Port_ActivateOverlay(std::uint32_t load_arg, std::uint32_t first_
             }
         }
     }
-    if (s_emi.entry_image != nullptr && bytes_left <= kEmiSectorBytes)
+    if (emi.entry_image != nullptr && bytes_left <= emi_sector_bytes)
     {
-        s_emi.registry->Activate(*s_emi.entry_image);
-        s_emi.entry_image = nullptr;
+        emi.registry->Activate(*emi.entry_image);
+        emi.entry_image = nullptr;
     }
     return 0;
 }
@@ -107,13 +107,13 @@ extern "C" void Port_OnEmiNextEntry(std::uint32_t emi_slot, std::uint32_t entry_
 {
     if (type == 0U && entry_slot >= 1U)
     {
-        s_emi.next_emi_slot = static_cast<int>(emi_slot);
-        s_emi.next_emi_entry = static_cast<int>(entry_slot - 1U);
+        emi.next_emi_slot = static_cast<int>(emi_slot);
+        emi.next_emi_entry = static_cast<int>(entry_slot - 1U);
     }
     else
     {
-        s_emi.next_emi_slot = -1;
-        s_emi.next_emi_entry = -1;
+        emi.next_emi_slot = -1;
+        emi.next_emi_entry = -1;
     }
 }
 
@@ -122,11 +122,11 @@ extern "C" void Port_OnEmiNextEntry(std::uint32_t emi_slot, std::uint32_t entry_
 namespace bof3
 {
 
-bool InstallEmiLoader(machine::OverlayRegistry& registry, psx::IDiscSource& disc,
+bool InstallEmiLoader(machine::OverlayRegistry& registry, psx::DiscSource& disc,
                       const EmiLoaderBindings& bindings)
 {
     disc.BindSlotLbas({bindings.slot_lbas, bindings.slot_count});
-    s_emi = {.registry = &registry, .bindings = bindings};
+    emi = {.registry = &registry, .bindings = bindings};
     const machine::ProgramImage* exe = registry.Named(bindings.exe_image_name);
     if (exe == nullptr)
     {

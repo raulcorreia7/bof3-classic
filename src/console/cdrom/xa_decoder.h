@@ -7,22 +7,28 @@
 namespace psx
 {
 
-inline constexpr int kXaUnityVolume = 128;
+inline constexpr int xa_unity_volume = 128;
 
 struct XaVolume
 {
-    int left_to_left = kXaUnityVolume;
+    int left_to_left = xa_unity_volume;
     int left_to_right = 0;
-    int right_to_right = kXaUnityVolume;
+    int right_to_right = xa_unity_volume;
     int right_to_left = 0;
+};
+
+struct XaCoding
+{
+    bool eight_bit = false;
+    bool half_rate = false;
 };
 
 class XaDecoder
 {
 public:
-    static constexpr std::size_t kRingCapacity = 32768U;
-    static constexpr std::size_t kHalfBandTaps = 14U;
-    static constexpr std::size_t kPolyTaps = 12U;
+    static constexpr std::size_t ring_capacity = 32768U;
+    static constexpr std::size_t half_band_taps = 14U;
+    static constexpr std::size_t poly_taps = 12U;
 
     void Reset();
     void FlushStream();
@@ -44,45 +50,45 @@ private:
     [[nodiscard]] Frame PopFrame37k();
     [[nodiscard]] Frame FilterHalfBandOdd() const;
     void PushFrame(Frame frame, bool half_rate);
-    void DecodeStereo(const std::uint8_t* user, bool eight_bit, bool half_rate);
-    void DecodeMono(const std::uint8_t* user, bool eight_bit, bool half_rate);
+    void DecodeStereo(const std::uint8_t* user, XaCoding coding);
+    void DecodeMono(const std::uint8_t* user, XaCoding coding);
     [[nodiscard]] bool AdvancePolyWindow();
     [[nodiscard]] Frame ApplyPolyphase() const;
     [[nodiscard]] Frame MixSample(Frame sample);
     void StepVolumeRamp();
 
-    std::array<Frame, kRingCapacity> m_ring{};
-    std::size_t m_ring_read = 0U;
-    std::size_t m_ring_count = 0U;
-    std::array<History, 2> m_history{};
-    std::array<Frame, kHalfBandTaps * 2U> m_half_window{};
-    std::size_t m_half_pos = 0U;
-    std::array<Frame, kPolyTaps * 2U> m_poly_window{};
-    std::size_t m_poly_pos = 0U;
-    std::size_t m_poly_phase = 0U;
-    bool m_poly_primed = false;
+    std::array<Frame, ring_capacity> ring_{};
+    std::size_t ring_read_ = 0U;
+    std::size_t ring_count_ = 0U;
+    std::array<History, 2> history_{};
+    std::array<Frame, half_band_taps * 2U> half_window_{};
+    std::size_t half_pos_ = 0U;
+    std::array<Frame, poly_taps * 2U> poly_window_{};
+    std::size_t poly_pos_ = 0U;
+    std::size_t poly_phase_ = 0U;
+    bool poly_primed_ = false;
 
-    XaVolume m_target_vol{};
-    std::array<float, 4> m_cur_vol = {
-        static_cast<float>(kXaUnityVolume),
+    XaVolume target_vol_{};
+    std::array<float, 4> cur_vol_ = {
+        static_cast<float>(xa_unity_volume),
         0.0F,
-        static_cast<float>(kXaUnityVolume),
+        static_cast<float>(xa_unity_volume),
         0.0F,
     };
-    std::array<int, 4> m_cur_vol_i = {
-        kXaUnityVolume,
+    std::array<int, 4> cur_vol_i_ = {
+        xa_unity_volume,
         0,
-        kXaUnityVolume,
+        xa_unity_volume,
         0,
     };
-    std::array<float, 4> m_vol_step{};
-    std::size_t m_vol_ramp_rem = 0U;
-    bool m_muted = false;
+    std::array<float, 4> vol_step_{};
+    std::size_t vol_ramp_rem_ = 0U;
+    bool muted_ = false;
 
-    Frame m_last_out{};
-    Frame m_decay_anchor{};
-    std::size_t m_decay_rem = 0U;
-    bool m_had_audio = false;
+    Frame last_out_{};
+    Frame decay_anchor_{};
+    std::size_t decay_rem_ = 0U;
+    bool had_audio_ = false;
 };
 
 void XaReset();

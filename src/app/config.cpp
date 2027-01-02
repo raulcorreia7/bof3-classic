@@ -3,6 +3,7 @@
 #include "app/build_info_git.h"
 #include "base/fs.h"
 #include "base/strings.h"
+#include "platform/input/pad_input.h"
 #include "platform/video/video.h"
 
 #ifndef BOF3_VERSION
@@ -64,7 +65,7 @@ struct CfgPathField
     std::filesystem::path Config::* field;
 };
 
-constexpr std::array<BoolFlag, 6> kBoolFlags = {{
+constexpr std::array<BoolFlag, 6> bool_flags = {{
     {"--help", "-h", &Options::help},
     {"--version", "-v", &Options::version},
     {"--build-info", {}, &Options::build_info},
@@ -73,7 +74,7 @@ constexpr std::array<BoolFlag, 6> kBoolFlags = {{
     {"--gpu-debug", {}, &Options::gpu_debug},
 }};
 
-constexpr std::array<PathFlag, 6> kPathFlags = {{
+constexpr std::array<PathFlag, 6> path_flags = {{
     {"--disc", &Options::disc},
     {"--config", &Options::config_path},
     {"--save-dir", &Options::save_dir},
@@ -82,7 +83,7 @@ constexpr std::array<PathFlag, 6> kPathFlags = {{
     {"--game-module", &Options::game_module},
 }};
 
-constexpr std::array<CfgPathField, 4> kCfgPaths = {{
+constexpr std::array<CfgPathField, 4> cfg_paths = {{
     {"disc", &Config::disc},
     {"save_dir", &Config::save_dir},
     {"card1", &Config::card1},
@@ -162,7 +163,7 @@ void ApplyBool(std::string_view raw, bool& out) noexcept
 
 const BuildInfo& GetBuildInfo() noexcept
 {
-    static constexpr BuildInfo kInfo{
+    static constexpr BuildInfo info{
         .version = BOF3_VERSION,
         .git_commit = BOF3_GIT_COMMIT,
         .git_commit_full = BOF3_GIT_COMMIT_FULL,
@@ -170,7 +171,7 @@ const BuildInfo& GetBuildInfo() noexcept
         .compiler = BOF3_COMPILER,
         .target = BOF3_BUILD_TARGET,
     };
-    return kInfo;
+    return info;
 }
 
 std::string VersionText(std::string_view command)
@@ -196,18 +197,18 @@ Options ParseOptions(int argc, char** argv)
     {
         const std::string_view arg(args[i]);
         if (const auto it = std::ranges::find_if(
-                kBoolFlags, [arg](const BoolFlag& f)
+                bool_flags, [arg](const BoolFlag& f)
                 { return arg == f.long_name || (!f.short_name.empty() && arg == f.short_name); });
-            it != kBoolFlags.end())
+            it != bool_flags.end())
         {
             opt.*(it->field) = true;
             continue;
         }
         std::string_view value;
         if (const auto it =
-                std::ranges::find_if(kPathFlags, [&](const PathFlag& f)
+                std::ranges::find_if(path_flags, [&](const PathFlag& f)
                                      { return MatchValue(args, i, f.name, value, opt.invalid); });
-            it != kPathFlags.end())
+            it != path_flags.end())
         {
             if (!value.empty())
             {
@@ -270,9 +271,9 @@ namespace
 {
 void ApplyConfigField(Config& out, std::string_view key, std::string_view val)
 {
-    if (const auto it = std::ranges::find_if(kCfgPaths, [key](const CfgPathField& e)
+    if (const auto it = std::ranges::find_if(cfg_paths, [key](const CfgPathField& e)
                                              { return core::EqualsIgnoreCaseAscii(key, e.key); });
-        it != kCfgPaths.end())
+        it != cfg_paths.end())
     {
         out.*(it->field) = Unquote(val);
     }
@@ -344,9 +345,12 @@ Config LoadConfig(const std::filesystem::path& exe_dir, const std::filesystem::p
             }
         }
     }
-    if (const auto bytes = !path.empty() ? core::ReadFileBytes(path) : std::nullopt)
+    if (!path.empty())
     {
-        ParsePlainConfig({reinterpret_cast<const char*>(bytes->data()), bytes->size()}, cfg);
+        if (const auto bytes = core::ReadFileBytes(path))
+        {
+            ParsePlainConfig({reinterpret_cast<const char*>(bytes->data()), bytes->size()}, cfg);
+        }
     }
     return cfg;
 }

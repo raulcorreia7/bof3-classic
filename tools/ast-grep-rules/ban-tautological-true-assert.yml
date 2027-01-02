@@ -1,0 +1,12 @@
+id: ban-tautological-true-assert
+language: cpp
+severity: error
+message: Avoid tautological always-true assertions. Assert an observable post-condition instead.
+files:
+  - "src/**"
+  - "tests/**"
+rule:
+  any:
+    - pattern: CHECK(true)
+    - pattern: REQUIRE(true)
+    - pattern: assert(true)

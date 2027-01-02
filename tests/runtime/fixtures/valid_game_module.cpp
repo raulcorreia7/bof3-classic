@@ -4,7 +4,7 @@
 namespace
 {
 
-bool DummyOnBoot(psx::IDiscSource&, machine::OverlayRegistry&)
+bool DummyOnBoot(psx::DiscSource&, machine::OverlayRegistry&)
 {
     return true;
 }
@@ -16,7 +16,7 @@ bool DummyIsLoadingTitle() noexcept
     return false;
 }
 
-const machine::Game kFixtureGame{
+const machine::Game fixture_game{
     .title = "Fixture Classic",
     .serial = "SLUS-00422",
     .boot_exe = "SLUS_004.22",
@@ -35,22 +35,22 @@ ClassicGameModuleInit(const machine::GameModuleHost* host,
     {
         return false;
     }
-    if (host->magic != machine::kGameModuleMagic ||
-        host->abi_version != machine::kGameModuleAbiVersion ||
+    if (host->magic != machine::game_module_magic ||
+        host->abi_version != machine::game_module_abi_version ||
         host->struct_size != sizeof(machine::GameModuleHost) ||
         host->game_struct_size != sizeof(machine::Game) ||
-        host->module_id != machine::kGameModuleId)
+        host->module_id != machine::game_module_id)
     {
         return false;
     }
     *out_descriptor = machine::GameModuleDescriptor{
-        .magic = machine::kGameModuleMagic,
-        .abi_version = machine::kGameModuleAbiVersion,
+        .magic = machine::game_module_magic,
+        .abi_version = machine::game_module_abi_version,
         .struct_size = sizeof(machine::GameModuleDescriptor),
         .game_struct_size = sizeof(machine::Game),
-        .module_id = machine::kGameModuleId,
+        .module_id = machine::game_module_id,
         .module_version = "0.1.1-test",
-        .game = &kFixtureGame,
+        .game = &fixture_game,
         .is_loading_title = &DummyIsLoadingTitle,
     };
     return true;

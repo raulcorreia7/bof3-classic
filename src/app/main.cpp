@@ -4,6 +4,8 @@
 #include "base/os.h"
 #include "console/cdrom/disc.h"
 #include "console/memcard.h"
+#include "platform/input/pad_input.h"
+#include "platform/platform.h"
 #include "platform/sdl_platform.h"
 #include "platform/video/video.h"
 #include "runtime/game.h"
@@ -37,18 +39,18 @@ namespace classic
 namespace
 {
 
-constexpr int kUsageExitCode = 2;
+constexpr int usage_exit_code = 2;
 
-std::unique_ptr<psx::IDiscSource> ResolveDisc(const Options& opt, const Config& cfg,
-                                              const std::filesystem::path& exe_dir,
-                                              const machine::Game& game)
+std::unique_ptr<psx::DiscSource> ResolveDisc(const Options& opt, const Config& cfg,
+                                             const std::filesystem::path& exe_dir,
+                                             const machine::Game& game)
 {
     const auto locate = [&](std::span<const std::filesystem::path> paths)
     {
         auto disc = psx::LocateDisc(paths, game.boot_exe);
         return (disc && psx::VerifyDisc(*disc, game.serial, game.boot_exe).ok)
                    ? std::move(disc)
-                   : std::unique_ptr<psx::IDiscSource>{};
+                   : std::unique_ptr<psx::DiscSource>{};
     };
     if (!opt.disc.empty())
     {
@@ -111,7 +113,7 @@ int RunApp(int argc, char** argv)
     if (opt.help || opt.invalid)
     {
         std::fputs(HelpText(exe).c_str(), opt.invalid ? stderr : stdout);
-        return opt.invalid ? kUsageExitCode : 0;
+        return opt.invalid ? usage_exit_code : 0;
     }
     if (opt.version || opt.build_info)
     {
@@ -124,13 +126,12 @@ int RunApp(int argc, char** argv)
 #else
     const std::filesystem::path module_path =
         machine::LoadedGameModule::ResolvePath(exe_dir, opt.game_module);
-    std::string module_error;
     auto game_module = machine::LoadedGameModule::Load(
-        module_path, machine::GameModuleHost{.host_version = BOF3_VERSION}, module_error);
+        module_path, machine::GameModuleHost{.host_version = BOF3_VERSION});
     if (!game_module)
     {
-        std::fprintf(stderr, "bof3-classic: %s\n", module_error.c_str());
-        return kUsageExitCode;
+        std::fprintf(stderr, "bof3-classic: %s\n", game_module.error().c_str());
+        return usage_exit_code;
     }
     const machine::Game& game = game_module->GameDescriptor();
 #endif
@@ -145,7 +146,7 @@ int RunApp(int argc, char** argv)
                         "Pass --disc <path-to-.cue-or-.bin>, place your disc in the \"disc\" "
                         "folder next to the game, or set \"disc = ...\" in classic.cfg.",
                         game.title, game.serial));
-        return kUsageExitCode;
+        return usage_exit_code;
     }
 
     const char* gpu_debug_env = core::GetEnv("BOF3_GPU_DEBUG");
@@ -158,14 +159,15 @@ int RunApp(int argc, char** argv)
         .gpu_debug =
             opt.gpu_debug || (gpu_debug_env != nullptr && std::string_view(gpu_debug_env) == "1"),
     };
-    std::string platform_error;
-    auto platform = host::CreateSdlPlatform(platform_cfg, platform_error);
-    if (!platform)
+    auto platform_result = host::CreateSdlPlatform(platform_cfg);
+    if (!platform_result)
     {
-        host::ShowErrorDialog(game.title, platform_error.empty() ? "Video initialization failed."
-                                                                 : platform_error);
+        host::ShowErrorDialog(game.title, platform_result.error().empty()
+                                              ? "Video initialization failed."
+                                              : platform_result.error());
         return 1;
     }
+    auto platform = std::move(*platform_result);
 
     auto machine = machine::Machine::Create(*disc, game, platform->Video());
     if (!machine)

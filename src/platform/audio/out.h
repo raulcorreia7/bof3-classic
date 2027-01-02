@@ -31,15 +31,15 @@ public:
 private:
     void PrimeSilence() noexcept;
 
-    SDL_AudioStream* m_stream = nullptr;
-    bool m_owns_audio = false;
-    std::atomic<float> m_ewma_queued_ms{40.0F};
-    std::atomic<float> m_last_queued_ms{0.0F};
-    std::atomic<float> m_last_drc_ratio{1.0F};
-    std::atomic<std::uint32_t> m_fade_in_remaining{0U};
-    std::atomic<std::int16_t> m_last_l{0};
-    std::atomic<std::int16_t> m_last_r{0};
-    std::atomic<bool> m_paused{false};
+    SDL_AudioStream* stream_ = nullptr;
+    bool owns_audio_ = false;
+    std::atomic<float> ewma_queued_ms_{40.0F};
+    std::atomic<float> last_queued_ms_{0.0F};
+    std::atomic<float> last_drc_ratio_{1.0F};
+    std::atomic<std::uint32_t> fade_in_remaining_{0U};
+    std::atomic<std::int16_t> last_l_{0};
+    std::atomic<std::int16_t> last_r_{0};
+    std::atomic<bool> paused_{false};
 };
 
 }

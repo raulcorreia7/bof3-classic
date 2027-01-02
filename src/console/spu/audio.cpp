@@ -24,28 +24,28 @@ extern "C"
 
 namespace
 {
-constexpr std::size_t kChannels = 2U;
-constexpr std::uint64_t kSampleRate = psx::kSpuSampleRate;
-using psx::kNtscRateDen;
-using psx::kNtscRateNum;
-using psx::kPalRateDen;
-using psx::kPalRateNum;
+constexpr std::size_t channels = 2U;
+constexpr std::uint64_t sample_rate = psx::spu_sample_rate;
+using psx::ntsc_rate_den;
+using psx::ntsc_rate_num;
+using psx::pal_rate_den;
+using psx::pal_rate_num;
 
 struct AudioState
 {
     std::uint64_t rate_remainder = 0;
 };
 
-AudioState s_audio;
+AudioState audio;
 
 int FramesForOneVBlank()
 {
     const bool pal = GetVideoMode() != 0;
-    const std::uint64_t rate_num = pal ? kPalRateNum : kNtscRateNum;
-    const std::uint64_t rate_den = pal ? kPalRateDen : kNtscRateDen;
-    const std::uint64_t total = (kSampleRate * rate_den) + s_audio.rate_remainder;
+    const std::uint64_t rate_num = pal ? pal_rate_num : ntsc_rate_num;
+    const std::uint64_t rate_den = pal ? pal_rate_den : ntsc_rate_den;
+    const std::uint64_t total = (sample_rate * rate_den) + audio.rate_remainder;
     const std::uint64_t frames = total / rate_num;
-    s_audio.rate_remainder = total % rate_num;
+    audio.rate_remainder = total % rate_num;
     return static_cast<int>(frames);
 }
 
@@ -63,7 +63,7 @@ void InitSpu()
 
 void ResetAudioClock() noexcept
 {
-    s_audio.rate_remainder = 0;
+    audio.rate_remainder = 0;
 }
 
 void PullSpuSamples(std::int16_t* dst, int frames)
@@ -74,7 +74,7 @@ void PullSpuSamples(std::int16_t* dst, int frames)
 void PumpAudioVBlank(std::vector<std::int16_t>& out)
 {
     const int frames = FramesForOneVBlank();
-    out.resize(static_cast<std::size_t>(frames) * kChannels);
+    out.resize(static_cast<std::size_t>(frames) * channels);
     PullSpuSamples(out.data(), frames);
 }
 
@@ -126,13 +126,13 @@ struct PsyqSpuReverbAttr
     std::int32_t feedback;
 };
 
-constexpr std::size_t kPsyqSpuVoiceAttrSize = 64U;
-constexpr std::size_t kPsyqSpuCommonAttrSize = 40U;
-constexpr std::size_t kPsyqSpuReverbAttrSize = 20U;
+constexpr std::size_t psyq_spu_voice_attr_size = 64U;
+constexpr std::size_t psyq_spu_common_attr_size = 40U;
+constexpr std::size_t psyq_spu_reverb_attr_size = 20U;
 
-static_assert(sizeof(PsyqSpuVoiceAttr) == kPsyqSpuVoiceAttrSize);
-static_assert(sizeof(PsyqSpuCommonAttr) == kPsyqSpuCommonAttrSize);
-static_assert(sizeof(PsyqSpuReverbAttr) == kPsyqSpuReverbAttrSize);
+static_assert(sizeof(PsyqSpuVoiceAttr) == psyq_spu_voice_attr_size);
+static_assert(sizeof(PsyqSpuCommonAttr) == psyq_spu_common_attr_size);
+static_assert(sizeof(PsyqSpuReverbAttr) == psyq_spu_reverb_attr_size);
 
 }
 

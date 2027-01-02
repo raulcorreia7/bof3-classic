@@ -18,10 +18,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SHADER_DIR = ROOT / "src" / "platform" / "video" / "shaders"
 SHADERS = (
-    ("psx.vert.glsl", "kPsxVertSpv"),
-    ("psx.frag.glsl", "kPsxFragSpv"),
-    ("present.vert.glsl", "kPresentVertSpv"),
-    ("present.frag.glsl", "kPresentFragSpv"),
+    ("psx.vert.glsl", "psx_vert_spv"),
+    ("psx.frag.glsl", "psx_frag_spv"),
+    ("present.vert.glsl", "present_vert_spv"),
+    ("present.frag.glsl", "present_frag_spv"),
 )
 
 
@@ -70,7 +70,7 @@ def compile_shaders(glslang: str) -> str:
             encoded = ",".join(f"0x{byte:02x}" for byte in data) + ","
             lines.append(f"inline constexpr std::uint8_t {symbol}[] = {{{encoded}}};")
             lines.append(
-                f"inline constexpr std::size_t {symbol}Len = sizeof({symbol});"
+                f"inline constexpr std::size_t {symbol}_len = sizeof({symbol});"
             )
         lines.append("}")
         return "\n".join(lines) + "\n"

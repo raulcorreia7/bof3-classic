@@ -1,10 +1,9 @@
 #include "base/bits.h"
+#include "console/gpu/tag.h"
 #include "console/gpu/video.h"
 #include "console/kernel/vsync.h"
 #include "console/psyq/libetc.h"
 #include "console/psyq/libgpu.h"
-
-#include "gpu_tag.h"
 
 #include <algorithm>
 #include <array>
@@ -14,6 +13,8 @@
 
 namespace
 {
+using psx::gpu_len_shift;
+using psx::gpu_term_addr;
 using psx::GpuDecodePtr;
 using psx::GpuEncodePtr;
 using psx::GpuGetCode;
@@ -24,24 +25,22 @@ using psx::GpuSetCode;
 using psx::GpuSetLen;
 using psx::GpuSetLine;
 using psx::GpuSetPrim;
-using psx::kGpuLenShift;
-using psx::kGpuTermAddr;
 
-constexpr int kNtscFieldLines = 256;
-constexpr int kPalFieldLines = 288;
+constexpr int ntsc_field_lines = 256;
+constexpr int pal_field_lines = 288;
 
-constexpr std::uint8_t kOpClearCache = 0x01U;
-constexpr std::uint8_t kOpFillRect = 0x02U;
-constexpr std::uint8_t kOpVramCopy = 0x80U;
-constexpr std::uint8_t kOpDrawMode = 0xE1U;
-constexpr std::uint8_t kOpTexWindow = 0xE2U;
-constexpr std::uint8_t kOpAreaStart = 0xE3U;
-constexpr std::uint8_t kOpAreaEnd = 0xE4U;
-constexpr std::uint8_t kOpDrawOffset = 0xE5U;
-constexpr std::uint8_t kOpMaskBit = 0xE6U;
+constexpr std::uint8_t op_clear_cache = 0x01U;
+constexpr std::uint8_t op_fill_rect = 0x02U;
+constexpr std::uint8_t op_vram_copy = 0x80U;
+constexpr std::uint8_t op_draw_mode = 0xE1U;
+constexpr std::uint8_t op_tex_window = 0xE2U;
+constexpr std::uint8_t op_area_start = 0xE3U;
+constexpr std::uint8_t op_area_end = 0xE4U;
+constexpr std::uint8_t op_draw_offset = 0xE5U;
+constexpr std::uint8_t op_mask_bit = 0xE6U;
 
-constexpr std::uint32_t kAreaCoordMask = 0x3FFU;
-constexpr std::uint32_t kHalfMask = 0xFFFFU;
+constexpr std::uint32_t area_coord_mask = 0x3FFU;
+constexpr std::uint32_t half_mask = 0xFFFFU;
 
 constexpr std::uint32_t Gp0Op(std::uint8_t op) noexcept
 {
@@ -54,8 +53,8 @@ std::uint32_t RectPixels(int w, int h) noexcept
 }
 
 using DrawSyncCbFn = void (*)();
-DrawSyncCbFn s_draw_sync_cb = nullptr;
-psx::IVideo* s_active_video = nullptr;
+DrawSyncCbFn draw_sync_cb = nullptr;
+psx::Video* active_video = nullptr;
 
 psx::VideoRect ToVideoRect(const RECT& r) noexcept
 {
@@ -69,7 +68,7 @@ std::uint32_t PackXY(int x, int y) noexcept
 
 std::uint32_t DrawModeWord(int dfe, int dtd, int tpage) noexcept
 {
-    return Gp0Op(kOpDrawMode) | (dtd != 0 ? 0x0200U : 0U) | (dfe != 0 ? 0x0400U : 0U) |
+    return Gp0Op(op_draw_mode) | (dtd != 0 ? 0x0200U : 0U) | (dfe != 0 ? 0x0400U : 0U) |
            (static_cast<std::uint32_t>(tpage) & 0x09FFU);
 }
 
@@ -80,7 +79,7 @@ std::uint32_t TexWindowWord(const RECT* tw) noexcept
         return 0U;
     }
     const auto field = [](int v) noexcept { return (static_cast<std::uint32_t>(v) & 0xFFU) >> 3U; };
-    return Gp0Op(kOpTexWindow) | (field(tw->y) << 15U) | (field(tw->x) << 10U) |
+    return Gp0Op(op_tex_window) | (field(tw->y) << 15U) | (field(tw->x) << 10U) |
            (field(-tw->h) << 5U) | field(-tw->w);
 }
 
@@ -99,21 +98,21 @@ OT_TYPE* ClearOrderingTable(OT_TYPE* ot, int n, bool reverse) noexcept
     }
     auto* base = reinterpret_cast<std::uint8_t*>(ot);
     const auto count = static_cast<std::size_t>(n);
-    constexpr std::size_t kStride = sizeof(OT_TYPE);
+    constexpr std::size_t stride = sizeof(OT_TYPE);
     const std::uint64_t first = GpuEncodePtr(base);
-    const std::uint64_t last = count > 1U ? GpuEncodePtr(base + ((count - 1U) * kStride)) : first;
+    const std::uint64_t last = count > 1U ? GpuEncodePtr(base + ((count - 1U) * stride)) : first;
     const bool linear =
         count == 1U ||
-        (last >= first && (last - first) == static_cast<std::uint64_t>(count - 1U) * kStride);
+        (last >= first && (last - first) == static_cast<std::uint64_t>(count - 1U) * stride);
     for (std::size_t i = 0U; i + 1U < count; ++i)
     {
         const std::size_t dst = reverse ? (i + 1U) : i;
         const std::size_t src = reverse ? i : (i + 1U);
-        const std::uint64_t target = linear ? (first + (static_cast<std::uint64_t>(src) * kStride))
-                                            : GpuEncodePtr(base + (src * kStride));
-        psx::GpuStoreTag(base + (dst * kStride), target);
+        const std::uint64_t target = linear ? (first + (static_cast<std::uint64_t>(src) * stride))
+                                            : GpuEncodePtr(base + (src * stride));
+        psx::GpuStoreTag(base + (dst * stride), target);
     }
-    psx::GpuStoreTag(base + ((reverse ? 0U : (count - 1U)) * kStride), kGpuTermAddr);
+    psx::GpuStoreTag(base + ((reverse ? 0U : (count - 1U)) * stride), gpu_term_addr);
     return ot;
 }
 
@@ -121,15 +120,15 @@ std::uint32_t EncodeDrawEnvWords(const DRAWENV& env, std::uint32_t* out) noexcep
 {
     const RECT& c = env.clip;
     std::uint32_t count = 0;
-    out[count++] = CoordPairWord(kOpAreaStart, c.x, c.y, kAreaCoordMask, 10U);
-    out[count++] = CoordPairWord(kOpAreaEnd, c.x + c.w - 1, c.y + c.h - 1, kAreaCoordMask, 10U);
-    out[count++] = CoordPairWord(kOpDrawOffset, env.ofs[0], env.ofs[1], 0x7FFU, 11U);
+    out[count++] = CoordPairWord(op_area_start, c.x, c.y, area_coord_mask, 10U);
+    out[count++] = CoordPairWord(op_area_end, c.x + c.w - 1, c.y + c.h - 1, area_coord_mask, 10U);
+    out[count++] = CoordPairWord(op_draw_offset, env.ofs[0], env.ofs[1], 0x7FFU, 11U);
     out[count++] = DrawModeWord(env.dfe, env.dtd, env.tpage);
     out[count++] = TexWindowWord(&env.tw);
-    out[count++] = Gp0Op(kOpMaskBit);
+    out[count++] = Gp0Op(op_mask_bit);
     if (env.isbg != 0)
     {
-        out[count++] = Gp0Op(kOpFillRect) | (std::uint32_t{env.b0} << 16U) |
+        out[count++] = Gp0Op(op_fill_rect) | (std::uint32_t{env.b0} << 16U) |
                        (std::uint32_t{env.g0} << 8U) | env.r0;
         out[count++] = PackXY(c.x, c.y);
         out[count++] = PackXY(c.w, c.h);
@@ -152,29 +151,29 @@ psx::VideoTexpageMode DecodeTexpageMode(std::uint32_t op) noexcept
     };
 }
 
-std::uint32_t DispatchGp0StateOp(psx::IVideo& video, std::uint8_t code, std::uint32_t op)
+std::uint32_t DispatchGp0StateOp(psx::Video& video, std::uint8_t code, std::uint32_t op)
 {
     switch (code)
     {
-    case kOpDrawMode:
+    case op_draw_mode:
         video.SetTexpageMode(DecodeTexpageMode(op));
         break;
-    case kOpTexWindow:
+    case op_tex_window:
         video.SetTextureWindow(op & 0x1FU, (op >> 5U) & 0x1FU, (op >> 10U) & 0x1FU,
                                (op >> 15U) & 0x1FU);
         break;
-    case kOpAreaStart:
-        video.SetAreaStart(static_cast<int>(op & kAreaCoordMask),
+    case op_area_start:
+        video.SetAreaStart(static_cast<int>(op & area_coord_mask),
                            static_cast<int>((op >> 10U) & 0x1FFU));
         break;
-    case kOpAreaEnd:
-        video.SetAreaEnd(static_cast<int>(op & kAreaCoordMask),
+    case op_area_end:
+        video.SetAreaEnd(static_cast<int>(op & area_coord_mask),
                          static_cast<int>((op >> 10U) & 0x1FFU));
         break;
-    case kOpDrawOffset:
+    case op_draw_offset:
         video.SetOffset(core::SignExtend<11U>(op), core::SignExtend<11U>(op >> 11U));
         break;
-    case kOpMaskBit:
+    case op_mask_bit:
         video.SetMask((op & 1U) != 0U ? 1 : 0, (op & 2U) != 0U ? 1 : 0);
         break;
     default:
@@ -183,42 +182,42 @@ std::uint32_t DispatchGp0StateOp(psx::IVideo& video, std::uint8_t code, std::uin
     return 1U;
 }
 
-std::uint32_t DispatchGp0Command(psx::IVideo& video, const std::uint32_t* words,
+std::uint32_t DispatchGp0Command(psx::Video& video, const std::uint32_t* words,
                                  std::uint32_t remaining)
 {
     const std::uint32_t op = words[0];
     const auto code = static_cast<std::uint8_t>(op >> 24U);
-    if (code >= 0x20U && code < kOpVramCopy)
+    if (code >= 0x20U && code < op_vram_copy)
     {
         const int consumed = video.PushPrim(words, static_cast<int>(remaining));
         const std::uint32_t n = consumed > 0 ? static_cast<std::uint32_t>(consumed) : 1U;
         psx::NoteGpuCycles((40U + (n * 16U)) * ((code & 0x02U) != 0U ? 2U : 1U));
         return n;
     }
-    if (code == 0x00U || code == kOpClearCache)
+    if (code == 0x00U || code == op_clear_cache)
     {
         psx::NoteGpuCycles(4U);
         return 1U;
     }
-    if (code == kOpFillRect && remaining >= 3U)
+    if (code == op_fill_rect && remaining >= 3U)
     {
-        const psx::VideoRect rect{static_cast<std::int16_t>(words[1] & kHalfMask),
+        const psx::VideoRect rect{static_cast<std::int16_t>(words[1] & half_mask),
                                   static_cast<std::int16_t>(words[1] >> 16U),
-                                  static_cast<std::int16_t>(words[2] & kHalfMask),
+                                  static_cast<std::int16_t>(words[2] & half_mask),
                                   static_cast<std::int16_t>(words[2] >> 16U)};
         psx::NoteGpuCycles(RectPixels(rect.w, rect.h) / 2U);
         video.ClearImage(rect, static_cast<std::uint8_t>(op), static_cast<std::uint8_t>(op >> 8U),
                          static_cast<std::uint8_t>(op >> 16U));
         return 3U;
     }
-    if (code == kOpVramCopy && remaining >= 4U)
+    if (code == op_vram_copy && remaining >= 4U)
     {
-        const psx::VideoRect rect{static_cast<std::int16_t>(words[1] & kHalfMask),
+        const psx::VideoRect rect{static_cast<std::int16_t>(words[1] & half_mask),
                                   static_cast<std::int16_t>(words[1] >> 16U),
-                                  static_cast<std::int16_t>(words[3] & kHalfMask),
+                                  static_cast<std::int16_t>(words[3] & half_mask),
                                   static_cast<std::int16_t>(words[3] >> 16U)};
         psx::NoteGpuCycles(RectPixels(rect.w, rect.h) * 2U);
-        video.MoveImage(rect, static_cast<unsigned int>(words[2] & kHalfMask),
+        video.MoveImage(rect, static_cast<unsigned int>(words[2] & half_mask),
                         static_cast<unsigned int>(words[2] >> 16U));
         return 4U;
     }
@@ -226,7 +225,7 @@ std::uint32_t DispatchGp0Command(psx::IVideo& video, const std::uint32_t* words,
     return DispatchGp0StateOp(video, code, op);
 }
 
-void DispatchGp0Words(psx::IVideo* video, const std::uint32_t* words, std::uint32_t count)
+void DispatchGp0Words(psx::Video* video, const std::uint32_t* words, std::uint32_t count)
 {
     if (video == nullptr || words == nullptr || count == 0U)
     {
@@ -238,7 +237,7 @@ void DispatchGp0Words(psx::IVideo* video, const std::uint32_t* words, std::uint3
     }
 }
 
-void ApplyDisplayRanges(psx::IVideo& video, const DISPENV& env, bool is_pal)
+void ApplyDisplayRanges(psx::Video& video, const DISPENV& env, bool is_pal)
 {
     int h_start = (env.screen.x * 10) + 0x260;
     int v_start = env.screen.y + (is_pal ? 0x13 : 0x10);
@@ -277,7 +276,7 @@ psx::VideoDisplayMode BuildDisplayMode(const DISPENV& env, bool is_pal) noexcept
     {
         mode.horizontal_resolution = 1U;
     }
-    if (env.disp.h > (is_pal ? kPalFieldLines : kNtscFieldLines))
+    if (env.disp.h > (is_pal ? pal_field_lines : ntsc_field_lines))
     {
         mode.vertical_resolution = 1U;
         mode.interlaced = 1U;
@@ -299,23 +298,38 @@ void SetCodeFlag(void* p, std::uint8_t flag, int on) noexcept
     GpuSetCode(p, static_cast<std::uint8_t>(on != 0 ? (c | flag) : (c & ~flag)));
 }
 
+template <typename Fn> int TransferVramImage(RECT* rect, std::uint32_t* p, Fn&& op)
+{
+    if (rect == nullptr || p == nullptr)
+    {
+        return -1;
+    }
+    if (psx::Video* video = psx::ActiveVideo())
+    {
+        video->FlushBuffer();
+        psx::NoteGpuCycles(RectPixels(rect->w, rect->h));
+        op(*video, ToVideoRect(*rect), p);
+    }
+    return 0;
+}
+
 }
 
 namespace psx
 {
-IVideo* ActiveVideo() noexcept
+Video* ActiveVideo() noexcept
 {
-    return s_active_video;
+    return active_video;
 }
 
-IVideo* SetActiveVideo(IVideo* video) noexcept
+Video* SetActiveVideo(Video* video) noexcept
 {
-    return std::exchange(s_active_video, video);
+    return std::exchange(active_video, video);
 }
 
 void ResetGpuGlobals() noexcept
 {
-    s_draw_sync_cb = nullptr;
+    draw_sync_cb = nullptr;
 }
 
 }
@@ -325,7 +339,7 @@ extern "C"
 {
     int ResetGraph(int mode)
     {
-        if (psx::IVideo* video = psx::ActiveVideo())
+        if (psx::Video* video = psx::ActiveVideo())
         {
             video->FlushBuffer();
             const int kind = mode & 7;
@@ -344,7 +358,7 @@ extern "C"
 
     void SetDispMask(int mask)
     {
-        if (psx::IVideo* video = psx::ActiveVideo())
+        if (psx::Video* video = psx::ActiveVideo())
         {
             video->DisplayEnable(mask != 0);
         }
@@ -358,10 +372,10 @@ extern "C"
         }
         RECT clamped = *rect;
         clamped.w = static_cast<std::int16_t>(
-            std::clamp<int>(clamped.w, 0, static_cast<int>(psx::kCanonicalVramWidth)));
+            std::clamp<int>(clamped.w, 0, static_cast<int>(psx::canonical_vram_width)));
         clamped.h = static_cast<std::int16_t>(
-            std::clamp<int>(clamped.h, 0, static_cast<int>(psx::kCanonicalVramHeight)));
-        if (psx::IVideo* video = psx::ActiveVideo())
+            std::clamp<int>(clamped.h, 0, static_cast<int>(psx::canonical_vram_height)));
+        if (psx::Video* video = psx::ActiveVideo())
         {
             psx::NoteGpuCycles(RectPixels(clamped.w, clamped.h) / 2U);
             video->ClearImage(ToVideoRect(clamped), r, g, b);
@@ -371,32 +385,16 @@ extern "C"
 
     int LoadImage(RECT* rect, std::uint32_t* p)
     {
-        if (rect == nullptr || p == nullptr)
-        {
-            return -1;
-        }
-        if (psx::IVideo* video = psx::ActiveVideo())
-        {
-            video->FlushBuffer();
-            psx::NoteGpuCycles(RectPixels(rect->w, rect->h));
-            video->LoadImage(ToVideoRect(*rect), p);
-        }
-        return 0;
+        return TransferVramImage(
+            rect, p, [](psx::Video& video, const psx::VideoRect& r, const std::uint32_t* pixels)
+            { video.LoadImage(r, pixels); });
     }
 
     int StoreImage(RECT* rect, std::uint32_t* p)
     {
-        if (rect == nullptr || p == nullptr)
-        {
-            return -1;
-        }
-        if (psx::IVideo* video = psx::ActiveVideo())
-        {
-            video->FlushBuffer();
-            psx::NoteGpuCycles(RectPixels(rect->w, rect->h));
-            video->StoreImage(ToVideoRect(*rect), p);
-        }
-        return 0;
+        return TransferVramImage(
+            rect, p, [](psx::Video& video, const psx::VideoRect& r, std::uint32_t* pixels)
+            { video.StoreImage(r, pixels); });
     }
 
     int MoveImage(RECT* rect, int x, int y)
@@ -405,7 +403,7 @@ extern "C"
         {
             return -1;
         }
-        if (psx::IVideo* video = psx::ActiveVideo())
+        if (psx::Video* video = psx::ActiveVideo())
         {
             psx::NoteGpuCycles(RectPixels(rect->w, rect->h) * 2U);
             video->MoveImage(ToVideoRect(*rect), static_cast<unsigned int>(x),
@@ -429,23 +427,23 @@ extern "C"
         if (p != nullptr)
         {
             DispatchGp0Words(psx::ActiveVideo(), GpuPayloadWords(p),
-                             static_cast<std::uint32_t>(GpuLoadTag(p) >> kGpuLenShift));
+                             static_cast<std::uint32_t>(GpuLoadTag(p) >> gpu_len_shift));
         }
     }
 
     void DrawOTag(OT_TYPE* p)
     {
-        psx::IVideo* const video = psx::ActiveVideo();
+        psx::Video* const video = psx::ActiveVideo();
         void* cur = p;
         for (std::uint32_t n = 0; cur != nullptr && n < (1U << 20U); ++n)
         {
             const std::uint64_t tag = GpuLoadTag(cur);
-            if (const auto len = static_cast<std::uint32_t>(tag >> kGpuLenShift); len > 0U)
+            if (const auto len = static_cast<std::uint32_t>(tag >> gpu_len_shift); len > 0U)
             {
                 DispatchGp0Words(video, GpuPayloadWords(cur), len);
             }
-            const std::uint64_t next = tag & kGpuTermAddr;
-            cur = next == kGpuTermAddr ? nullptr : GpuDecodePtr(next);
+            const std::uint64_t next = tag & gpu_term_addr;
+            cur = next == gpu_term_addr ? nullptr : GpuDecodePtr(next);
         }
     }
 
@@ -468,25 +466,25 @@ extern "C"
 
     void TermPrim(void* p)
     {
-        GpuSetAddr(p, kGpuTermAddr);
+        GpuSetAddr(p, gpu_term_addr);
     }
 
     int DrawSync(int mode)
     {
-        if (psx::IVideo* video = psx::ActiveVideo())
+        if (psx::Video* video = psx::ActiveVideo())
         {
             video->FlushBuffer();
         }
-        if (mode == 0 && s_draw_sync_cb != nullptr)
+        if (mode == 0 && draw_sync_cb != nullptr)
         {
-            s_draw_sync_cb();
+            draw_sync_cb();
         }
         return 0;
     }
 
     std::uintptr_t DrawSyncCallback(void (*func)())
     {
-        return reinterpret_cast<std::uintptr_t>(std::exchange(s_draw_sync_cb, func));
+        return reinterpret_cast<std::uintptr_t>(std::exchange(draw_sync_cb, func));
     }
 
     DRAWENV* PutDrawEnv(DRAWENV* env)
@@ -506,12 +504,12 @@ extern "C"
         {
             return nullptr;
         }
-        if (psx::IVideo* video = psx::ActiveVideo())
+        if (psx::Video* video = psx::ActiveVideo())
         {
             video->FlushBuffer();
             const bool is_pal = GetVideoMode() == MODE_PAL;
-            video->DisplayArea(static_cast<unsigned int>(env->disp.x) & kAreaCoordMask,
-                               static_cast<unsigned int>(env->disp.y) & kAreaCoordMask);
+            video->DisplayArea(static_cast<unsigned int>(env->disp.x) & area_coord_mask,
+                               static_cast<unsigned int>(env->disp.y) & area_coord_mask);
             ApplyDisplayRanges(*video, *env, is_pal);
             video->SetDisplayMode(BuildDisplayMode(*env, is_pal));
         }
@@ -527,7 +525,7 @@ extern "C"
         env->tw = {};
         env->tpage = 0x000AU;
         env->dtd = 1;
-        env->dfe = h <= (GetVideoMode() == MODE_PAL ? kPalFieldLines : kNtscFieldLines) ? 1 : 0;
+        env->dfe = h <= (GetVideoMode() == MODE_PAL ? pal_field_lines : ntsc_field_lines) ? 1 : 0;
         env->isbg = 0;
         env->r0 = env->g0 = env->b0 = 0;
         return env;
@@ -579,13 +577,14 @@ extern "C"
 
     void SetDrawArea(DR_AREA* p, RECT* r)
     {
-        SetDraw2(p, CoordPairWord(kOpAreaStart, r->x, r->y, kAreaCoordMask, 10U),
-                 CoordPairWord(kOpAreaEnd, r->x + r->w - 1, r->y + r->h - 1, kAreaCoordMask, 10U));
+        SetDraw2(
+            p, CoordPairWord(op_area_start, r->x, r->y, area_coord_mask, 10U),
+            CoordPairWord(op_area_end, r->x + r->w - 1, r->y + r->h - 1, area_coord_mask, 10U));
     }
 
     void SetDrawOffset(DR_OFFSET* p, std::uint16_t* ofs)
     {
-        SetDraw2(p, CoordPairWord(kOpDrawOffset, ofs[0], ofs[1], 0x7FFU, 11U), 0);
+        SetDraw2(p, CoordPairWord(op_draw_offset, ofs[0], ofs[1], 0x7FFU, 11U), 0);
     }
 
     void SetDrawMove(DR_MOVE* p, RECT* rect, int x, int y)
@@ -597,8 +596,8 @@ extern "C"
         }
         GpuSetLen(p, 5U);
         std::uint32_t* code = GpuPayloadWords(p);
-        code[0] = Gp0Op(kOpClearCache);
-        code[1] = Gp0Op(kOpVramCopy);
+        code[0] = Gp0Op(op_clear_cache);
+        code[1] = Gp0Op(op_vram_copy);
         code[2] = PackXY(rect->x, rect->y);
         code[3] = PackXY(x, y);
         code[4] = PackXY(rect->w, rect->h);

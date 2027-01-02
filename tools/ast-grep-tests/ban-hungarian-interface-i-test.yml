@@ -1,0 +1,8 @@
+id: ban-hungarian-interface-i
+valid:
+  - "class Video {};"
+  - "struct InputState {};"
+  - "class IsoReader {};"
+invalid:
+  - "class IVideo {};"
+  - "struct IPlatform {};"

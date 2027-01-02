@@ -74,8 +74,8 @@ struct RendererFallbackPlan
 [[nodiscard]] constexpr std::pair<int, int>
 DecodeDisplayResolution(const psx::VideoDisplayMode& mode) noexcept
 {
-    constexpr std::array<int, 4> kWidths = {256, 320, 512, 640};
-    return {mode.horizontal_resolution_384 != 0U ? 384 : kWidths[mode.horizontal_resolution & 3U],
+    constexpr std::array<int, 4> widths = {256, 320, 512, 640};
+    return {mode.horizontal_resolution_384 != 0U ? 384 : widths[mode.horizontal_resolution & 3U],
             mode.vertical_resolution != 0U ? 480 : 240};
 }
 
@@ -101,21 +101,5 @@ DecodeDisplayResolution(const psx::VideoDisplayMode& mode) noexcept
 [[nodiscard]] PresentLayout ComputePresentLayout(int win_w, int win_h, PresentRect full_src,
                                                  float display_aspect) noexcept;
 [[nodiscard]] float ConsoleDisplayAspect(int width, int height, bool is_pal) noexcept;
-
-class IHostVideo : public psx::IVideo
-{
-public:
-    virtual void Present(bool flush = true) = 0;
-
-    [[nodiscard]] virtual bool NeedsQuit() const noexcept { return false; }
-
-    [[nodiscard]] virtual std::string_view RendererName() const noexcept = 0;
-
-    [[nodiscard]] virtual bool IsDriverVsyncActive() const noexcept { return false; }
-
-    virtual void OnSurfaceLost() {}
-
-    virtual void OnSurfaceRestored() {}
-};
 
 }

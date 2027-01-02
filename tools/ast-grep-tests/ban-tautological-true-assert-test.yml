@@ -1,0 +1,7 @@
+id: ban-tautological-true-assert
+valid:
+  - "void f(int x) { CHECK(x == 1); }"
+invalid:
+  - "void f() { CHECK(true); }"
+  - "void f() { REQUIRE(true); }"
+  - "void f() { assert(true); }"

@@ -1,4 +1,5 @@
 #include "base/log.h"
+#include "console/gpu/video.h"
 #include "platform/video/psx_raster.h"
 #include "platform/video/sdl_video_internal.h"
 #include "platform/video/video.h"
@@ -7,12 +8,14 @@
 #include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_render.h>
+#include <SDL3/SDL_surface.h>
 #include <SDL3/SDL_video.h>
 
 #include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <format>
 #include <memory>
 #include <string>
@@ -25,9 +28,9 @@ namespace
 {
 
 #ifdef __ANDROID__
-constexpr int kMaxPresentFailures = 30;
+constexpr int max_present_failures = 30;
 #else
-constexpr int kMaxPresentFailures = 1;
+constexpr int max_present_failures = 1;
 #endif
 
 bool IsOpenGlDriver(std::string_view driver) noexcept
@@ -39,32 +42,32 @@ class SdlRendererVideo final : public PsxRasterizer
 {
 public:
     SdlRendererVideo(SDL_Window* window, std::string driver_name)
-        : m_window(window), m_driver_name(std::move(driver_name))
+        : window_(window), driver_name_(std::move(driver_name))
     {
     }
 
     bool RecreateRenderer()
     {
-        m_texture.reset();
-        m_renderer.reset(m_window != nullptr ? SDL_CreateRenderer(m_window, m_driver_name.c_str())
-                                             : nullptr);
-        m_vsync_active = false;
-        if (!m_renderer)
+        texture_.reset();
+        renderer_.reset(window_ != nullptr ? SDL_CreateRenderer(window_, driver_name_.c_str())
+                                           : nullptr);
+        vsync_active_ = false;
+        if (!renderer_)
         {
             return false;
         }
-        if (const char* actual = SDL_GetRendererName(m_renderer.get());
-            IsOpenGlDriver(m_driver_name) && actual != nullptr &&
+        if (const char* actual = SDL_GetRendererName(renderer_.get());
+            IsOpenGlDriver(driver_name_) && actual != nullptr &&
             std::string_view(actual) == "software")
         {
-            m_renderer.reset();
-            return SDL_SetError("SDL %s renderer fell back to software", m_driver_name.c_str());
+            renderer_.reset();
+            return SDL_SetError("SDL %s renderer fell back to software", driver_name_.c_str());
         }
-        m_vsync_active = SDL_SetRenderVSync(m_renderer.get(), 1);
+        vsync_active_ = SDL_SetRenderVSync(renderer_.get(), 1);
         if (!RecreateTexture())
         {
-            m_vsync_active = false;
-            m_renderer.reset();
+            vsync_active_ = false;
+            renderer_.reset();
             return false;
         }
         return true;
@@ -72,17 +75,17 @@ public:
 
     void Present(bool /*flush*/ = true) override
     {
-        if (!m_renderer || m_surface_lost.load(std::memory_order_acquire) ||
-            (m_window != nullptr &&
-             (SDL_GetWindowFlags(m_window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0U))
+        if (!renderer_ || surface_lost_.load(std::memory_order_acquire) ||
+            (window_ != nullptr &&
+             (SDL_GetWindowFlags(window_) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) != 0U))
         {
             return;
         }
         const bool ok = RenderFrame() || [&]
         {
-            if (!m_present_warned)
+            if (!present_warned_)
             {
-                m_present_warned = true;
+                present_warned_ = true;
                 core::Log::Warn("video", "Renderer {} present failed ({}); attempting recovery",
                                 RendererName(), SDL_GetError());
             }
@@ -90,45 +93,42 @@ public:
         }();
         if (ok)
         {
-            m_present_warned = false;
-            m_consecutive_failures = 0;
+            present_warned_ = false;
+            consecutive_failures_ = 0;
         }
-        else if (++m_consecutive_failures >= kMaxPresentFailures)
+        else if (++consecutive_failures_ >= max_present_failures)
         {
             core::Log::Error("video", "Renderer {} presentation failed persistently: {}",
                              RendererName(), SDL_GetError());
-            m_needs_quit = true;
+            needs_quit_ = true;
         }
     }
 
     [[nodiscard]] std::string_view RendererName() const noexcept override
     {
-        return IsOpenGlDriver(m_driver_name) ? "opengles" : "software";
+        return IsOpenGlDriver(driver_name_) ? "opengles" : "software";
     }
 
-    [[nodiscard]] bool IsDriverVsyncActive() const noexcept override { return m_vsync_active; }
+    [[nodiscard]] bool IsDriverVsyncActive() const noexcept override { return vsync_active_; }
 
-    void OnSurfaceLost() noexcept override
-    {
-        m_surface_lost.store(true, std::memory_order_release);
-    }
+    void OnSurfaceLost() noexcept override { surface_lost_.store(true, std::memory_order_release); }
 
     void OnSurfaceRestored() noexcept override
     {
-        m_surface_lost.store(false, std::memory_order_release);
+        surface_lost_.store(false, std::memory_order_release);
     }
 
-    [[nodiscard]] bool NeedsQuit() const noexcept override { return m_needs_quit; }
+    [[nodiscard]] bool NeedsQuit() const noexcept override { return needs_quit_; }
 
 private:
     bool RecreateTexture()
     {
-        m_texture.reset(m_renderer ? SDL_CreateTexture(m_renderer.get(), SDL_PIXELFORMAT_XRGB8888,
-                                                       SDL_TEXTUREACCESS_STREAMING, 640, 480)
-                                   : nullptr);
-        if (!m_texture || !SDL_SetTextureScaleMode(m_texture.get(), SDL_SCALEMODE_NEAREST))
+        texture_.reset(renderer_ ? SDL_CreateTexture(renderer_.get(), SDL_PIXELFORMAT_XRGB8888,
+                                                     SDL_TEXTUREACCESS_STREAMING, 640, 480)
+                                 : nullptr);
+        if (!texture_ || !SDL_SetTextureScaleMode(texture_.get(), SDL_SCALEMODE_NEAREST))
         {
-            m_texture.reset();
+            texture_.reset();
             return false;
         }
         return true;
@@ -136,7 +136,7 @@ private:
 
     bool RenderFrame()
     {
-        if (!m_renderer || !SDL_RenderClear(m_renderer.get()))
+        if (!renderer_ || !SDL_RenderClear(renderer_.get()))
         {
             return false;
         }
@@ -146,15 +146,15 @@ private:
             const SDL_Rect area{0, 0, info.display_w, info.display_h};
             void* buffer = nullptr;
             int pitch = 0;
-            if (!SDL_LockTexture(m_texture.get(), &area, &buffer, &pitch))
+            if (!SDL_LockTexture(texture_.get(), &area, &buffer, &pitch))
             {
                 return false;
             }
             ScanoutXrgb8888(static_cast<std::uint32_t*>(buffer), pitch);
-            SDL_UnlockTexture(m_texture.get());
+            SDL_UnlockTexture(texture_.get());
             int out_w = 0;
             int out_h = 0;
-            if (!SDL_GetCurrentRenderOutputSize(m_renderer.get(), &out_w, &out_h))
+            if (!SDL_GetCurrentRenderOutputSize(renderer_.get(), &out_w, &out_h))
             {
                 return false;
             }
@@ -167,93 +167,89 @@ private:
                 const SDL_FRect dst{
                     static_cast<float>(layout.dst.x), static_cast<float>(layout.dst.y),
                     static_cast<float>(layout.dst.w), static_cast<float>(layout.dst.h)};
-                if (!SDL_RenderTexture(m_renderer.get(), m_texture.get(), &src, &dst))
+                if (!SDL_RenderTexture(renderer_.get(), texture_.get(), &src, &dst))
                 {
                     return false;
                 }
             }
         }
-        return SDL_RenderPresent(m_renderer.get());
+        return SDL_RenderPresent(renderer_.get());
     }
 
-    std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> m_renderer{nullptr,
-                                                                             SDL_DestroyRenderer};
-    std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> m_texture{nullptr,
-                                                                          SDL_DestroyTexture};
-    SDL_Window* m_window = nullptr;
-    std::string m_driver_name;
-    std::atomic<bool> m_surface_lost{false};
-    bool m_vsync_active = false;
-    bool m_needs_quit = false;
-    bool m_present_warned = false;
-    int m_consecutive_failures = 0;
+    std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer_{nullptr,
+                                                                            SDL_DestroyRenderer};
+    std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> texture_{nullptr,
+                                                                         SDL_DestroyTexture};
+    SDL_Window* window_ = nullptr;
+    std::string driver_name_;
+    std::atomic<bool> surface_lost_{false};
+    bool vsync_active_ = false;
+    bool needs_quit_ = false;
+    bool present_warned_ = false;
+    int consecutive_failures_ = 0;
 };
+
+std::expected<std::unique_ptr<psx::Video>, std::string>
+TryCreateSdlRendererStep(const SdlVideoInitOptions& opts, RendererMode step)
+{
+    const std::array<const char*, 2> drivers =
+        step == RendererMode::OpenGLES
+            ? std::array<const char*, 2>{
+                  "opengles2",
+#ifndef __ANDROID__
+                  opts.window != nullptr ? "opengl" : nullptr,
+#else
+                  nullptr,
+#endif
+              }
+            : std::array<const char*, 2>{"software", nullptr};
+    std::string step_error;
+    for (const char* driver : drivers)
+    {
+        if (driver == nullptr)
+        {
+            break;
+        }
+        auto video = CreateSdlRendererVideo(opts.window, driver);
+        if (video)
+        {
+            return video;
+        }
+        step_error += std::format("{}{}", step_error.empty() ? "" : "; ", video.error());
+    }
+    return std::unexpected(std::move(step_error));
+}
 
 }
 
-std::unique_ptr<IHostVideo> CreateSdlRendererVideo(SDL_Window* window, const char* driver_name,
-                                                   std::string& error_out)
+std::expected<std::unique_ptr<psx::Video>, std::string>
+CreateSdlRendererVideo(SDL_Window* window, const char* driver_name)
 {
-    error_out.clear();
     const char* driver =
         (driver_name != nullptr && driver_name[0] != '\0') ? driver_name : "software";
     if (window == nullptr && std::string_view(driver) != "software")
     {
-        error_out = std::format("SDL renderer ({}) requires a window.", driver);
-        return nullptr;
+        return std::unexpected(std::format("SDL renderer ({}) requires a window.", driver));
     }
     auto video = std::make_unique<SdlRendererVideo>(window, driver);
     if (window != nullptr && !video->RecreateRenderer())
     {
-        error_out = std::format("SDL renderer ({}) failed: {}", driver, SDL_GetError());
-        return nullptr;
+        return std::unexpected(std::format("SDL renderer ({}) failed: {}", driver, SDL_GetError()));
     }
     return video;
 }
 
-std::unique_ptr<IHostVideo> CreateSdlHostVideo(const SdlVideoInitOptions& opts,
-                                               std::string& error_out)
+std::expected<std::unique_ptr<psx::Video>, std::string>
+CreateSdlHostVideo(const SdlVideoInitOptions& opts)
 {
-    error_out.clear();
     const RendererFallbackPlan plan = ResolveRendererFallbackPlan(opts.requested);
     std::string combined;
 
     for (std::size_t i = 0U; i < plan.count; ++i)
     {
-        std::string step_error;
-        std::unique_ptr<IHostVideo> video;
         const RendererMode step = plan.steps[i];
-        if (step == RendererMode::Vulkan)
-        {
-            video = CreateVulkanVideo(opts.window, opts.gpu_debug, step_error);
-        }
-        else
-        {
-            const std::array<const char*, 2> drivers =
-                step == RendererMode::OpenGLES
-                    ? std::array<const char*, 2>{
-                          "opengles2",
-#ifndef __ANDROID__
-                          opts.window != nullptr ? "opengl" : nullptr,
-#else
-                          nullptr,
-#endif
-                      }
-                    : std::array<const char*, 2>{"software", nullptr};
-            for (const char* driver : drivers)
-            {
-                if (driver == nullptr)
-                {
-                    break;
-                }
-                std::string drv_error;
-                if (video = CreateSdlRendererVideo(opts.window, driver, drv_error); video)
-                {
-                    break;
-                }
-                step_error += std::format("{}{}", step_error.empty() ? "" : "; ", drv_error);
-            }
-        }
+        auto video = step == RendererMode::Vulkan ? CreateVulkanVideo(opts.window, opts.gpu_debug)
+                                                  : TryCreateSdlRendererStep(opts, step);
         if (video)
         {
             return video;
@@ -262,13 +258,12 @@ std::unique_ptr<IHostVideo> CreateSdlHostVideo(const SdlVideoInitOptions& opts,
         if (i + 1U < plan.count)
         {
             core::Log::Warn("video", "Renderer {} unavailable ({}); falling back", name,
-                            step_error);
+                            video.error());
         }
-        combined += std::format("{}{}: {}", combined.empty() ? "" : "; ", name, step_error);
+        combined += std::format("{}{}: {}", combined.empty() ? "" : "; ", name, video.error());
     }
 
-    error_out = std::move(combined);
-    return nullptr;
+    return std::unexpected(std::move(combined));
 }
 
 }

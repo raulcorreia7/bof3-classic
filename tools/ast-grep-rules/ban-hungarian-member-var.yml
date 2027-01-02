@@ -1,0 +1,26 @@
+id: ban-hungarian-member-var
+language: cpp
+severity: error
+message: Avoid m_, s_, or g_ Hungarian variable prefixes. Use trailing underscore for private/protected members and plain lower_case for statics and globals.
+files:
+  - "src/**"
+  - "tests/**"
+ignores:
+  - "third_party/**"
+  - "src/console/psyq/**"
+  - "src/platform/android/disc_import_abi.h"
+rule:
+  any:
+    - kind: field_identifier
+      all:
+        - regex: "^[msg]_[a-z]"
+        - not:
+            regex: "^s_mode$"
+    - kind: identifier
+      inside:
+        kind: declaration
+        stopBy: end
+      all:
+        - regex: "^[msg]_[a-z]"
+        - not:
+            regex: "^s_mode$"

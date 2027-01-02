@@ -14,16 +14,16 @@ namespace
 bool ExpectFailure(const std::filesystem::path& path, const machine::GameModuleHost& host,
                    const char* expected_substr, const char* label)
 {
-    std::string error;
-    if (machine::LoadedGameModule::Load(path, host, error).has_value())
+    const auto loaded = machine::LoadedGameModule::Load(path, host);
+    if (loaded.has_value())
     {
         std::fprintf(stderr, "FAIL [%s]: expected load failure\n", label);
         return false;
     }
-    if (error.find(expected_substr) == std::string::npos)
+    if (loaded.error().find(expected_substr) == std::string::npos)
     {
         std::fprintf(stderr, "FAIL [%s]: expected \"%s\" in \"%s\"\n", label, expected_substr,
-                     error.c_str());
+                     loaded.error().c_str());
         return false;
     }
     return true;
@@ -53,7 +53,7 @@ int main(int argc, char** argv)
 
     const machine::GameModuleHost good_host{.host_version = "0.1.1-test"};
     machine::GameModuleHost wrong_abi_host = good_host;
-    wrong_abi_host.abi_version = machine::kGameModuleAbiVersion + 1U;
+    wrong_abi_host.abi_version = machine::game_module_abi_version + 1U;
     machine::GameModuleHost wrong_id_host = good_host;
     wrong_id_host.module_id = "bof3-enhanced";
 
@@ -77,11 +77,10 @@ int main(int argc, char** argv)
 
     if (ok)
     {
-        std::string error;
-        auto loaded = machine::LoadedGameModule::Load(valid_path, good_host, error);
+        auto loaded = machine::LoadedGameModule::Load(valid_path, good_host);
         if (!loaded.has_value())
         {
-            std::fprintf(stderr, "FAIL [valid]: %s\n", error.c_str());
+            std::fprintf(stderr, "FAIL [valid]: %s\n", loaded.error().c_str());
             ok = false;
         }
         else if (loaded->GameDescriptor().serial != "SLUS-00422" || loaded->IsLoadingTitle())

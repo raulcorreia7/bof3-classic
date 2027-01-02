@@ -1,7 +1,9 @@
 #pragma once
 
+#include "console/gpu/video.h"
 #include "platform/video/video.h"
 
+#include <expected>
 #include <memory>
 #include <string>
 
@@ -17,11 +19,11 @@ struct SdlVideoInitOptions
     bool gpu_debug = false;
 };
 
-[[nodiscard]] std::unique_ptr<IHostVideo> CreateSdlHostVideo(const SdlVideoInitOptions& opts,
-                                                             std::string& error_out);
-[[nodiscard]] std::unique_ptr<IHostVideo> CreateVulkanVideo(SDL_Window* window, bool gpu_debug,
-                                                            std::string& error_out);
-[[nodiscard]] std::unique_ptr<IHostVideo>
-CreateSdlRendererVideo(SDL_Window* window, const char* driver_name, std::string& error_out);
+[[nodiscard]] std::expected<std::unique_ptr<psx::Video>, std::string>
+CreateSdlHostVideo(const SdlVideoInitOptions& opts);
+[[nodiscard]] std::expected<std::unique_ptr<psx::Video>, std::string>
+CreateVulkanVideo(SDL_Window* window, bool gpu_debug);
+[[nodiscard]] std::expected<std::unique_ptr<psx::Video>, std::string>
+CreateSdlRendererVideo(SDL_Window* window, const char* driver_name);
 
 }

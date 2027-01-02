@@ -1,0 +1,16 @@
+id: ban-compat-using-alias
+language: cpp
+severity: error
+message: Avoid Hungarian compatibility using-aliases. Rename callers directly instead of adding shims.
+files:
+  - "src/**"
+  - "tests/**"
+ignores:
+  - "third_party/**"
+  - "src/console/psyq/**"
+rule:
+  kind: alias_declaration
+  has:
+    field: name
+    kind: type_identifier
+    regex: "^[CI][A-Z]"

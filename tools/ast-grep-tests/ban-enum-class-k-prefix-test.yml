@@ -1,0 +1,7 @@
+id: ban-enum-class-k-prefix
+valid:
+  - "enum class Mode { Auto, Vulkan };"
+  - "enum Legacy { kOldValue = 1 };"
+invalid:
+  - "enum class Mode { kAuto, kVulkan };"
+  - "enum struct State { kIdle };"

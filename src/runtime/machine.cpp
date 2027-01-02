@@ -26,13 +26,13 @@ namespace machine
 {
 namespace
 {
-constexpr std::size_t kPort1HighButtonsByte = 3;
+constexpr std::size_t port1_high_buttons_byte = 3;
 
-Machine* s_active_machine = nullptr;
+Machine* active_machine = nullptr;
 
 std::int32_t RunProgram(const psx::ExecHeader& header)
 {
-    if (s_active_machine == nullptr || psx::AttachedDisc() == nullptr || !Machine::PlayLogoMovie())
+    if (active_machine == nullptr || psx::AttachedDisc() == nullptr || !Machine::PlayLogoMovie())
     {
         core::Log::Warn("machine", "Exec of 0x{:08X}: no native replacement for that program",
                         header.pc0);
@@ -41,7 +41,7 @@ std::int32_t RunProgram(const psx::ExecHeader& header)
     return 1;
 }
 
-void ResetMachineSubsystems(psx::Console& console, psx::IVideo& video, const Game& game)
+void ResetMachineSubsystems(psx::Console& console, psx::Video& video, const Game& game)
 {
     console.arenas.Reset();
     console.events.Reset();
@@ -56,58 +56,57 @@ void ResetMachineSubsystems(psx::Console& console, psx::IVideo& video, const Gam
 
 void SetPads(const Pads& pads)
 {
-    constexpr char kDigitalPad = 0x41;
-    constexpr int kButtonShift = 8;
-    constexpr unsigned kByteMask = 0xFFU;
-    std::array<char, psx::kPadBufferSize> port1{};
-    port1[1] = kDigitalPad;
+    constexpr char digital_pad = 0x41;
+    constexpr int button_shift = 8;
+    constexpr unsigned byte_mask = 0xFFU;
+    std::array<char, psx::pad_buffer_size> port1{};
+    port1[1] = digital_pad;
     const unsigned mask = pads.port1;
-    port1[2] = static_cast<char>((~mask) & kByteMask);
-    port1[kPort1HighButtonsByte] = static_cast<char>((~(mask >> kButtonShift)) & kByteMask);
+    port1[2] = static_cast<char>((~mask) & byte_mask);
+    port1[port1_high_buttons_byte] = static_cast<char>((~(mask >> button_shift)) & byte_mask);
     psx::SetPadBuffer(0, port1);
-    std::array<char, psx::kPadBufferSize> disconnected{};
-    disconnected.fill(static_cast<char>(kByteMask));
+    std::array<char, psx::pad_buffer_size> disconnected{};
+    disconnected.fill(static_cast<char>(byte_mask));
     psx::SetPadBuffer(1, disconnected);
 }
 
 }
 
-Machine::Machine(const Game& game, psx::IVideo& video)
-    : m_prev_console(psx::SetActiveConsole(&m_console)), m_game(game), m_video(video),
-      m_prev_video(psx::SetActiveVideo(&m_video)), m_overlays{game.overlays}
+Machine::Machine(const Game& game, psx::Video& video)
+    : prev_console_(psx::SetActiveConsole(&console_)), game_(game), video_(video),
+      prev_video_(psx::SetActiveVideo(&video_)), overlays_{game.overlays}
 {
-    s_active_machine = this;
+    active_machine = this;
 }
 
 Machine::~Machine()
 {
     psx::ShutdownKernel();
     psx::SetProgramRunner(nullptr);
-    m_console.Shutdown();
+    console_.Shutdown();
     // The disc outlives the machine; drop the console's pointer so AttachedDisc()
     // never outlives its owner.
     psx::DetachDisc();
-    if (s_active_machine == this)
+    if (active_machine == this)
     {
-        s_active_machine = nullptr;
+        active_machine = nullptr;
     }
-    psx::SetActiveVideo(m_prev_video);
-    psx::SetActiveConsole(m_prev_console);
+    psx::SetActiveVideo(prev_video_);
+    psx::SetActiveConsole(prev_console_);
 }
 
 void Machine::RunGameTrampoline()
 {
-    if (s_active_machine != nullptr)
+    if (active_machine != nullptr)
     {
         psx::SeedKernelRam();
-        s_active_machine->m_game.main();
+        active_machine->game_.main();
     }
 }
 
-std::unique_ptr<Machine> Machine::Create(psx::IDiscSource& disc, const Game& game,
-                                         psx::IVideo& video)
+std::unique_ptr<Machine> Machine::Create(psx::DiscSource& disc, const Game& game, psx::Video& video)
 {
-    if (s_active_machine != nullptr)
+    if (active_machine != nullptr)
     {
         core::Log::Error("game", "cannot create a second live Machine in the same process");
         return nullptr;
@@ -118,8 +117,8 @@ std::unique_ptr<Machine> Machine::Create(psx::IDiscSource& disc, const Game& gam
         return nullptr;
     }
     std::unique_ptr<Machine> machine{new Machine(game, video)};
-    ResetMachineSubsystems(machine->m_console, machine->m_video, game);
-    if (game.on_boot != nullptr && !game.on_boot(disc, machine->m_overlays))
+    ResetMachineSubsystems(machine->console_, machine->video_, game);
+    if (game.on_boot != nullptr && !game.on_boot(disc, machine->overlays_))
     {
         return nullptr;
     }
@@ -133,9 +132,9 @@ std::unique_ptr<Machine> Machine::Create(psx::IDiscSource& disc, const Game& gam
         if (const auto exe = disc.Find(game.boot_exe))
         {
             const std::uint32_t exe_sectors =
-                (exe->size + static_cast<std::uint32_t>(psx::kSectorSize) - 1U) /
-                static_cast<std::uint32_t>(psx::kSectorSize);
-            machine->m_console.cd.SetHeadLba(exe->lba + exe_sectors);
+                (exe->size + static_cast<std::uint32_t>(psx::sector_size) - 1U) /
+                static_cast<std::uint32_t>(psx::sector_size);
+            machine->console_.cd.SetHeadLba(exe->lba + exe_sectors);
         }
     }
     if (!psx::StartGame(RunGameTrampoline))
@@ -150,10 +149,10 @@ std::unique_ptr<Machine> Machine::Create(psx::IDiscSource& disc, const Game& gam
 
 VBlankStep Machine::RunVBlank(const Pads& pads)
 {
-    if (!m_running)
+    if (!running_)
     {
-        m_audio.clear();
-        return {.vsync = m_vsync, .frame = m_frame, .presented = false, .running = false};
+        audio_.clear();
+        return {.vsync = vsync_, .frame = frame_, .presented = false, .running = false};
     }
     SetPads(pads);
     psx::RefreshPadBuffers();
@@ -161,42 +160,42 @@ VBlankStep Machine::RunVBlank(const Pads& pads)
     bool presented = false;
     if (psx::PendingVBlanks() == 0)
     {
-        m_running = psx::ResumeGame();
-        if (!m_running)
+        running_ = psx::ResumeGame();
+        if (!running_)
         {
-            m_audio.clear();
-            return {.vsync = m_vsync, .frame = m_frame, .presented = false, .running = false};
+            audio_.clear();
+            return {.vsync = vsync_, .frame = frame_, .presented = false, .running = false};
         }
         presented = true;
-        ++m_frame;
+        ++frame_;
     }
 
     psx::DeliverCdSectors();
     psx::RunKernelVBlank();
-    psx::PumpAudioVBlank(m_audio);
+    psx::PumpAudioVBlank(audio_);
     psx::ConsumeOneVBlank();
-    m_vsync = psx::VSyncCount();
-    return {.vsync = m_vsync, .frame = m_frame, .presented = presented, .running = m_running};
+    vsync_ = psx::VSyncCount();
+    return {.vsync = vsync_, .frame = frame_, .presented = presented, .running = running_};
 }
 
 bool Machine::PlayLogoMovieImpl()
 {
-    if (m_game.logo_movie_path.empty() || psx::AttachedDisc() == nullptr)
+    if (game_.logo_movie_path.empty() || psx::AttachedDisc() == nullptr)
     {
         return false;
     }
     const psx::LogoMovieSpec spec{
-        .exe_path = m_game.logo_exe_path,
-        .path = m_game.logo_movie_path,
-        .sectors = m_game.logo_movie_sectors,
-        .is_pal = m_game.is_pal,
+        .exe_path = game_.logo_exe_path,
+        .path = game_.logo_movie_path,
+        .sectors = game_.logo_movie_sectors,
+        .is_pal = game_.is_pal,
     };
     return psx::PlayLogoMovie(*psx::AttachedDisc(), spec);
 }
 
 bool Machine::PlayLogoMovie()
 {
-    return s_active_machine != nullptr && s_active_machine->PlayLogoMovieImpl();
+    return active_machine != nullptr && active_machine->PlayLogoMovieImpl();
 }
 
 }

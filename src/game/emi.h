@@ -5,7 +5,7 @@
 
 namespace psx
 {
-class IDiscSource;
+class DiscSource;
 }
 
 namespace machine
@@ -25,7 +25,7 @@ struct EmiLoaderBindings
     int (*find_by_emi)(int emi_slot, int emi_entry) noexcept = nullptr;
 };
 
-bool InstallEmiLoader(machine::OverlayRegistry& registry, psx::IDiscSource& disc,
+bool InstallEmiLoader(machine::OverlayRegistry& registry, psx::DiscSource& disc,
                       const EmiLoaderBindings& bindings);
 
 }

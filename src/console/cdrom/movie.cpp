@@ -26,44 +26,44 @@
 
 namespace psx::movie
 {
-constexpr std::size_t kIndexOffset = 4;
-constexpr std::size_t kCountOffset = 6;
-constexpr std::size_t kNumberOffset = 8;
-constexpr std::uint8_t kSubmodeVideo = 0x02;
-constexpr std::uint16_t kStreamMagic = 0x160;
-constexpr std::size_t kStrHeaderBytes = 32;
-constexpr std::size_t kPayloadBytes = psx::kSectorSize - kStrHeaderBytes;
-constexpr std::size_t kMaxFrameBytes = 32768U;
-constexpr std::size_t kFramePadBytes = 4U;
-constexpr std::size_t kRunLevelWords = 0x8000U / sizeof(std::uint32_t);
-constexpr int kScreenWidth = 320;
-constexpr int kScreenHeight = 240;
-constexpr int kSliceWidth = 24;
-constexpr int kRgb24Width = kScreenWidth * 3 / 2;
-constexpr std::size_t kSliceWords = static_cast<std::size_t>(kSliceWidth * kScreenHeight / 2);
-constexpr int kMdecRgb24 = 1;
-constexpr int kClearWidth = 960;
-constexpr int kClearHeight = 480;
-constexpr int kVSyncsPerFrame = 2;
-constexpr std::uint8_t kFullVolume = 128;
-constexpr int kExeReadMode = 0x80;
-constexpr std::size_t kSectorWords = psx::kSectorSize / sizeof(std::uint32_t);
+constexpr std::size_t index_offset = 4;
+constexpr std::size_t count_offset = 6;
+constexpr std::size_t number_offset = 8;
+constexpr std::uint8_t submode_video = 0x02;
+constexpr std::uint16_t stream_magic = 0x160;
+constexpr std::size_t str_header_bytes = 32;
+constexpr std::size_t payload_bytes = psx::sector_size - str_header_bytes;
+constexpr std::size_t max_frame_bytes = 32768U;
+constexpr std::size_t frame_pad_bytes = 4U;
+constexpr std::size_t run_level_words = 0x8000U / sizeof(std::uint32_t);
+constexpr int screen_width = 320;
+constexpr int screen_height = 240;
+constexpr int slice_width = 24;
+constexpr int rgb24_width = screen_width * 3 / 2;
+constexpr std::size_t slice_words = static_cast<std::size_t>(slice_width * screen_height / 2);
+constexpr int mdec_rgb24 = 1;
+constexpr int clear_width = 960;
+constexpr int clear_height = 480;
+constexpr int v_syncs_per_frame = 2;
+constexpr std::uint8_t full_volume = 128;
+constexpr int exe_read_mode = 0x80;
+constexpr std::size_t sector_words = psx::sector_size / sizeof(std::uint32_t);
 
 struct FrameBuffer
 {
     std::uint32_t number = 0;
     std::size_t size = 0;
-    std::array<std::uint8_t, kMaxFrameBytes + kFramePadBytes> bytes{};
+    std::array<std::uint8_t, max_frame_bytes + frame_pad_bytes> bytes{};
 };
 
 static bool AppendVideoSector(const std::uint8_t* raw, FrameBuffer& frame)
 {
-    const std::uint8_t* user = raw + psx::kXaUserOffset;
+    const std::uint8_t* user = raw + psx::xa_user_offset;
     const std::uint16_t magic = core::ReadLe16(user);
-    const std::uint16_t index = core::ReadLe16(user + kIndexOffset);
-    const std::uint16_t count = core::ReadLe16(user + kCountOffset);
-    const std::uint32_t number = core::ReadLe32(user + kNumberOffset);
-    if (magic != kStreamMagic)
+    const std::uint16_t index = core::ReadLe16(user + index_offset);
+    const std::uint16_t count = core::ReadLe16(user + count_offset);
+    const std::uint32_t number = core::ReadLe32(user + number_offset);
+    if (magic != stream_magic)
     {
         return false;
     }
@@ -72,11 +72,11 @@ static bool AppendVideoSector(const std::uint8_t* raw, FrameBuffer& frame)
         frame.size = 0U;
         frame.number = number;
     }
-    const std::size_t space = kMaxFrameBytes - frame.size;
-    const std::size_t copy_bytes = std::min(kPayloadBytes, space);
+    const std::size_t space = max_frame_bytes - frame.size;
+    const std::size_t copy_bytes = std::min(payload_bytes, space);
     if (copy_bytes > 0U)
     {
-        std::memcpy(frame.bytes.data() + frame.size, user + kStrHeaderBytes, copy_bytes);
+        std::memcpy(frame.bytes.data() + frame.size, user + str_header_bytes, copy_bytes);
         frame.size += copy_bytes;
     }
     return index + 1U == count;
@@ -85,73 +85,73 @@ static bool AppendVideoSector(const std::uint8_t* raw, FrameBuffer& frame)
 class Stream
 {
 public:
-    static constexpr std::size_t kQueueFrames = 2U;
+    static constexpr std::size_t queue_frames = 2U;
 
-    Stream(psx::IDiscSource& disc, psx::DiscFile file, const psx::LogoMovieSpec& spec)
-        : m_disc(disc), m_start(file.lba), m_next(file.lba), m_end(file.lba + spec.sectors),
-          m_audio_file(spec.audio_file), m_audio_channel(spec.audio_channel)
+    Stream(psx::DiscSource& disc, psx::DiscFile file, const psx::LogoMovieSpec& spec)
+        : disc_(disc), start_(file.lba), next_(file.lba), end_(file.lba + spec.sectors),
+          audio_file_(spec.audio_file), audio_channel_(spec.audio_channel)
     {
     }
 
     void Prebuffer()
     {
-        while (m_count < kQueueFrames)
+        while (count_ < queue_frames)
         {
-            const std::size_t slot = (m_head + m_count) % kQueueFrames;
-            if (!m_queue[slot])
+            const std::size_t slot = (head_ + count_) % queue_frames;
+            if (!queue_[slot])
             {
-                m_queue[slot] = std::make_unique<FrameBuffer>();
+                queue_[slot] = std::make_unique<FrameBuffer>();
             }
-            if (!ReadOneFrame(*m_queue[slot]))
+            if (!ReadOneFrame(*queue_[slot]))
             {
                 break;
             }
-            ++m_count;
+            ++count_;
         }
     }
 
     bool Next(std::unique_ptr<FrameBuffer>& frame)
     {
         Prebuffer();
-        if (m_count == 0U)
+        if (count_ == 0U)
         {
             return false;
         }
-        std::swap(frame, m_queue[m_head]);
-        m_head = (m_head + 1U) % kQueueFrames;
-        --m_count;
+        std::swap(frame, queue_[head_]);
+        head_ = (head_ + 1U) % queue_frames;
+        --count_;
         Prebuffer();
         return true;
     }
 
-    [[nodiscard]] std::uint32_t CurrentLba() const noexcept { return m_next; }
+    [[nodiscard]] std::uint32_t CurrentLba() const noexcept { return next_; }
 
-    [[nodiscard]] std::uint32_t SectorsConsumed() const noexcept { return m_next - m_start; }
+    [[nodiscard]] std::uint32_t SectorsConsumed() const noexcept { return next_ - start_; }
 
     bool ReadInitialFrame(FrameBuffer& frame) { return ReadOneFrame(frame); }
 
 private:
     bool ReadOneFrame(FrameBuffer& frame)
     {
-        while (m_next < m_end)
+        while (next_ < end_)
         {
-            const std::uint32_t lba = m_next++;
-            const std::span<const std::uint8_t> raw = m_disc.SectorView(lba, m_raw_scratch);
+            const std::uint32_t lba = next_++;
+            const std::span<const std::uint8_t> raw = disc_.SectorView(lba, raw_scratch_);
             if (raw.empty())
             {
                 return false;
             }
-            const std::uint8_t submode = raw[psx::kXaSubmodeOffset];
-            if ((submode & psx::kXaSubmodeAudio) != 0U)
+            const std::uint8_t submode = raw[psx::xa_submode_offset];
+            if ((submode & psx::xa_submode_audio) != 0U)
             {
-                if (raw[psx::kXaFileOffset] == m_audio_file &&
-                    raw[psx::kXaChannelOffset] == m_audio_channel)
+                if (raw[psx::xa_file_offset] == audio_file_ &&
+                    raw[psx::xa_channel_offset] == audio_channel_)
                 {
                     psx::XaPlay(raw.data());
                 }
                 continue;
             }
-            if ((submode & kSubmodeVideo) != 0U && AppendVideoSector(raw.data(), frame))
+            if ((submode & submode_video) != 0U && AppendVideoSector(raw.data(), frame))
             {
                 return true;
             }
@@ -159,16 +159,16 @@ private:
         return false;
     }
 
-    psx::IDiscSource& m_disc;
-    std::uint32_t m_start;
-    std::uint32_t m_next;
-    std::uint32_t m_end;
-    std::uint8_t m_audio_file;
-    std::uint8_t m_audio_channel;
-    std::array<std::unique_ptr<FrameBuffer>, kQueueFrames> m_queue{};
-    std::array<std::uint8_t, psx::kRawSectorSize> m_raw_scratch{};
-    std::size_t m_head = 0U;
-    std::size_t m_count = 0U;
+    psx::DiscSource& disc_;
+    std::uint32_t start_;
+    std::uint32_t next_;
+    std::uint32_t end_;
+    std::uint8_t audio_file_;
+    std::uint8_t audio_channel_;
+    std::array<std::unique_ptr<FrameBuffer>, queue_frames> queue_{};
+    std::array<std::uint8_t, psx::raw_sector_size> raw_scratch_{};
+    std::size_t head_ = 0U;
+    std::size_t count_ = 0U;
 };
 
 static void WaitCyclesAsVSyncs(std::uint64_t cycles, bool is_pal)
@@ -181,7 +181,7 @@ static void WaitCyclesAsVSyncs(std::uint64_t cycles, bool is_pal)
     }
 }
 
-static void PaceLogoExeLoad(psx::IDiscSource& disc, std::string_view exe_path,
+static void PaceLogoExeLoad(psx::DiscSource& disc, std::string_view exe_path,
                             std::vector<std::uint32_t>& scratch)
 {
     if (exe_path.empty())
@@ -194,14 +194,14 @@ static void PaceLogoExeLoad(psx::IDiscSource& disc, std::string_view exe_path,
         return;
     }
     const auto total_sectors =
-        static_cast<int>((exe->size + psx::kSectorSize - 1U) / psx::kSectorSize);
+        static_cast<int>((exe->size + psx::sector_size - 1U) / psx::sector_size);
     const int body_sectors = std::max(total_sectors - 1, 0);
-    scratch.resize(static_cast<std::size_t>(std::max(body_sectors, 1)) * kSectorWords);
+    scratch.resize(static_cast<std::size_t>(std::max(body_sectors, 1)) * sector_words);
 
     CdlLOC loc{};
     CdIntToPos(static_cast<int>(exe->lba), &loc);
     CdControl(CdlSetloc, reinterpret_cast<std::uint8_t*>(&loc), nullptr);
-    CdRead(1, scratch.data(), kExeReadMode);
+    CdRead(1, scratch.data(), exe_read_mode);
     while (CdReadSync(1, nullptr) > 0)
     {
         VSync(0);
@@ -210,7 +210,7 @@ static void PaceLogoExeLoad(psx::IDiscSource& disc, std::string_view exe_path,
     {
         CdIntToPos(static_cast<int>(exe->lba + 1U), &loc);
         CdControlB(CdlSetloc, reinterpret_cast<std::uint8_t*>(&loc), nullptr);
-        CdRead(body_sectors, scratch.data(), kExeReadMode);
+        CdRead(body_sectors, scratch.data(), exe_read_mode);
         while (CdReadSync(1, nullptr) > 0)
         {
             VSync(0);
@@ -225,11 +225,11 @@ static void InitMovieDisplay(std::array<DISPENV, 2>& env, bool is_pal)
     ResetGraph(0);
     SetDispMask(0);
     SetVideoMode(is_pal ? MODE_PAL : MODE_NTSC);
-    SetDefDispEnv(env.data(), 0, 0, kScreenWidth, kScreenHeight);
-    SetDefDispEnv(&env[1], 0, kScreenHeight, kScreenWidth, kScreenHeight);
+    SetDefDispEnv(env.data(), 0, 0, screen_width, screen_height);
+    SetDefDispEnv(&env[1], 0, screen_height, screen_width, screen_height);
     env[0].isrgb24 = 1;
     env[1].isrgb24 = 1;
-    RECT clear{0, 0, kClearWidth, kClearHeight};
+    RECT clear{0, 0, clear_width, clear_height};
     ClearImage(&clear, 0, 0, 0);
     DrawSync(0);
     VSync(0);
@@ -237,11 +237,11 @@ static void InitMovieDisplay(std::array<DISPENV, 2>& env, bool is_pal)
     SetDispMask(1);
 }
 
-struct MovieDecoder
+struct Decoder
 {
     std::array<DISPENV, 2> env{};
-    std::array<std::array<std::uint32_t, kRunLevelWords>, 2> runlevel{};
-    std::array<std::uint32_t, kSliceWords> slice{};
+    std::array<std::array<std::uint32_t, run_level_words>, 2> runlevel{};
+    std::array<std::uint32_t, slice_words> slice{};
     std::size_t slot = 0;
     std::size_t page = 0;
 
@@ -256,13 +256,13 @@ struct MovieDecoder
     void DecodeCurrentSlot(int y)
     {
         DecDCTReset(1);
-        DecDCTin(reinterpret_cast<psyq_ulong_t*>(runlevel[slot].data()), kMdecRgb24);
-        for (int x = 0; x < kRgb24Width; x += kSliceWidth)
+        DecDCTin(reinterpret_cast<psyq_ulong_t*>(runlevel[slot].data()), mdec_rgb24);
+        for (int x = 0; x < rgb24_width; x += slice_width)
         {
-            DecDCTout(reinterpret_cast<psyq_ulong_t*>(slice.data()), static_cast<int>(kSliceWords));
+            DecDCTout(reinterpret_cast<psyq_ulong_t*>(slice.data()), static_cast<int>(slice_words));
             DecDCToutSync(0);
-            RECT rect{static_cast<std::int16_t>(x), static_cast<std::int16_t>(y), kSliceWidth,
-                      kScreenHeight};
+            RECT rect{static_cast<std::int16_t>(x), static_cast<std::int16_t>(y), slice_width,
+                      screen_height};
             LoadImage(&rect, slice.data());
         }
         DrawSync(0);
@@ -270,11 +270,11 @@ struct MovieDecoder
 
     bool DecodeAndPresent(FrameBuffer& frame, std::uint32_t last_frame)
     {
-        std::memset(frame.bytes.data() + frame.size, 0, kFramePadBytes);
+        std::memset(frame.bytes.data() + frame.size, 0, frame_pad_bytes);
         DecDCTvlc(reinterpret_cast<psyq_ulong_t*>(frame.bytes.data()),
                   reinterpret_cast<psyq_ulong_t*>(runlevel[slot].data()));
-        DecodeCurrentSlot(page == 0U ? 0 : kScreenHeight);
-        VSync(kVSyncsPerFrame);
+        DecodeCurrentSlot(page == 0U ? 0 : screen_height);
+        VSync(v_syncs_per_frame);
         PutDispEnv(&env[page]);
         page ^= 1U;
         slot ^= 1U;
@@ -302,12 +302,12 @@ namespace psx
 // playback storage because destroying that fiber never unwinds its stack.
 struct LogoMovie::Playback
 {
-    Playback(IDiscSource& disc, DiscFile file, const LogoMovieSpec& spec) : stream(disc, file, spec)
+    Playback(DiscSource& disc, DiscFile file, const LogoMovieSpec& spec) : stream(disc, file, spec)
     {
     }
 
     std::vector<std::uint32_t> scratch;
-    movie::MovieDecoder decoder;
+    movie::Decoder decoder;
     movie::Stream stream;
     std::unique_ptr<movie::FrameBuffer> frame = std::make_unique<movie::FrameBuffer>();
 };
@@ -317,10 +317,10 @@ LogoMovie::~LogoMovie() = default;
 
 void LogoMovie::Reset() noexcept
 {
-    m_playback.reset();
+    playback_.reset();
 }
 
-bool PlayLogoMovie(IDiscSource& disc, const LogoMovieSpec& spec)
+bool PlayLogoMovie(DiscSource& disc, const LogoMovieSpec& spec)
 {
     const auto file = disc.Find(spec.path);
     if (!file)
@@ -330,22 +330,22 @@ bool PlayLogoMovie(IDiscSource& disc, const LogoMovieSpec& spec)
     }
 
     auto& logo = ActiveConsole()->logo;
-    logo.m_playback = std::make_unique<LogoMovie::Playback>(disc, *file, spec);
-    auto& [scratch, decoder, stream, frame] = *logo.m_playback;
+    logo.playback_ = std::make_unique<LogoMovie::Playback>(disc, *file, spec);
+    auto& [scratch, decoder, stream, frame] = *logo.playback_;
     movie::PaceLogoExeLoad(disc, spec.exe_path, scratch);
     decoder.Init(spec.is_pal);
     XaReset();
     XaSetVolume({0, 0, 0, 0});
 
-    constexpr std::uint32_t kSkipButtons = PADstart | PADRdown;
+    constexpr std::uint32_t skip_buttons = PADstart | PADRdown;
     bool have_frame = stream.ReadInitialFrame(*frame);
     if (have_frame)
     {
         movie::PaceStreamStart(stream, file->lba, spec.is_pal);
     }
-    XaSetVolume({movie::kFullVolume, 0, movie::kFullVolume, 0});
+    XaSetVolume({movie::full_volume, 0, movie::full_volume, 0});
 
-    while (have_frame && (PadRead(0) & kSkipButtons) == 0U)
+    while (have_frame && (PadRead(0) & skip_buttons) == 0U)
     {
         const bool keep_going = decoder.DecodeAndPresent(*frame, spec.last_frame);
         ActiveConsole()->cd.SetHeadLba(stream.CurrentLba());
