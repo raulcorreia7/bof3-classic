@@ -27,9 +27,9 @@ inline constexpr std::uint16_t kSquare = 1U << 15U;
 
 [[nodiscard]] constexpr std::uint16_t SwapConfirmCancel(std::uint16_t mask) noexcept
 {
-    constexpr auto pair = PadBit::kCross | PadBit::kTriangle;
-    const auto pressed = mask & pair;
-    return pressed == 0 || pressed == pair ? mask : static_cast<std::uint16_t>(mask ^ pair);
+    constexpr auto kPair = PadBit::kCross | PadBit::kTriangle;
+    const auto pressed = mask & kPair;
+    return pressed == 0 || pressed == kPair ? mask : static_cast<std::uint16_t>(mask ^ kPair);
 }
 
 }

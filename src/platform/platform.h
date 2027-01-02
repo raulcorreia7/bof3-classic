@@ -19,7 +19,7 @@ struct PlatformConfig
 {
     std::string title;
     RendererMode renderer = RendererMode::Auto;
-    PadSettings pad;
+    PadSettings pad{};
     bool fullscreen = false;
     bool gpu_debug = false;
 };

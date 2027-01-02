@@ -18,7 +18,7 @@ struct Config
     std::filesystem::path card1;
     std::filesystem::path card2;
     std::optional<host::RendererMode> renderer;
-    host::PadSettings pad;
+    host::PadSettings pad{};
     bool fullscreen = false;
 };
 
