@@ -33,7 +33,7 @@ LINT_BUILD_DIR := build/$(LINT_PRESET)
 DECOMP_CMAKE_ARG := $(if $(wildcard $(BOF3_DECOMP_DIR)),-DFETCHCONTENT_SOURCE_DIR_DECOMP="$(BOF3_DECOMP_DIR)")
 DISC ?=
 PYTHON ?= $(or $(shell command -v python3 2>/dev/null),$(shell command -v python 2>/dev/null),python3)
-CLANG_FORMAT ?= $(if $(shell command -v clang-format 2>/dev/null),clang-format,uvx --quiet clang-format@23.1.8)
+CLANG_FORMAT ?= $(if $(findstring version 23.,$(shell clang-format --version 2>/dev/null)),clang-format,uvx --quiet clang-format@23.1.8)
 CLANG_TIDY ?= clang-tidy
 DPRINT ?= $(if $(shell command -v dprint 2>/dev/null),dprint,npx --yes dprint@0.67.1)
 RUFF ?= $(if $(shell command -v ruff 2>/dev/null),ruff,uvx --quiet ruff@0.17.8)
@@ -125,7 +125,7 @@ android-test: ## Test Android resources, packaging, SDK discovery, and Java/DEX 
 ##@ Check
 format: SHELL := bash
 format: ## Format C/C++, Python tools and Markdown. CHECK=1 only verifies.
-	$(DPRINT) $(if $(filter 1,$(CHECK)),check,fmt)
+	$(DPRINT) $(if $(filter 1,$(CHECK)),check,fmt) --config-discovery=ignore-descendants
 	$(RUFF) format $(if $(filter 1,$(CHECK)),--check) tools
 	@git ls-files -z --cached --others --exclude-standard 'src/*.c' 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h' | \
 		while IFS= read -r -d '' f; do [ -f "$$f" ] && printf '%s\0' "$$f"; done | \
@@ -145,7 +145,7 @@ check-fast: ## Fast local checks for formatting, Python, shaders, Android and Ri
 	$(MAKE) --no-print-directory android-test & p2=$$!; \
 	(if command -v glslangValidator >/dev/null 2>&1; then "$(PYTHON)" tools/build_shaders.py --output src/platform/video/psx_spv.h --check; fi) & p3=$$!; \
 	(if command -v ripwire >/dev/null 2>&1; then \
-		ripwire . --arch=arch_rules.txt && ripwire . --quality-delta$(if $(RIPWIRE_BASE),=$(RIPWIRE_BASE)); \
+		ripwire . --arch=arch_rules.txt && ripwire . --quality-delta$(if $(RIPWIRE_BASE),=$(RIPWIRE_BASE)..HEAD); \
 	else echo "Ripwire unavailable. Skipping architecture and quality checks." >&2; fi) & p4=$$!; \
 	rc=0; wait $$p1 || rc=1; wait $$p2 || rc=1; wait $$p3 || rc=1; wait $$p4 || rc=1; exit $$rc
 
