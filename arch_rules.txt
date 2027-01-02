@@ -17,7 +17,7 @@ layer machine     = src/runtime/
 layer game        = src/game/
 layer host_io     = src/platform/android/ src/platform/audio/ src/platform/input/ src/platform/generic_platform.cpp src/platform/platform.h src/platform/sdl_platform.cpp src/platform/sdl_platform.h
 layer host_video  = src/platform/video/
-layer app         = src/app/classic/
+layer app         = src/app/
 layer third_party = third_party/
 
 # platform is the OS boundary: no dependencies on upper layers or third_party.
@@ -98,4 +98,4 @@ deny path ^(?:src/base/|src/console/|src/game/|src/runtime/|src/app/) -> ^SDL3/
 deny path ^src/app/ -> ^src/platform/video/sdl_video_internal\.h$
 
 # app loads game via runtime/game_module_loader.h on dynamic builds; Android and static builds link game/descriptor.h directly.
-deny path ^src/app/classic/ -> ^src/game/(?!descriptor\.h$)
+deny path ^src/app/ -> ^src/game/(?!descriptor\.h$)

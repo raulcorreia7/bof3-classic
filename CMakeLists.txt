@@ -90,7 +90,7 @@ add_library(bof3_minicoro INTERFACE)
 target_include_directories(bof3_minicoro SYSTEM INTERFACE "${minicoro_SOURCE_DIR}")
 
 add_subdirectory(third_party)
-foreach(_sub IN ITEMS base console runtime platform app/classic game)
+foreach(_sub IN ITEMS base console runtime platform app game)
     add_subdirectory("src/${_sub}")
 endforeach()
 set(_hot_targets bof3_core bof3_psx bof3_raster psyz)

@@ -11,7 +11,7 @@ endfunction()
 
 function(bof3_add_build_info_header target)
     set(_dir "${CMAKE_CURRENT_BINARY_DIR}/generated")
-    set(_hdr "${_dir}/app/classic/build_info_git.h")
+    set(_hdr "${_dir}/app/build_info_git.h")
     set(_stamp "${_dir}/.build-info.stamp")
     set(_script "${PROJECT_SOURCE_DIR}/tools/build_info.py")
     add_custom_target(bof3_build_info_force COMMAND "${CMAKE_COMMAND}" -E touch "${_stamp}" BYPRODUCTS "${_stamp}" VERBATIM)

@@ -1,5 +1,5 @@
-#include "app/classic/config.h"
-#include "app/classic/pacer.h"
+#include "app/config.h"
+#include "app/pacer.h"
 #include "base/bits.h"
 #include "base/endian.h"
 #include "base/fs.h"

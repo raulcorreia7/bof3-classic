@@ -323,7 +323,7 @@ class AndroidBuildTest(unittest.TestCase):
         )
         self.assertNotIn("../decomp/cmake/native.cmake", cmake)
 
-        app_cmake = (ANDROID_DIR.parent / "src/app/classic/CMakeLists.txt").read_text(
+        app_cmake = (ANDROID_DIR.parent / "src/app/CMakeLists.txt").read_text(
             encoding="utf-8"
         )
         self.assertIn(

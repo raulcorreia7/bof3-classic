@@ -12,7 +12,7 @@ layers never include SDL3, and `arch_rules.txt` enforces these boundaries
 
 ```mermaid
 flowchart LR
-    app["app (src/app/classic)"] --> runtime["runtime (src/runtime)"]
+    app["app (src/app)"] --> runtime["runtime (src/runtime)"]
     app --> platform["platform (src/platform)"]
     runtime --> console["console (src/console)"]
     platform --> console
@@ -32,7 +32,7 @@ flowchart LR
 - `platform` (`src/platform/`): zero-SDL `IGenericPort` and `IPlatform` interfaces
   (`platform.h`), `bof3_raster` CPU rasterizer, optional SDL3 backend (`sdl_platform.h`), input,
   audio, video renderers, and Android disc bridge.
-- `app` (`src/app/classic/`): CLI flags, `classic.cfg`, disc selection, `PacedLoop`, and
+- `app` (`src/app/`): CLI flags, `classic.cfg`, disc selection, `PacedLoop`, and
   `classic::Session`.
 
 ## Tier 1: minimal `IGenericPort` seam
@@ -50,11 +50,11 @@ switching interfaces: `PumpEvents()`, `PushAudio()`, `SleepNs()`, `IsVsyncActive
 
 Pass your port to `host::CreateGenericPlatform(port)` to get a `host::IPlatform` backed by the
 zero-SDL CPU rasterizer (`bof3_raster`). Drive the loop with `classic::Session`
-(`src/app/classic/pacer.h`): `StepVBlank()` runs one PlayStation frame, `Tick()` runs a paced step,
+(`src/app/pacer.h`): `StepVBlank()` runs one PlayStation frame, `Tick()` runs a paced step,
 `Run()` runs until exit, and `ResetClock()` resets timing after a pause.
 
 ```cpp
-#include "app/classic/pacer.h"
+#include "app/pacer.h"
 #include "platform/platform.h"
 
 class MyPort final : public host::IGenericPort
