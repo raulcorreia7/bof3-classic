@@ -39,8 +39,8 @@ namespace fs = std::filesystem;
 
 #if defined(_WIN32)
 using OsOff = std::int64_t;
-inline constexpr auto kOsClose = _close;
-inline constexpr auto kOsSeek = _lseeki64;
+inline const auto kOsClose = _close;
+inline const auto kOsSeek = _lseeki64;
 
 int OsSync(std::FILE* f) noexcept
 {

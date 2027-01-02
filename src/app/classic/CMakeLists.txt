@@ -112,6 +112,14 @@ if(BUILD_TESTING)
         set_tests_properties(classic_test PROPERTIES
             ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
         )
+        if(MINGW_WINE_EXECUTABLE)
+            # Wine reserves SDL_* for its own drivers. WINESDL_* reaches the guest.
+            set_property(TEST classic_test classic_software classic_fallback APPEND
+                PROPERTY ENVIRONMENT "WINESDL_AUDIO_DRIVER=dummy")
+            set_property(TEST classic_test APPEND PROPERTY ENVIRONMENT "WINESDL_VIDEO_DRIVER=offscreen")
+            set_property(TEST classic_software classic_fallback APPEND PROPERTY ENVIRONMENT "WINESDL_VIDEO_DRIVER=dummy")
+            set_property(TEST classic_fallback APPEND PROPERTY ENVIRONMENT "WINESDL_GPU_DRIVER=unavailable")
+        endif()
     endif()
 
     if(NOT BOF3_STATIC_GAME_MODULE)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string_view>
 
 namespace psx
@@ -23,5 +24,19 @@ struct LogoMovieSpec
 };
 
 bool PlayLogoMovie(IDiscSource& disc, const LogoMovieSpec& spec);
+
+class LogoMovie
+{
+public:
+    LogoMovie();
+    ~LogoMovie();
+
+    void Reset() noexcept;
+
+private:
+    friend bool PlayLogoMovie(IDiscSource& disc, const LogoMovieSpec& spec);
+    struct Playback;
+    std::unique_ptr<Playback> m_playback;
+};
 
 }

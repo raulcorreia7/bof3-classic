@@ -35,6 +35,12 @@ skipped. It checks that the tag, CMake version, and `CHANGELOG.md` entry match, 
 `SHA256SUMS.txt` for archives and APKs, and stages a draft GitHub Release. Linux ARM64 and macOS x64
 are not published.
 
+Each desktop archive contains the executable, its matching game module, `README.md`,
+`CHANGELOG.md`, `LICENSE`, `NOTICE`, and `NOTICE-game`. The packaging job extracts the
+archive, compares those documents with the source tree, and checks startup diagnostics
+for a missing disc and missing module where the executable can run. Both Linux binaries
+must support baseline x86-64 and require no glibc symbol newer than 2.41.
+
 ## Known limits
 
 The `windows-x64` Linux cross-build builds the Windows tests but only runs them when Wine is

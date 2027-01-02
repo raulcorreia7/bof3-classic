@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <format>
 #include <string_view>
 #include <utility>
@@ -7,7 +8,7 @@
 namespace core
 {
 
-enum class LogLevel : int
+enum class LogLevel : std::uint8_t
 {
     Error = 0,
     Warn = 1,

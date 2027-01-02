@@ -25,6 +25,7 @@ void Console::Shutdown()
     memcards.FlushDirty();
     xa.Reset();
     cd.Reset();
+    logo.Reset();
     events.Reset();
 }
 
