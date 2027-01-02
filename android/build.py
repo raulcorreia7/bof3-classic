@@ -16,6 +16,12 @@ KEYSTORE_PASSWORD_ENV = "BOF3_ANDROID_KEYSTORE_PASS"
 TEST_PASSWORD = "android"
 
 
+class AndroidSdk(NamedTuple):
+    tools: Path
+    platform: Path
+    target_api: int
+
+
 class Signing(NamedTuple):
     keystore: Path
     password: str
@@ -96,11 +102,27 @@ def commit(repo):
         return "unknown"
 
 
-def compile_resources(work, tools, platform, target_api, api, version):
+def version_code(project: str, version: str) -> int:
+    """Order development, numbered candidates and stable APKs within each CMake version."""
+    major, minor, patch = map(int, project.split("."))
+    if not (0 <= major <= 20 and 0 <= minor < 1000 and 0 <= patch < 1000):
+        raise ValueError(
+            f"Project version outside Android versionCode range: {project}"
+        )
+    base = (major * 1_000_000 + minor * 1_000 + patch) * 100
+    if version == project:
+        return base + 99
+    if version == f"{project}-dev" or re.fullmatch(r"[0-9a-f]{12}", version):
+        return base + 1
+    candidate = re.fullmatch(rf"{re.escape(project)}-rc\.(0|[1-9][0-9]*)", version)
+    if candidate and int(candidate[1]) <= 96:
+        return base + 2 + int(candidate[1])
+    raise ValueError(f"Unsupported Android package version {version} for {project}")
+
+
+def compile_android(work, sdk: AndroidSdk, api, project, version):
+    tools, platform, target_api = sdk
     stem = f"bof3-{EDITION}"
-    manifest = work / "AndroidManifest.xml"
-    template = (HERE / manifest.name).read_text()
-    manifest.write_text(template.replace("PACKAGE_VERSION", version))
     apk = work / f"{stem}.apk"
     gen = work / "gen"
     gen.mkdir()
@@ -111,7 +133,11 @@ def compile_resources(work, tools, platform, target_api, api, version):
         "-I",
         platform,
         "--manifest",
-        manifest,
+        HERE / "AndroidManifest.xml",
+        "--version-code",
+        str(version_code(project, version)),
+        "--version-name",
+        version,
         "--min-sdk-version",
         api,
         "--target-sdk-version",
@@ -126,7 +152,8 @@ def compile_resources(work, tools, platform, target_api, api, version):
         run(tools / "aapt2", "compile", "--dir", res_dir, "-o", res_zip)
         link_args.append(res_zip)
     run(*link_args)
-    return apk, gen
+    dex(work, tools, platform, api, gen)
+    return apk
 
 
 def dex(work, tools, platform, api, gen):
@@ -215,24 +242,26 @@ def main(argv=None):
         help=f"Sign release APKs with this keystore and the password in {KEYSTORE_PASSWORD_ENV}",
     )
     args = parser.parse_args(argv)
+    if not args.check_java and args.build is None:
+        parser.error("build directory is required unless --check-java is specified")
+    root = Path(os.environ.get("ANDROID_HOME") or (Path.home() / "Android/sdk"))
+    if not root.is_dir():
+        parser.error(f"Android SDK not found at {root}. Set ANDROID_HOME.")
+    sdk = AndroidSdk(find_build_tools(root), *find_platform_jar(root))
     if args.check_java:
-        sdk = Path(os.environ.get("ANDROID_HOME") or (Path.home() / "Android/sdk"))
-        if not sdk.is_dir():
-            parser.error(f"Android SDK not found at {sdk}; set ANDROID_HOME.")
-        tools = find_build_tools(sdk)
-        platform, target_api = find_platform_jar(sdk)
         with tempfile.TemporaryDirectory(prefix="bof3-android-java-check-") as temp:
-            work = Path(temp)
-            _, gen = compile_resources(
-                work, tools, platform, target_api, "24", "0.0.0-check"
-            )
-            dex(work, tools, platform, "24", gen)
+            compile_android(Path(temp), sdk, "24", "0.0.0", "0.0.0-dev")
         print(
-            f"OK: Android resources, manifest, Java, and DEX compiled (targetSdk={target_api})"
+            f"OK: Android resources, manifest, Java, and DEX compiled (targetSdk={sdk.target_api})"
         )
         return
-    if args.build is None:
-        parser.error("build directory is required unless --check-java is specified")
+    try:
+        build_apk(args, sdk)
+    except ValueError as error:
+        parser.error(str(error))
+
+
+def build_apk(args, sdk: AndroidSdk):
     build = args.build.resolve()
     cache = {
         line.split(":", 1)[0]: line.split("=", 1)[1]
@@ -240,25 +269,22 @@ def main(argv=None):
         if "=" in line and not line.startswith(("#", "//"))
     }
     if cache.get("BOF3_ANDROID_APP") != "ON":
-        parser.error("Configure -DBOF3_ANDROID_APP=ON and build Classic first.")
+        raise ValueError("Configure -DBOF3_ANDROID_APP=ON and build Classic first.")
     api = cache["ANDROID_PLATFORM"].removeprefix("android-")
     abi = cache["ANDROID_ABI"]
     if abi not in ("arm64-v8a", "x86_64") or int(api) < 24:
-        parser.error("Use arm64-v8a or x86_64 and API 24 or newer.")
-    sdk = Path(os.environ["ANDROID_HOME"])
-    tools = find_build_tools(sdk)
-    platform, target_api = find_platform_jar(sdk)
+        raise ValueError("Use arm64-v8a or x86_64 and API 24 or newer.")
+    project = cache["CMAKE_PROJECT_VERSION"]
+    version = cache.get("BOF3_PACKAGE_VERSION") or project + "-dev"
     with tempfile.TemporaryDirectory(dir=build) as temp:
         work = Path(temp)
-        version = (
-            cache.get("BOF3_PACKAGE_VERSION") or cache["CMAKE_PROJECT_VERSION"] + "-dev"
-        )
-        apk, gen = compile_resources(work, tools, platform, target_api, api, version)
-        dex(work, tools, platform, api, gen)
+        apk = compile_android(work, sdk, api, project, version)
         signing = None
         if args.keystore:
             if KEYSTORE_PASSWORD_ENV not in os.environ:
-                parser.error(f"Set {KEYSTORE_PASSWORD_ENV} to sign with --keystore.")
+                raise ValueError(
+                    f"Set {KEYSTORE_PASSWORD_ENV} to sign with --keystore."
+                )
             signing = Signing(
                 args.keystore.resolve(), f"env:{KEYSTORE_PASSWORD_ENV}", "release"
             )
@@ -290,16 +316,7 @@ def main(argv=None):
             or ROOT / "third_party/bof3-decomp"
         )
         source = f"port={commit(ROOT)}\ndecomp={commit(decomp)}\n"
-        package(
-            build,
-            work,
-            apk,
-            tools,
-            abi,
-            signing,
-            version,
-            source,
-        )
+        package(build, work, apk, sdk.tools, abi, signing, version, source)
 
 
 if __name__ == "__main__":

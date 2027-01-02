@@ -149,6 +149,8 @@ class AndroidBuildTest(unittest.TestCase):
 
     def test_manifest_is_classic_with_optional_vulkan_and_splash(self) -> None:
         manifest = (ANDROID_DIR / "AndroidManifest.xml").read_text(encoding="utf-8")
+        self.assertNotIn("android:versionCode", manifest)
+        self.assertNotIn("android:versionName", manifest)
         self.assertIn('package="org.bof3.port.classic"', manifest)
         self.assertIn('android:label="BoF3 Classic"', manifest)
         self.assertIn('android:enableOnBackInvokedCallback="true"', manifest)
@@ -258,17 +260,10 @@ class AndroidBuildTest(unittest.TestCase):
         self.assertIn("android:windowSplashScreenBackground", v31)
         self.assertIn("#FF0D1118", v31)
 
-    def test_build_py_runs_aapt2_java_before_javac_without_disc_index(self) -> None:
+    def test_build_without_disc_index(self) -> None:
         source = (ANDROID_DIR / "build.py").read_text(encoding="utf-8")
         self.assertNotIn("DiscIndex", source)
         self.assertNotIn("generate_index", source)
-        self.assertIn('"--java"', source)
-        self.assertIn("compile_resources", source)
-        self.assertLess(
-            source.index("compile_resources(work"),
-            source.index("dex(work"),
-            "aapt2 link --java must run before javac",
-        )
 
     def test_thin_java_surface_and_removed_legacy_files(self) -> None:
         for obsolete in (
@@ -362,6 +357,34 @@ class AndroidBuildTest(unittest.TestCase):
         self.assertNotIn("--edition", proc.stdout)
         self.assertIn("--check-java", proc.stdout)
 
+
+class AndroidPackagingTest(unittest.TestCase):
+    def test_android_version_order(self) -> None:
+        code = android_build.version_code
+        project = "0.5.1"
+        self.assertEqual(code(project, "4122a42b8e90"), code(project, "0.5.1-dev"))
+        ordered = [
+            5,  # Previous manifest code.
+            code("0.5.0", "0.5.0"),
+            code(project, "0.5.1-dev"),
+            code(project, "0.5.1-rc.0"),
+            code(project, "0.5.1-rc.2"),
+            code(project, "0.5.1-rc.10"),
+            code(project, "0.5.1-rc.96"),
+            code(project, project),
+            code("0.5.999", "0.5.999"),
+            code("0.6.0", "0.6.0-dev"),
+            code("0.999.999", "0.999.999"),
+            code("1.0.0", "1.0.0-dev"),
+        ]
+        self.assertEqual(ordered, sorted(set(ordered)))
+        for invalid in ("0.5.1000", "0.1000.0", "21.0.0"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                code(invalid, invalid)
+        for invalid in ("0.5.1-rc.97", "0.5.2"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                code(project, invalid)
+
     def test_check_java_dispatches_without_build_dir(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             sdk = Path(tmp) / "sdk"
@@ -375,18 +398,20 @@ class AndroidBuildTest(unittest.TestCase):
                 mock.patch.object(
                     android_build, "find_platform_jar", return_value=(platform_jar, 35)
                 ) as m_plat,
-                mock.patch.object(
-                    android_build,
-                    "compile_resources",
-                    return_value=(sdk / "a.apk", sdk / "gen"),
-                ) as m_res,
-                mock.patch.object(android_build, "dex") as m_dex,
+                mock.patch.object(android_build, "run") as run,
             ):
                 android_build.main(["--check-java"])
             m_tools.assert_called_once_with(sdk)
             m_plat.assert_called_once_with(sdk)
-            m_res.assert_called_once()
-            m_dex.assert_called_once()
+            commands = [call.args for call in run.call_args_list]
+            (link,) = (args for args in commands if args[1] == "link")
+            (javac,) = (args for args in commands if args[0] == "javac")
+            (dex,) = (args for args in commands if args[0] == sdk / "tools/d8")
+            self.assertLess(commands.index(javac), commands.index(dex))
+            self.assertLess(commands.index(link), commands.index(javac))
+            self.assertIn("--java", link)
+            self.assertEqual(link[link.index("--version-name") + 1], "0.0.0-dev")
+            self.assertEqual(link[link.index("--version-code") + 1], "1")
 
 
 if __name__ == "__main__":
