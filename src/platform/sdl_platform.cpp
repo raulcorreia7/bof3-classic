@@ -29,6 +29,16 @@
 
 namespace host
 {
+bool RequestsQuit(const SDL_Event& event) noexcept
+{
+    if (event.type != SDL_EVENT_KEY_DOWN || event.key.repeat)
+    {
+        return event.type == SDL_EVENT_QUIT;
+    }
+    return (event.key.key == SDLK_Q && (event.key.mod & SDL_KMOD_CTRL) != 0U) ||
+           (event.key.key == SDLK_F4 && (event.key.mod & SDL_KMOD_ALT) != 0U);
+}
+
 namespace
 {
 constexpr int kPlatformWindowWidth = 1280;
@@ -171,7 +181,7 @@ public:
         }
 
         psx::SetActiveVideo(m_video.get());
-        m_pad.emplace();
+        m_pad.emplace(cfg.pad);
         (void)m_audio.Open();
         m_event_watch_installed = SDL_AddEventWatch(OnAppEvent, this);
         if (cfg.fullscreen)
@@ -189,25 +199,15 @@ public:
         SDL_Event event{};
         while (SDL_PollEvent(&event))
         {
-            if (event.type == SDL_EVENT_QUIT)
+            if (RequestsQuit(event))
             {
                 m_quit_requested.store(true, std::memory_order_release);
             }
-            else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat)
+            else if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+                     (event.key.key == SDLK_F11 ||
+                      ((event.key.mod & SDL_KMOD_ALT) != 0U && event.key.key == SDLK_RETURN)))
             {
-                if (event.key.key == SDLK_ESCAPE
-#ifdef __ANDROID__
-                    || event.key.key == SDLK_AC_BACK
-#endif
-                )
-                {
-                    m_quit_requested.store(true, std::memory_order_release);
-                }
-                else if (event.key.key == SDLK_F11 ||
-                         ((event.key.mod & SDL_KMOD_ALT) != 0U && event.key.key == SDLK_RETURN))
-                {
-                    toggle_fullscreen = !toggle_fullscreen;
-                }
+                toggle_fullscreen = !toggle_fullscreen;
             }
             if (m_pad)
             {

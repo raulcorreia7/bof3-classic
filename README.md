@@ -57,20 +57,25 @@ more captures in [bof3-previews](https://raulcorreia7.github.io/bof3-previews/).
 Plug in any standard gamepad and play right away, or use the keyboard. On phones and tablets, touch
 zones map to the PlayStation pad when no gamepad is connected.
 
-| PlayStation | Keyboard    | Gamepad              |
-| ----------- | ----------- | -------------------- |
-| D-pad       | Arrow keys  | D-pad or left stick  |
-| Cross       | `Z`         | South (A / Cross)    |
-| Circle      | `X`         | East (B / Circle)    |
-| Square      | `A`         | West (X / Square)    |
-| Triangle    | `S`         | North (Y / Triangle) |
-| L1 / R1     | `Q` / `W`   | Left / right bumper  |
-| L2 / R2     | `1` / `2`   | Left / right trigger |
-| L3 / R3     | `3` / `4`   | Stick clicks         |
-| Start       | `Enter`     | Start / Menu         |
-| Select      | `Backspace` | Back / View          |
+| PlayStation                 | Modern keyboard            | Classic keyboard | Gamepad             |
+| --------------------------- | -------------------------- | ---------------- | ------------------- |
+| D-pad                       | WASD or arrows             | Arrows           | D-pad or left stick |
+| Cross (confirm)             | Enter, Space, Z            | Z                | South               |
+| Circle (run)                | Either Shift, X            | X                | East                |
+| Square (camp)               | I, C                       | A                | West                |
+| Triangle (action or cancel) | F, Backspace, V            | S                | North               |
+| L1 / R1                     | Q / E or PageUp / PageDown | Q / W            | Bumpers             |
+| L2 / R2                     | 1 / 2 or [ / ]             | 1 / 2            | Triggers            |
+| L3 / R3                     | 3 / 4                      | 3 / 4            | Stick clicks        |
+| Start                       | T, P, keypad Enter         | Enter            | Start               |
+| Select                      | M, backslash               | Backspace        | Back                |
 
-Press `F11` or `Alt+Enter` to toggle fullscreen. Press `Escape` to quit.
+Use `--classic-keys` for one session or set `keymap = classic` in `classic.cfg`.
+The default is `keymap = modern`. Set `confirm_cancel_swap = true` to exchange Cross
+and Triangle on keyboard, gamepad and touch. The default is `false`.
+
+Press `F11` or `Alt+Enter` to toggle fullscreen. Quit with `Ctrl+Q` or `Alt+F4`.
+Escape leaves the game running.
 
 Classic uses the original console aspect ratio, nearest-neighbor scaling, and a standard digital
 pad. Timing, video, and sound can still differ from a PlayStation console. Back up existing memory

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "platform/input/pad_input.h"
 #include "platform/video/video.h"
 
 #include <filesystem>
@@ -17,6 +18,7 @@ struct Config
     std::filesystem::path card1;
     std::filesystem::path card2;
     std::optional<host::RendererMode> renderer;
+    host::PadSettings pad;
     bool fullscreen = false;
 };
 
@@ -30,6 +32,7 @@ struct Options
     std::filesystem::path game_module;
     std::optional<host::RendererMode> renderer;
     bool fullscreen = false;
+    bool classic_keys = false;
     bool gpu_debug = false;
     bool version = false;
     bool build_info = false;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "console/gpu/video.h"
+#include "platform/input/pad_input.h"
 #include "platform/video/video.h"
 
 #include <chrono>
@@ -18,6 +19,7 @@ struct PlatformConfig
 {
     std::string title;
     RendererMode renderer = RendererMode::Auto;
+    PadSettings pad;
     bool fullscreen = false;
     bool gpu_debug = false;
 };

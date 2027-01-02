@@ -58,36 +58,39 @@ void DisablePadBrokenLinuxHidapiDrivers() noexcept
 #endif
 }
 
-std::uint16_t PollPadKeyboard()
+struct PadBinding
 {
-    static const auto s_scancodes = []
-    {
-        std::array<SDL_Scancode, psx::kDefaultPadBindings.size()> out{};
-        for (std::size_t i = 0U; i < psx::kDefaultPadBindings.size(); ++i)
-        {
-            out[i] = SDL_GetScancodeFromName(psx::kDefaultPadBindings[i].key);
-        }
-        return out;
-    }();
-    int n = 0;
-    const bool* keys = SDL_GetKeyboardState(&n);
-    const bool alt_held =
-        keys != nullptr && ((static_cast<int>(SDL_SCANCODE_LALT) < n && keys[SDL_SCANCODE_LALT]) ||
-                            (static_cast<int>(SDL_SCANCODE_RALT) < n && keys[SDL_SCANCODE_RALT]));
-    std::uint16_t mask = 0U;
-    for (std::size_t i = 0U; keys != nullptr && i < s_scancodes.size(); ++i)
-    {
-        if (alt_held && psx::kDefaultPadBindings[i].bit == psx::PadBit::kStart)
-        {
-            continue;
-        }
-        if (const int sc = static_cast<int>(s_scancodes[i]); sc > 0 && sc < n && keys[sc])
-        {
-            mask = static_cast<std::uint16_t>(mask | psx::kDefaultPadBindings[i].bit);
-        }
-    }
-    return mask;
-}
+    std::uint16_t bit;
+    SDL_Scancode classic;
+    std::array<SDL_Scancode, 3> modern;
+};
+
+constexpr std::array<PadBinding, 16> kBindings = {{
+    {psx::PadBit::kUp, SDL_SCANCODE_UP, {SDL_SCANCODE_W, SDL_SCANCODE_UP}},
+    {psx::PadBit::kDown, SDL_SCANCODE_DOWN, {SDL_SCANCODE_S, SDL_SCANCODE_DOWN}},
+    {psx::PadBit::kLeft, SDL_SCANCODE_LEFT, {SDL_SCANCODE_A, SDL_SCANCODE_LEFT}},
+    {psx::PadBit::kRight, SDL_SCANCODE_RIGHT, {SDL_SCANCODE_D, SDL_SCANCODE_RIGHT}},
+    {psx::PadBit::kCross,
+     SDL_SCANCODE_Z,
+     {SDL_SCANCODE_RETURN, SDL_SCANCODE_SPACE, SDL_SCANCODE_Z}},
+    {psx::PadBit::kCircle,
+     SDL_SCANCODE_X,
+     {SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT, SDL_SCANCODE_X}},
+    {psx::PadBit::kSquare, SDL_SCANCODE_A, {SDL_SCANCODE_I, SDL_SCANCODE_C}},
+    {psx::PadBit::kTriangle,
+     SDL_SCANCODE_S,
+     {SDL_SCANCODE_F, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_V}},
+    {psx::PadBit::kL1, SDL_SCANCODE_Q, {SDL_SCANCODE_Q, SDL_SCANCODE_PAGEUP}},
+    {psx::PadBit::kR1, SDL_SCANCODE_W, {SDL_SCANCODE_E, SDL_SCANCODE_PAGEDOWN}},
+    {psx::PadBit::kL2, SDL_SCANCODE_1, {SDL_SCANCODE_1, SDL_SCANCODE_LEFTBRACKET}},
+    {psx::PadBit::kR2, SDL_SCANCODE_2, {SDL_SCANCODE_2, SDL_SCANCODE_RIGHTBRACKET}},
+    {psx::PadBit::kL3, SDL_SCANCODE_3, {SDL_SCANCODE_3}},
+    {psx::PadBit::kR3, SDL_SCANCODE_4, {SDL_SCANCODE_4}},
+    {psx::PadBit::kStart,
+     SDL_SCANCODE_RETURN,
+     {SDL_SCANCODE_T, SDL_SCANCODE_P, SDL_SCANCODE_KP_ENTER}},
+    {psx::PadBit::kSelect, SDL_SCANCODE_BACKSPACE, {SDL_SCANCODE_M, SDL_SCANCODE_BACKSLASH}},
+}};
 
 std::uint16_t PollPadGamepadButtons(SDL_Gamepad* pad) noexcept
 {
@@ -136,6 +139,30 @@ constexpr std::array<PadTouchCrossZone, 2> kPadTouchCrossZones = {{
     {0.70F, 1.00F, 0.85F, 0.72F, psx::PadBit::kSquare, psx::PadBit::kCircle, psx::PadBit::kTriangle,
      psx::PadBit::kCross},
 }};
+}
+
+std::uint16_t MapKeyboard(std::span<const bool> keys, Keymap keymap) noexcept
+{
+    const auto pressed = [keys](SDL_Scancode code)
+    {
+        const auto index = static_cast<std::size_t>(code);
+        return code != SDL_SCANCODE_UNKNOWN && index < keys.size() && keys[index];
+    };
+    if (pressed(SDL_SCANCODE_LALT) || pressed(SDL_SCANCODE_RALT) || pressed(SDL_SCANCODE_LCTRL) ||
+        pressed(SDL_SCANCODE_RCTRL))
+    {
+        return 0U;
+    }
+    std::uint16_t mask = 0U;
+    for (const auto& binding : kBindings)
+    {
+        if (keymap == Keymap::Classic ? pressed(binding.classic)
+                                      : std::ranges::any_of(binding.modern, pressed))
+        {
+            mask |= binding.bit;
+        }
+    }
+    return mask;
 }
 
 class GamepadPool
@@ -327,7 +354,8 @@ std::uint16_t TouchPointToPadBit(float norm_x, float norm_y) noexcept
     return 0U;
 }
 
-PadInput::PadInput() : m_pads(std::make_unique<GamepadPool>())
+PadInput::PadInput(PadSettings settings)
+    : m_settings(settings), m_pads(std::make_unique<GamepadPool>())
 {
     m_pads->OpenConnected();
 }
@@ -399,12 +427,15 @@ std::uint16_t PadInput::PollPort1()
 {
     m_pads->OpenOnePending();
     const auto [connected, pad_mask] = m_pads->Sample();
-    auto mask = static_cast<std::uint16_t>(PollPadKeyboard() | pad_mask);
+    int count = 0;
+    const bool* keys = SDL_GetKeyboardState(&count);
+    const auto keyboard = MapKeyboard({keys, static_cast<std::size_t>(count)}, m_settings.keymap);
+    auto mask = static_cast<std::uint16_t>(keyboard | pad_mask);
     if (connected == 0 && m_finger_count > 0U)
     {
         mask = static_cast<std::uint16_t>(mask | PollTouch());
     }
-    return mask;
+    return m_settings.confirm_cancel_swap ? psx::SwapConfirmCancel(mask) : mask;
 }
 
 }

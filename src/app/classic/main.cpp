@@ -152,6 +152,8 @@ int RunApp(int argc, char** argv)
     const host::PlatformConfig platform_cfg{
         .title = std::format("{} (Classic)", game.title),
         .renderer = opt.renderer.value_or(cfg.renderer.value_or(host::RendererMode::Auto)),
+        .pad = {.keymap = opt.classic_keys ? host::Keymap::Classic : cfg.pad.keymap,
+                .confirm_cancel_swap = cfg.pad.confirm_cancel_swap},
         .fullscreen = opt.fullscreen || cfg.fullscreen,
         .gpu_debug =
             opt.gpu_debug || (gpu_debug_env != nullptr && std::string_view(gpu_debug_env) == "1"),

@@ -64,11 +64,12 @@ struct CfgPathField
     std::filesystem::path Config::* field;
 };
 
-constexpr std::array<BoolFlag, 5> kBoolFlags = {{
+constexpr std::array<BoolFlag, 6> kBoolFlags = {{
     {"--help", "-h", &Options::help},
     {"--version", "-v", &Options::version},
     {"--build-info", {}, &Options::build_info},
     {"--fullscreen", "-f", &Options::fullscreen},
+    {"--classic-keys", {}, &Options::classic_keys},
     {"--gpu-debug", {}, &Options::gpu_debug},
 }};
 
@@ -251,6 +252,7 @@ std::string HelpText(std::string_view exe_name)
         "  --card2 PATH         Path to memory card 2 file (.mcr)\n"
         "  --game-module PATH   Path to the compiled game module library (dynamic builds)\n"
         "  --renderer MODE      Graphics mode: auto, vulkan, opengles, or software\n"
+        "      --classic-keys   Use the classic emulator keyboard layout\n"
         "  -f, --fullscreen     Start in fullscreen mode (press F11 or Alt+Enter to toggle)\n"
         "  --gpu-debug          Turn on extra graphics diagnostics for troubleshooting\n"
         "  -v, --version        Show version, commit, and build type\n"
@@ -262,6 +264,47 @@ std::string HelpText(std::string_view exe_name)
         "If no disc path is given, the game looks in classic.cfg, the disc folder beside\n"
         "the executable, and the current folder, then opens a file picker on desktop.\n",
         exe_name, exe_name, exe_name);
+}
+
+namespace
+{
+void ApplyConfigField(Config& out, std::string_view key, std::string_view val)
+{
+    if (const auto it = std::ranges::find_if(kCfgPaths, [key](const CfgPathField& e)
+                                             { return core::EqualsIgnoreCaseAscii(key, e.key); });
+        it != kCfgPaths.end())
+    {
+        out.*(it->field) = Unquote(val);
+    }
+    else if (core::EqualsIgnoreCaseAscii(key, "renderer"))
+    {
+        host::RendererMode mode = host::RendererMode::Auto;
+        if (host::ParseRendererMode(Unquote(val), mode))
+        {
+            out.renderer = mode;
+        }
+    }
+    else if (core::EqualsIgnoreCaseAscii(key, "keymap"))
+    {
+        const auto layout = Unquote(val);
+        if (core::EqualsIgnoreCaseAscii(layout, "classic"))
+        {
+            out.pad.keymap = host::Keymap::Classic;
+        }
+        else if (core::EqualsIgnoreCaseAscii(layout, "modern"))
+        {
+            out.pad.keymap = host::Keymap::Modern;
+        }
+    }
+    else if (core::EqualsIgnoreCaseAscii(key, "confirm_cancel_swap"))
+    {
+        ApplyBool(val, out.pad.confirm_cancel_swap);
+    }
+    else if (core::EqualsIgnoreCaseAscii(key, "fullscreen"))
+    {
+        ApplyBool(val, out.fullscreen);
+    }
+}
 }
 
 void ParsePlainConfig(std::string_view text, Config& out)
@@ -279,25 +322,7 @@ void ParsePlainConfig(std::string_view text, Config& out)
         }
         const std::string_view key = core::TrimAscii(line.substr(0, eq));
         const std::string_view val = core::TrimAscii(line.substr(eq + 1U));
-        if (const auto it =
-                std::ranges::find_if(kCfgPaths, [key](const CfgPathField& e)
-                                     { return core::EqualsIgnoreCaseAscii(key, e.key); });
-            it != kCfgPaths.end())
-        {
-            out.*(it->field) = Unquote(val);
-        }
-        else if (core::EqualsIgnoreCaseAscii(key, "renderer"))
-        {
-            host::RendererMode mode = host::RendererMode::Auto;
-            if (host::ParseRendererMode(Unquote(val), mode))
-            {
-                out.renderer = mode;
-            }
-        }
-        else if (core::EqualsIgnoreCaseAscii(key, "fullscreen"))
-        {
-            ApplyBool(val, out.fullscreen);
-        }
+        ApplyConfigField(out, key, val);
     }
 }
 

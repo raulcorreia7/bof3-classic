@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <cstdint>
 
 namespace psx
@@ -26,29 +25,11 @@ inline constexpr std::uint16_t kCross = 1U << 14U;
 inline constexpr std::uint16_t kSquare = 1U << 15U;
 }
 
-struct DefaultPadBinding
+[[nodiscard]] constexpr std::uint16_t SwapConfirmCancel(std::uint16_t mask) noexcept
 {
-    std::uint16_t bit;
-    const char* key;
-};
-
-inline constexpr std::array<DefaultPadBinding, 16> kDefaultPadBindings = {{
-    {PadBit::kUp, "Up"},
-    {PadBit::kDown, "Down"},
-    {PadBit::kLeft, "Left"},
-    {PadBit::kRight, "Right"},
-    {PadBit::kCross, "Z"},
-    {PadBit::kCircle, "X"},
-    {PadBit::kSquare, "A"},
-    {PadBit::kTriangle, "S"},
-    {PadBit::kL1, "Q"},
-    {PadBit::kR1, "W"},
-    {PadBit::kL2, "1"},
-    {PadBit::kR2, "2"},
-    {PadBit::kL3, "3"},
-    {PadBit::kR3, "4"},
-    {PadBit::kStart, "Return"},
-    {PadBit::kSelect, "Backspace"},
-}};
+    constexpr auto pair = PadBit::kCross | PadBit::kTriangle;
+    const auto pressed = mask & pair;
+    return pressed == 0 || pressed == pair ? mask : static_cast<std::uint16_t>(mask ^ pair);
+}
 
 }
