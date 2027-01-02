@@ -2,10 +2,6 @@ name: check
 
 on:
   pull_request:
-    paths-ignore:
-      - "**/*.md"
-      - "docs/**"
-      - "steam/**"
   workflow_dispatch:
 
 permissions:
@@ -36,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           submodules: false
           persist-credentials: false
       - name: Fetch port submodules
@@ -102,13 +99,11 @@ jobs:
           tar -xzf "$tmp/ripwire.tar.gz" -C "$tmp"
           install -m 755 "$(find "$tmp" -type f -name ripwire -print -quit)" "$BIN/ripwire"
           echo "$BIN" >> "$GITHUB_PATH"
-      - name: Check formatting, shaders, Android tests and architecture rules
+      - name: Check formatting, Python tools, shaders, Android and Ripwire
         run: |
-          make format-check
-          python3 tools/build_shaders.py --output src/platform/video/psx_spv.h --check
-          make android-test
-          ripwire . --arch=arch_rules.txt
-          ripwire . --quality-delta
+          command -v ripwire
+          command -v glslangValidator
+          make check-fast RIPWIRE_BASE=HEAD^1
       - name: Build, verify headers and test
         run: |
           make headers PRESET=linux-x64 JOBS="$(nproc)" LOAD_LIMIT="$(nproc)"

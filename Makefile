@@ -33,8 +33,11 @@ LINT_BUILD_DIR := build/$(LINT_PRESET)
 DECOMP_CMAKE_ARG := $(if $(wildcard $(BOF3_DECOMP_DIR)),-DFETCHCONTENT_SOURCE_DIR_DECOMP="$(BOF3_DECOMP_DIR)")
 DISC ?=
 PYTHON ?= $(or $(shell command -v python3 2>/dev/null),$(shell command -v python 2>/dev/null),python3)
-CLANG_FORMAT ?= $(if $(shell command -v clang-format 2>/dev/null),clang-format,uvx --quiet clang-format@23.1.8)
+CLANG_FORMAT ?= $(if $(findstring version 23.,$(shell clang-format --version 2>/dev/null)),clang-format,uvx --quiet clang-format@23.1.8)
 CLANG_TIDY ?= clang-tidy
+DPRINT ?= $(if $(shell command -v dprint 2>/dev/null),dprint,npx --yes dprint@0.67.1)
+RUFF ?= $(if $(shell command -v ruff 2>/dev/null),ruff,uvx --quiet ruff@0.17.8)
+RIPWIRE_BASE ?=
 ANDROID_HOME ?= $(HOME)/Android/sdk
 ANDROID_NDK_VERSION := 30.0.16248370
 ANDROID_NDK_HOME ?= $(if $(wildcard $(ANDROID_HOME)/ndk/$(ANDROID_NDK_VERSION)/build/cmake/android.toolchain.cmake),$(ANDROID_HOME)/ndk/$(ANDROID_NDK_VERSION),$(if $(wildcard /opt/android-ndk/build/cmake/android.toolchain.cmake),/opt/android-ndk,$(ANDROID_HOME)/ndk/$(ANDROID_NDK_VERSION)))
@@ -120,34 +123,39 @@ android-test: ## Test Android resources, packaging, SDK discovery, and Java/DEX 
 	fi
 
 ##@ Check
-format: ## Format C/C++ sources; CHECK=1 only verifies.
+format: SHELL := bash
+format: ## Format C/C++, Python tools and Markdown. CHECK=1 only verifies.
+	$(DPRINT) $(if $(filter 1,$(CHECK)),check,fmt) --config-discovery=ignore-descendants
+	$(RUFF) format $(if $(filter 1,$(CHECK)),--check) tools
 	@git ls-files -z --cached --others --exclude-standard 'src/*.c' 'src/*.cpp' 'src/*.h' 'tests/*.cpp' 'tests/*.h' | \
 		while IFS= read -r -d '' f; do [ -f "$$f" ] && printf '%s\0' "$$f"; done | \
 		xargs -0 -r -P $(JOBS) -n 32 $(CLANG_FORMAT) $(if $(filter 1,$(CHECK)),--dry-run --Werror,-i)
 
-format-check: ## Verify C/C++ formatting.
+format-check: ## Verify source and documentation formatting.
 	$(MAKE) format CHECK=1
 
-lint: ## Run clang-tidy on classic C++ sources (uses non-unity LINT_PRESET).
+lint: ## Run clang-tidy on Classic C++ sources using LINT_PRESET.
 	@if [ ! -f "$(LINT_BUILD_DIR)/build.ninja" ]; then cmake --preset $(LINT_PRESET) $(DECOMP_CMAKE_ARG) $(CMAKE_ARGS); fi
-	@"$(PYTHON)" tools/lint.py --build "$(LINT_BUILD_DIR)" --jobs "$(LINT_WORKERS)"
+	@cmake --build --preset $(LINT_PRESET) --target bof3_build_info
+	@"$(PYTHON)" tools/lint.py --build "$(LINT_BUILD_DIR)" $(if $(filter 1,$(CHANGED)),--changed) --jobs "$(LINT_WORKERS)"
 
-check-fast: ## Fast local checks (format, shaders, arch rules, android-tests, android-java).
+check-fast: ## Fast local checks for formatting, Python, shaders, Android and Ripwire.
+	$(RUFF) check tools
 	@$(MAKE) --no-print-directory format-check & p1=$$!; \
 	$(MAKE) --no-print-directory android-test & p2=$$!; \
 	(if command -v glslangValidator >/dev/null 2>&1; then "$(PYTHON)" tools/build_shaders.py --output src/platform/video/psx_spv.h --check; fi) & p3=$$!; \
-	(if command -v ripwire >/dev/null 2>&1; then ripwire . --arch=arch_rules.txt; fi) & p4=$$!; \
+	(if command -v ripwire >/dev/null 2>&1; then \
+		ripwire . --arch=arch_rules.txt && ripwire . --quality-delta$(if $(RIPWIRE_BASE),=$(RIPWIRE_BASE)..HEAD); \
+	else echo "Ripwire unavailable. Skipping architecture and quality checks." >&2; fi) & p4=$$!; \
 	rc=0; wait $$p1 || rc=1; wait $$p2 || rc=1; wait $$p3 || rc=1; wait $$p4 || rc=1; exit $$rc
 
 preflight: ## Fast local CI-parity check (check-fast + linux-dev build/test + changed clang-tidy).
 	@$(MAKE) --no-print-directory check-fast
-	@$(MAKE) --no-print-directory dev
 	@$(MAKE) --no-print-directory test-dev
-	@if [ ! -f "$(LINT_BUILD_DIR)/build.ninja" ]; then cmake --preset $(LINT_PRESET) $(DECOMP_CMAKE_ARG) $(CMAKE_ARGS); fi
-	@"$(PYTHON)" tools/lint.py --build "$(LINT_BUILD_DIR)" --changed --jobs "$(LINT_WORKERS)"
+	@$(MAKE) --no-print-directory lint CHANGED=1
 
-check: ## Run format check, build, header verification, lint, and tests.
-	$(MAKE) format CHECK=1
+check: ## Run fast checks, build, header verification, lint, and tests.
+	$(MAKE) check-fast
 	$(MAKE) build
 	$(MAKE) headers
 	$(MAKE) lint

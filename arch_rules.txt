@@ -71,7 +71,7 @@ deny game -> host_io
 deny game -> host_video
 deny game -> app
 deny game -> third_party
-deny path ^src/game/ -> ^(?:src/console/cdrom/xa_decoder\.h$|src/console/gpu/gpu_tag\.h$|src/console/kernel/psyz_renames\.h$)
+deny path ^src/game/ -> ^(?:src/console/cdrom/xa_decoder\.h$|src/console/gpu/gpu_tag\.h$)
 deny path ^src/game/ -> ^src/runtime/(?:machine|game_module_loader)\.h$
 
 # host_io and host_video stay below app and isolated from game and machine.

@@ -12,7 +12,10 @@ Checks: >
   -performance-no-int-to-ptr,
   readability-identifier-naming,
   misc-unused-*,
-  misc-redundant-expression
+  misc-redundant-expression,
+  modernize-use-nullptr,
+  modernize-use-override,
+  readability-duplicate-include
 WarningsAsErrors: "*"
 HeaderFilterRegex: "src/(base|platform|runtime|app)/.*\\.h$|src/console/((bus|cdrom|gpu|kernel|spu)/)?[^/]+\\.h$|src/game/[^/]+\\.h$"
 CheckOptions:
