@@ -7,15 +7,33 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.1] - 2027-01-02
+
+### Added
+
+- Added a Modern JRPG default keyboard layout alongside a selectable Classic preset (#116).
+- Added shared local and CI fast gates (`make check-fast`, `make preflight`) covering formatting,
+  Ruff, shader validation, Android tests/DEX, `clang-tidy` across all 42 Classic units, and
+  `ripwire` architecture and quality-delta checks (#102, #103, #115).
+
+### Changed
+
+- Aligned retail Cross and Triangle actions and stopped `Escape` from quitting the game immediately,
+  reserving quit for explicit shortcuts (#116).
+- Flattened Classic application sources into `src/app/` and decomposed core video and app loops into
+  shallow dispatchers (#100, #117).
+- Updated `third_party/bof3-decomp` to `4122a42b8e` (#104, #106, #108, #109, #111, #113).
+
 ### Fixed
 
-- Preserve projected spell radii and release native slot storage when the game module unloads (#111).
-- Release the logo decoder when quitting during playback and avoid a second C++ runtime when
-  loading the Linux game module (#112).
-- Use matching actor and gauge callbacks and access palette banks by row with the updated
-  game module (`4122a42b`, #113).
-- Derive the Android package version code from the project version so newer releases sort
-  after older builds.
+- Preserved projected spell radii, returned `sq` from `VectorNormal`, matched actor and gauge
+  callbacks with row-based palette-bank access, and synced native equipment bounds guards from
+  `bof3-decomp` (#104, #106, #111, #113).
+- Released native slot storage on game module unload, freed the logo decoder when quitting during
+  playback (0 AddressSanitizer leaks), and avoided loading a second C++ runtime with the Linux game
+  module (#111, #112).
+- Derived monotonic Android `versionCode` values from the project version (`500199` for `0.5.1`) so
+  release upgrades sort reliably above development and release-candidate builds (#114).
 
 ## [0.5.0] - 2026-12-30
 
@@ -608,4 +626,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 [0.4.18]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.17...v0.4.18
 [0.4.20]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.18...v0.4.20
 [0.5.0]: https://github.com/raulcorreia7/bof3-classic/compare/v0.4.20...v0.5.0
-[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.5.0...HEAD
+[0.5.1]: https://github.com/raulcorreia7/bof3-classic/compare/v0.5.0...v0.5.1
+[unreleased]: https://github.com/raulcorreia7/bof3-classic/compare/v0.5.1...HEAD
