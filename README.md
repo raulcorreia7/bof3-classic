@@ -36,21 +36,17 @@ game files. Bring your own disc.
    together, or use an extracted disc folder containing `SYSTEM.CNF` and `SLUS_004.22`. A single raw
    `MODE2/2352` data track (`.bin`) also works, but a folder with only loose `.bin` files does not.
 3. **On Windows:** Double-click `bof3-classic.exe` and pick your `.cue` file when asked. You can
-   also drag and drop your `.cue` file onto `bof3-classic.exe`, or put your disc files in the same
-   folder as the executable (or inside a `disc` subfolder).
+   also drag and drop your `.cue` file onto `bof3-classic.exe`.
 4. **On Linux or macOS:** Run:
 
 ```sh
 ./bof3-classic "/path/to/Breath of Fire III (USA).cue"
 ```
 
-You can also double-click the executable or place your disc files in the same folder (or a `disc`
-subfolder) so Classic finds them automatically.
-
-## Video and previews
-
-Watch [Breath of Fire 3 - Classic](https://www.youtube.com/watch?v=rrq7uiPPyJs) on YouTube. Browse
-more captures in [bof3-previews](https://raulcorreia7.github.io/bof3-previews/).
+On every platform, Classic also checks for disc files next to the executable or in a `disc`
+subfolder. Watch [Breath of Fire 3 - Classic](https://www.youtube.com/watch?v=rrq7uiPPyJs) on
+YouTube and browse more captures in
+[bof3-previews](https://raulcorreia7.github.io/bof3-previews/).
 
 ## Controls
 
@@ -165,8 +161,7 @@ user preferences folder.
 
 ## Developers
 
-A fresh clone builds and checks with the Make targets below; it needs no files outside the
-repository. Build and test from the repository root with Make and CMake presets:
+Build and test from the repository root with Make and CMake presets:
 
 ```sh
 make setup

@@ -26,8 +26,8 @@ unless urgent (security, data loss, or a critical regression).
 ## Engineering rules
 
 - Keep module boundaries explicit and one-directional; `arch_rules.txt` checks the layer DAG.
-- Prefer small, shallow interfaces over deep hierarchies; compose instead of inheriting.
-- Keep modules focused; delete dead code and boilerplate instead of adding layers.
+- Prefer shallow interfaces over deep hierarchies; compose instead of inheriting.
+- Delete dead code and boilerplate instead of adding layers.
 - Isolate subsystems behind named seams (see [docs/porting.md](docs/porting.md)) instead of
   special-casing callers.
 - Model modes and lifecycles with explicit enums and tables, not scattered booleans.
