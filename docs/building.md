@@ -42,9 +42,10 @@ make check-fast
 
 `make setup` checks out the three submodules at their recorded commits and CMake downloads nothing
 else. `make check-fast` checks formatting, the precompiled shader header, Android tests, and
-architecture rules without a disc. `make preflight` adds the Linux build, unit tests, and
+Ripwire architecture and quality changes without a disc. `make preflight` adds the Linux build, unit tests, and
 changed-file clang-tidy; tests that need a retail disc skip without one. Formatting uses the
-installed `clang-format` or the pinned `clang-format@23.1.8` through `uvx`.
+installed `clang-format`, Ruff and dprint. If missing, `uvx` supplies clang-format and Ruff,
+and `npx` supplies dprint. Install Ripwire to include both architecture and quality checks.
 
 ## Linux
 

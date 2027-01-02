@@ -57,17 +57,17 @@ more captures in [bof3-previews](https://raulcorreia7.github.io/bof3-previews/).
 Plug in any standard gamepad and play right away, or use the keyboard. On phones and tablets, touch
 zones map to the PlayStation pad when no gamepad is connected.
 
-| PlayStation | Keyboard  | Gamepad                |
-| ----------- | --------- | ---------------------- |
-| D-pad       | Arrow keys | D-pad or left stick   |
-| Cross       | `Z`       | South (A / Cross)      |
-| Circle      | `X`       | East (B / Circle)      |
-| Square      | `A`       | West (X / Square)      |
-| Triangle    | `S`       | North (Y / Triangle)   |
-| L1 / R1     | `Q` / `W` | Left / right bumper    |
-| L2 / R2     | `1` / `2` | Left / right trigger   |
-| L3 / R3     | `3` / `4` | Stick clicks           |
-| Start       | `Enter`   | Start / Menu           |
+| PlayStation | Keyboard    | Gamepad              |
+| ----------- | ----------- | -------------------- |
+| D-pad       | Arrow keys  | D-pad or left stick  |
+| Cross       | `Z`         | South (A / Cross)    |
+| Circle      | `X`         | East (B / Circle)    |
+| Square      | `A`         | West (X / Square)    |
+| Triangle    | `S`         | North (Y / Triangle) |
+| L1 / R1     | `Q` / `W`   | Left / right bumper  |
+| L2 / R2     | `1` / `2`   | Left / right trigger |
+| L3 / R3     | `3` / `4`   | Stick clicks         |
+| Start       | `Enter`     | Start / Menu         |
 | Select      | `Backspace` | Back / View          |
 
 Press `F11` or `Alt+Enter` to toggle fullscreen. Press `Escape` to quit.

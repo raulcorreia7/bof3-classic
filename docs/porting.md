@@ -84,10 +84,10 @@ void RunClassic(machine::Machine& machine)
 
 Two CMake options control platform and module linking:
 
-| Option                     | Default | Effect                                                               |
-| -------------------------- | ------- | -------------------------------------------------------------------- |
-| `-DBOF3_PLATFORM_SDL=OFF`  | `ON`    | Builds without SDL3 using `bof3_raster` and `CreateGenericPlatform`. |
-| `-DBOF3_STATIC_GAME_MODULE=ON` | `OFF` | Links `src/game` statically into the host binary (no dynamic loader). |
+| Option                         | Default | Effect                                                                |
+| ------------------------------ | ------- | --------------------------------------------------------------------- |
+| `-DBOF3_PLATFORM_SDL=OFF`      | `ON`    | Builds without SDL3 using `bof3_raster` and `CreateGenericPlatform`.  |
+| `-DBOF3_STATIC_GAME_MODULE=ON` | `OFF`   | Links `src/game` statically into the host binary (no dynamic loader). |
 
 When `BOF3_PLATFORM_SDL=OFF`, the build skips SDL3 completely and links against the standalone
 `bof3_raster` static target. The `classic_test` suite supports both `BOF3_PLATFORM_SDL=ON` and
@@ -100,13 +100,13 @@ For hardware-accelerated video, custom audio buffering, or native windowing, imp
 `host::CreateSdlPlatform(const PlatformConfig&, std::string&)` (declared in
 `src/platform/sdl_platform.h`) provides the built-in SDL3 implementation.
 
-| Method        | Role                                                                |
-| ------------- | ------------------------------------------------------------------- |
-| `Video()`     | Returns the `psx::IVideo` implementation                            |
-| `PumpFrame()` | Polls window, OS, and hotplug input events for the current frame    |
-| `PollPad1()`  | Returns the 16-bit digital PlayStation button mask for port 1       |
-| `PushAudio()` | Submits per-VBlank 44.1 kHz stereo S16 PCM samples to audio output  |
-| `Present()`   | Presents the completed frame to the display                         |
+| Method        | Role                                                               |
+| ------------- | ------------------------------------------------------------------ |
+| `Video()`     | Returns the `psx::IVideo` implementation                           |
+| `PumpFrame()` | Polls window, OS, and hotplug input events for the current frame   |
+| `PollPad1()`  | Returns the 16-bit digital PlayStation button mask for port 1      |
+| `PushAudio()` | Submits per-VBlank 44.1 kHz stereo S16 PCM samples to audio output |
+| `Present()`   | Presents the completed frame to the display                        |
 
 Helper methods support pacing and lifecycle: `RendererName()`, `IsDriverVsyncActive()`,
 `IsPaused()`, `ConsumeClockReset()`, and `SleepNs()`.

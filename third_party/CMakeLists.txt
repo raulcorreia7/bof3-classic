@@ -174,15 +174,19 @@ target_include_directories(
         "${PSYZ_ROOT}/src/psyz"
 )
 
-if(MSVC)
-    target_compile_options(psyz PRIVATE "/FI${PROJECT_SOURCE_DIR}/src/console/kernel/psyz_renames.h")
-else()
-    target_compile_options(
-        psyz
-        PRIVATE
-            "SHELL:-include \"${PROJECT_SOURCE_DIR}/src/console/kernel/psyz_renames.h\""
-            "-fmacro-prefix-map=${psyz_SOURCE_DIR}/="
-    )
+# Prefix PsyQ symbols only in the PsyZ target to avoid collisions with the game module.
+foreach(symbol IN ITEMS
+    AddPrim AddPrims CatPrim ClearOTag ClearOTagR DrawOTag PutDrawEnv SetDefDrawEnv
+    SetDrawArea SetDrawMode SetDrawMove SetTexWindow SetSemiTrans SetShadeTex SetPolyF3
+    SetPolyF4 SetPolyFT3 SetPolyFT4 SetPolyG3 SetPolyG4 SetPolyGT3 SetPolyGT4 SetLineF2
+    SetLineF3 SetLineF4 SetLineG2 SetLineG3 SetLineG4 SetSprt SetSprt8 SetSprt16 SetTile
+    SetTile1 SetTile8 SetTile16 CdSearchFile CdGetSector DrawSync DrawSyncCallback VSync
+    InitPAD ApplyMatrix ApplyRotMatrix SpuSetVoiceAttr SpuSetCommonAttr SpuSetReverbModeParam
+)
+    target_compile_definitions(psyz PRIVATE "${symbol}=psyz_${symbol}")
+endforeach()
+if(NOT MSVC)
+    target_compile_options(psyz PRIVATE "-fmacro-prefix-map=${psyz_SOURCE_DIR}/=")
 endif()
 
 add_library(psyz_headers INTERFACE)

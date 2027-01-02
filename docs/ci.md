@@ -6,23 +6,22 @@ self-hosted runner variable when set and falls back to a GitHub-hosted runner wh
 
 ## Variables and runners
 
-| Variable                     | Targets                     | Hosted fallback | Workflow job             |
-| ---------------------------- | --------------------------- | --------------- | ------------------------ |
-| `SELF_HOSTED_LINUX_RUNNER`   | `linux-x64` release build   | `ubuntu-24.04`  | `build` (`classic.yml`)  |
-| `SELF_HOSTED_LINUX_RUNNER`   | PR checks, `plan`, `publish`| `ubuntu-26.04`  | `check.yml`, `plan`, `publish` |
-| `SELF_HOSTED_LINUX_RUNNER`   | `windows-x64` (MinGW cross) | `ubuntu-26.04`  | `build` (`classic.yml`)  |
-| `SELF_HOSTED_MACOS_RUNNER`   | `macos-arm64`               | `macos-latest`  | `build` (`classic.yml`)  |
-| `SELF_HOSTED_ANDROID_RUNNER` | Android `arm64-v8a` APK     | `ubuntu-26.04`  | `android` (`classic.yml`)|
+| Variable                     | Targets                      | Hosted fallback | Workflow job                   |
+| ---------------------------- | ---------------------------- | --------------- | ------------------------------ |
+| `SELF_HOSTED_LINUX_RUNNER`   | `linux-x64` release build    | `ubuntu-24.04`  | `build` (`classic.yml`)        |
+| `SELF_HOSTED_LINUX_RUNNER`   | PR checks, `plan`, `publish` | `ubuntu-26.04`  | `check.yml`, `plan`, `publish` |
+| `SELF_HOSTED_LINUX_RUNNER`   | `windows-x64` (MinGW cross)  | `ubuntu-26.04`  | `build` (`classic.yml`)        |
+| `SELF_HOSTED_MACOS_RUNNER`   | `macos-arm64`                | `macos-latest`  | `build` (`classic.yml`)        |
+| `SELF_HOSTED_ANDROID_RUNNER` | Android `arm64-v8a` APK      | `ubuntu-26.04`  | `android` (`classic.yml`)      |
 
 - Only the portable `linux-x64` release build stays on Ubuntu 24.04 (glibc 2.39) for SteamOS and
   Steam Deck compatibility.
 - The `windows-x64` release build cross-compiles with MinGW-w64 on Linux (`x86_64-w64-mingw32-g++`,
   preset `windows-x64-mingw-linux`). Native Windows presets (`windows-x64-mingw`,
   `windows-x64-msvc`, and `windows-x64-msvc-release`) remain available for local MSVC/MinGW builds.
-- Pull-request checks run `make format-check`, shader header verification
-  (`tools/build_shaders.py --output src/platform/video/psx_spv.h --check`), `make android-test`,
-  `ripwire . --arch=arch_rules.txt` (when installed), `make build`, `make headers`, and
-  `make test`. Run `make check-fast` locally for the fast subset before pushing.
+- All pull requests, including documentation changes, run `make check-fast`. CI compares Ripwire
+  findings against the merge commit's first parent. Local checks compare working changes against
+  HEAD by default. CI also verifies headers, runs native tests and lints changed C++ files.
 - Android builds use SDK 36 (`platforms;android-36`, `build-tools;36.0.0`) and NDK `30.0.16248370`.
 - Third-party GitHub Actions stay pinned to full commit SHAs.
 - Self-hosted runner overrides apply only when the actor is the repository owner, the head repo is

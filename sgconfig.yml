@@ -1,0 +1,5 @@
+ruleDirs: []
+languageGlobs:
+  Cpp:
+    - "src/**/*.h"
+    - "tests/**/*.h"

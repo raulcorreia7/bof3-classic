@@ -1,6 +1,8 @@
-#define _Static_assert static_assert
+#include <psyz/assert.h>
+#undef STATIC_ASSERT
+#define STATIC_ASSERT static_assert
 #include "libsnd_private.h"
-#undef _Static_assert
+#undef STATIC_ASSERT
 #include <psyz.h>
 
 #include <algorithm>
