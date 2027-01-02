@@ -2,8 +2,8 @@
 
 #include "runtime/game_module.h"
 
+#include <expected>
 #include <filesystem>
-#include <optional>
 #include <string>
 
 namespace machine
@@ -26,26 +26,26 @@ public:
     ResolvePath(const std::filesystem::path& exe_dir,
                 const std::filesystem::path& explicit_path = {});
 
-    [[nodiscard]] static std::optional<LoadedGameModule>
-    Load(const std::filesystem::path& path, const GameModuleHost& host, std::string& error_out);
+    [[nodiscard]] static std::expected<LoadedGameModule, std::string>
+    Load(const std::filesystem::path& path, const GameModuleHost& host);
 
     [[nodiscard]] explicit operator bool() const noexcept
     {
-        return m_handle != nullptr && m_descriptor.game != nullptr;
+        return handle_ != nullptr && descriptor_.game != nullptr;
     }
 
-    [[nodiscard]] const Game& GameDescriptor() const noexcept { return *m_descriptor.game; }
+    [[nodiscard]] const Game& GameDescriptor() const noexcept { return *descriptor_.game; }
 
     [[nodiscard]] bool IsLoadingTitle() const noexcept
     {
-        return m_descriptor.is_loading_title != nullptr && m_descriptor.is_loading_title();
+        return descriptor_.is_loading_title != nullptr && descriptor_.is_loading_title();
     }
 
 private:
     LoadedGameModule(void* handle, GameModuleDescriptor descriptor) noexcept;
 
-    void* m_handle = nullptr;
-    GameModuleDescriptor m_descriptor{};
+    void* handle_ = nullptr;
+    GameModuleDescriptor descriptor_{};
 };
 
 }

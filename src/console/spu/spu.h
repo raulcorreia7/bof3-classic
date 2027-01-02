@@ -8,11 +8,11 @@
 namespace psx
 {
 
-inline constexpr std::size_t kSpuRamSize = 512U * 1024U;
-inline constexpr std::size_t kSpuNumVoices = 24U;
-inline constexpr std::uint32_t kSpuSampleRate = 44100U;
-inline constexpr std::size_t kSpuRegHalfwords = 0x100U;
-inline constexpr std::size_t kSpuRegBytes = kSpuRegHalfwords * sizeof(std::uint16_t);
+inline constexpr std::size_t spu_ram_size = 512U * 1024U;
+inline constexpr std::size_t spu_num_voices = 24U;
+inline constexpr std::uint32_t spu_sample_rate = 44100U;
+inline constexpr std::size_t spu_reg_halfwords = 0x100U;
+inline constexpr std::size_t spu_reg_bytes = spu_reg_halfwords * sizeof(std::uint16_t);
 
 using SpuCdPullFn = std::size_t (*)(std::int16_t* out, std::size_t frames);
 
@@ -75,9 +75,9 @@ public:
 
     void PullSamples(std::int16_t* out, int frames, SpuCdPullFn cd_pull);
 
-    [[nodiscard]] std::uint8_t* Ram() { return m_ram.data(); }
+    [[nodiscard]] std::uint8_t* Ram() { return ram_.data(); }
 
-    [[nodiscard]] const std::uint8_t* Ram() const { return m_ram.data(); }
+    [[nodiscard]] const std::uint8_t* Ram() const { return ram_.data(); }
 
 private:
     void SetRegRaw(std::size_t index, std::uint16_t value);
@@ -100,38 +100,42 @@ private:
     [[nodiscard]] std::pair<std::int32_t, std::int32_t>
     ReverbTick(std::int32_t in_left, std::int32_t in_right, const ReverbBlockParams& rp);
     void RenderBlock(std::int16_t* out, int block, SpuCdPullFn cd_pull);
+    struct BlockBuffers;
     struct VoiceBlockCtx;
     struct VoiceBlockParams;
+    struct ComplexVoiceParams;
     template <bool ReverbSend>
     void RenderSimpleVoiceChunk(std::size_t voice, int start, int count, const VoiceBlockCtx& ctx,
                                 std::int32_t vl_cur, std::int32_t vr_cur, std::uint32_t step);
     [[nodiscard]] bool AdvanceToReadyBlock(std::size_t voice);
     [[nodiscard]] std::int64_t StationarySustainCycles(std::size_t voice) const noexcept;
+    [[nodiscard]] bool StepSimpleVoiceEnvelope(std::size_t voice, std::int64_t& stuck_cycles,
+                                               int& stuck_samples, int run);
     void RenderSimpleVoiceBlock(std::size_t voice, int block, const VoiceBlockCtx& ctx,
                                 const VoiceBlockParams& p);
-    void RenderActiveVoices(int block, std::int32_t* dry_l, std::int32_t* dry_r,
-                            std::int32_t* rev_l, std::int32_t* rev_r, std::int16_t* cap_v1,
-                            std::int16_t* cap_v3);
-    void MixBlockOutput(std::int16_t* out, int block, const std::int32_t* dry_l,
-                        const std::int32_t* dry_r, const std::int32_t* rev_l,
-                        const std::int32_t* rev_r, const std::int16_t* cd_pcm,
-                        const std::int16_t* cap_v1, const std::int16_t* cap_v3);
+    void PrepareNoiseBlock(int block, std::uint32_t noise_mask, BlockBuffers& bufs);
+    void MixComplexVoiceSample(std::size_t voice, std::size_t idx, ComplexVoiceParams cp,
+                               BlockBuffers& bufs);
+    void RenderComplexVoiceBlock(std::size_t voice, int block, ComplexVoiceParams cp,
+                                 BlockBuffers& bufs);
+    void RenderActiveVoices(int block, BlockBuffers& bufs);
+    void MixBlockOutput(std::int16_t* out, int block, const BlockBuffers& bufs);
 
-    alignas(64) std::array<std::uint8_t, kSpuRamSize> m_ram{};
-    alignas(64) std::array<SpuVoice, kSpuNumVoices> m_voices{};
-    alignas(64) std::array<std::array<std::int16_t, 32>, kSpuNumVoices> m_voice_window{};
-    std::array<std::uint16_t, kSpuRegHalfwords> m_regs{};
-    std::uint16_t* m_external_regs = nullptr;
-    std::uint32_t m_active_mask = 0U;
-    std::uint32_t m_transfer_addr = 0U;
-    std::uint32_t m_ticks = 0U;
-    std::uint16_t m_capture_pos = 0U;
-    std::int16_t m_noise_level = 1;
-    std::int32_t m_noise_timer = 0;
-    VolumeSweep m_main_vol_l{};
-    VolumeSweep m_main_vol_r{};
-    SpuReverbState m_reverb{};
-    bool m_initialized = false;
+    alignas(64) std::array<std::uint8_t, spu_ram_size> ram_{};
+    alignas(64) std::array<SpuVoice, spu_num_voices> voices_{};
+    alignas(64) std::array<std::array<std::int16_t, 32>, spu_num_voices> voice_window_{};
+    std::array<std::uint16_t, spu_reg_halfwords> regs_{};
+    std::uint16_t* external_regs_ = nullptr;
+    std::uint32_t active_mask_ = 0U;
+    std::uint32_t transfer_addr_ = 0U;
+    std::uint32_t ticks_ = 0U;
+    std::uint16_t capture_pos_ = 0U;
+    std::int16_t noise_level_ = 1;
+    std::int32_t noise_timer_ = 0;
+    VolumeSweep main_vol_l_{};
+    VolumeSweep main_vol_r_{};
+    SpuReverbState reverb_{};
+    bool initialized_ = false;
 };
 
 Spu& GlobalSpu();

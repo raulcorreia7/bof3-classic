@@ -12,9 +12,9 @@
 
 namespace psx
 {
-inline constexpr std::uint32_t kRawSectorSize = 2352;
-inline constexpr std::uint32_t kSectorSize = 2048;
-inline constexpr std::uint32_t kXaSectorSize = 2336;
+inline constexpr std::uint32_t raw_sector_size = 2352;
+inline constexpr std::uint32_t sector_size = 2048;
+inline constexpr std::uint32_t xa_sector_size = 2336;
 
 struct DiscFile
 {
@@ -22,18 +22,18 @@ struct DiscFile
     std::uint32_t size;
 };
 
-class IDiscSource
+class DiscSource
 {
 public:
-    IDiscSource() = default;
-    IDiscSource(const IDiscSource&) = delete;
-    IDiscSource& operator=(const IDiscSource&) = delete;
-    virtual ~IDiscSource() = default;
+    DiscSource() = default;
+    DiscSource(const DiscSource&) = delete;
+    DiscSource& operator=(const DiscSource&) = delete;
+    virtual ~DiscSource() = default;
 
     virtual std::optional<DiscFile> Find(std::string_view path) = 0;
 
     virtual std::span<const std::uint8_t>
-    SectorView(std::uint32_t lba, std::span<std::uint8_t, kRawSectorSize> scratch) = 0;
+    SectorView(std::uint32_t lba, std::span<std::uint8_t, raw_sector_size> scratch) = 0;
 
     virtual bool ReadSector(std::uint32_t lba, std::uint8_t* raw)
     {
@@ -42,40 +42,38 @@ public:
             return false;
         }
         const auto view =
-            SectorView(lba, std::span<std::uint8_t, kRawSectorSize>(raw, kRawSectorSize));
-        if (view.size() < kRawSectorSize)
+            SectorView(lba, std::span<std::uint8_t, raw_sector_size>(raw, raw_sector_size));
+        if (view.size() < raw_sector_size)
         {
             return false;
         }
         if (view.data() != raw)
         {
-            std::memcpy(raw, view.data(), kRawSectorSize);
+            std::memcpy(raw, view.data(), raw_sector_size);
         }
         return true;
     }
 
     virtual void BindSlotLbas(std::span<const std::uint32_t>) {}
 
-    [[nodiscard]] virtual std::filesystem::path Cue() const { return {}; }
-
     [[nodiscard]] virtual std::uint32_t TotalSectors() const { return 0U; }
-
-    [[nodiscard]] virtual std::string Describe() const = 0;
 
     std::optional<std::vector<std::uint8_t>> ReadFile(std::string_view path);
 };
 
-std::unique_ptr<IDiscSource> OpenCueImage(const std::filesystem::path& cue);
+[[nodiscard]] std::vector<std::string_view> ParseCueFileRefs(std::string_view text);
 
-std::unique_ptr<IDiscSource> OpenBinImage(const std::filesystem::path& bin);
+std::unique_ptr<DiscSource> OpenCueImage(const std::filesystem::path& cue);
+
+std::unique_ptr<DiscSource> OpenBinImage(const std::filesystem::path& bin);
 
 bool HoldsExtractedDisc(const std::filesystem::path& folder, std::string_view boot_exe);
 
-std::unique_ptr<IDiscSource> OpenExtractedTree(const std::filesystem::path& root,
-                                               std::string_view boot_exe);
+std::unique_ptr<DiscSource> OpenExtractedTree(const std::filesystem::path& root,
+                                              std::string_view boot_exe);
 
-std::unique_ptr<IDiscSource> LocateDisc(std::span<const std::filesystem::path> candidates,
-                                        std::string_view boot_exe);
+std::unique_ptr<DiscSource> LocateDisc(std::span<const std::filesystem::path> candidates,
+                                       std::string_view boot_exe);
 
 void ComposeSector(std::uint32_t lba, std::span<const std::uint8_t> payload, std::uint8_t* raw);
 
@@ -89,7 +87,7 @@ struct DiscVerifyResult
     std::string reason;
 };
 
-[[nodiscard]] DiscVerifyResult VerifyDisc(IDiscSource& disc, std::string_view expected_serial,
+[[nodiscard]] DiscVerifyResult VerifyDisc(DiscSource& disc, std::string_view expected_serial,
                                           std::string_view boot_exe);
 
 }

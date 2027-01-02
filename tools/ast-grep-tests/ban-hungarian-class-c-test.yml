@@ -1,0 +1,8 @@
+id: ban-hungarian-class-c
+valid:
+  - "class Console {};"
+  - "struct Config {};"
+  - "class CueImage {};"
+invalid:
+  - "class CCueImage {};"
+  - "struct CDiskCardStore {};"

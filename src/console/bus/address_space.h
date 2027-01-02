@@ -5,10 +5,10 @@
 
 namespace psx
 {
-inline constexpr std::uint32_t kRamBase = 0x80000000u;
-inline constexpr std::uint32_t kRamSize = 0x00200000u;
-inline constexpr std::uint32_t kScratchpadBase = 0x1F800000u;
-inline constexpr std::uint32_t kScratchpadSize = 0x00000400u;
+inline constexpr std::uint32_t ram_base = 0x80000000u;
+inline constexpr std::uint32_t ram_size = 0x00200000u;
+inline constexpr std::uint32_t scratchpad_base = 0x1F800000u;
+inline constexpr std::uint32_t scratchpad_size = 0x00000400u;
 
 void ResetGuestRam() noexcept;
 void SeedKernelRam();
@@ -18,12 +18,12 @@ void RegisterModuleImage(const void* address) noexcept;
 
 inline bool InRam(std::uint32_t address)
 {
-    return address - kRamBase < kRamSize;
+    return address - ram_base < ram_size;
 }
 
 inline bool InScratchpad(std::uint32_t address)
 {
-    return address - kScratchpadBase < kScratchpadSize;
+    return address - scratchpad_base < scratchpad_size;
 }
 
 std::uint8_t* HostPointer(std::uint32_t address);

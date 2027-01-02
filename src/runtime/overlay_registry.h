@@ -28,7 +28,7 @@ public:
 
     [[nodiscard]] static const OverlayRegistry* Active() noexcept;
 
-    [[nodiscard]] std::span<const ProgramImage> All() const { return m_images; }
+    [[nodiscard]] std::span<const ProgramImage> All() const { return images_; }
 
     [[nodiscard]] std::optional<std::uint32_t> ImageIndex(const ProgramImage& image) const;
 
@@ -38,14 +38,14 @@ public:
     void Activate(const ProgramImage& image, bool reset_mutable = true);
     void ForgetOverlapping(std::uint32_t begin, std::uint32_t end);
 
-    [[nodiscard]] std::span<const ProgramImage* const> Installed() const { return m_installed; }
+    [[nodiscard]] std::span<const ProgramImage* const> Installed() const { return installed_; }
 
-    void SetSlotHooks(SlotHooks hooks) { m_slot_hooks = hooks; }
+    void SetSlotHooks(SlotHooks hooks) { slot_hooks_ = hooks; }
 
 private:
     template <typename Pred> [[nodiscard]] const ProgramImage* FindImage(Pred&& pred) const
     {
-        for (const ProgramImage& image : m_images)
+        for (const ProgramImage& image : images_)
         {
             if (pred(image))
             {
@@ -57,10 +57,10 @@ private:
 
     void Forget(const ProgramImage& image);
 
-    std::vector<ProgramImage> m_images;
-    std::vector<const ProgramImage*> m_installed;
-    SlotHooks m_slot_hooks{};
-    const OverlayRegistry* m_prev_active = nullptr;
+    std::vector<ProgramImage> images_;
+    std::vector<const ProgramImage*> installed_;
+    SlotHooks slot_hooks_{};
+    const OverlayRegistry* prev_active_ = nullptr;
 };
 
 [[nodiscard]] std::string FormatUnboundCall(const OverlayRegistry* registry, std::uint32_t address,

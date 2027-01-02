@@ -13,8 +13,8 @@ set(_psx_sources
     cdrom/xa_decoder.cpp
     bus/console.cpp
     cdrom/disc.cpp
-    cdrom/disc_cue.cpp
-    cdrom/disc_tree.cpp
+    cdrom/cue.cpp
+    cdrom/tree.cpp
     memcard.cpp
     spu/spu.cpp
     spu/audio.cpp

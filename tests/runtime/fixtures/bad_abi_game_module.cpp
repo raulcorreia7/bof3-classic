@@ -9,11 +9,11 @@ ClassicGameModuleInit(const machine::GameModuleHost*, machine::GameModuleDescrip
         return false;
     }
     *out_descriptor = machine::GameModuleDescriptor{
-        .magic = machine::kGameModuleMagic,
-        .abi_version = machine::kGameModuleAbiVersion + 7U,
+        .magic = machine::game_module_magic,
+        .abi_version = machine::game_module_abi_version + 7U,
         .struct_size = sizeof(machine::GameModuleDescriptor),
         .game_struct_size = sizeof(machine::Game),
-        .module_id = machine::kGameModuleId,
+        .module_id = machine::game_module_id,
         .module_version = "0.0.0-bad-abi",
         .game = nullptr,
         .is_loading_title = nullptr,

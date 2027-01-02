@@ -12,7 +12,7 @@
 
 namespace psx
 {
-class IDiscSource;
+class DiscSource;
 }
 
 namespace machine
@@ -34,8 +34,8 @@ struct VBlankStep
 class Machine
 {
 public:
-    static std::unique_ptr<Machine> Create(psx::IDiscSource& disc, const Game& game,
-                                           psx::IVideo& video);
+    static std::unique_ptr<Machine> Create(psx::DiscSource& disc, const Game& game,
+                                           psx::Video& video);
 
     Machine(const Machine&) = delete;
     Machine& operator=(const Machine&) = delete;
@@ -43,25 +43,25 @@ public:
 
     VBlankStep RunVBlank(const Pads& pads);
 
-    [[nodiscard]] std::span<const std::int16_t> Audio() const noexcept { return m_audio; }
+    [[nodiscard]] std::span<const std::int16_t> Audio() const noexcept { return audio_; }
 
     [[nodiscard]] static bool PlayLogoMovie();
 
 private:
-    Machine(const Game& game, psx::IVideo& video);
+    Machine(const Game& game, psx::Video& video);
     [[nodiscard]] bool PlayLogoMovieImpl();
     static void RunGameTrampoline();
 
-    psx::Console m_console;
-    psx::Console* m_prev_console = nullptr;
-    const Game& m_game;
-    psx::IVideo& m_video;
-    psx::IVideo* m_prev_video = nullptr;
-    OverlayRegistry m_overlays;
-    std::vector<std::int16_t> m_audio;
-    std::uint64_t m_vsync = 0;
-    std::int64_t m_frame = 0;
-    bool m_running = true;
+    psx::Console console_;
+    psx::Console* prev_console_ = nullptr;
+    const Game& game_;
+    psx::Video& video_;
+    psx::Video* prev_video_ = nullptr;
+    OverlayRegistry overlays_;
+    std::vector<std::int16_t> audio_;
+    std::uint64_t vsync_ = 0;
+    std::int64_t frame_ = 0;
+    bool running_ = true;
 };
 
 }

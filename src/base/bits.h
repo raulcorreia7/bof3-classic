@@ -10,9 +10,9 @@ namespace core
 template <unsigned Bits>
 [[nodiscard]] constexpr std::int32_t SignExtend(std::uint32_t value) noexcept
 {
-    constexpr unsigned kMaxBits = 32U;
-    static_assert(Bits >= 1U && Bits <= kMaxBits, "Bits must be in [1, 32]");
-    if constexpr (Bits == kMaxBits)
+    constexpr unsigned max_bits = 32U;
+    static_assert(Bits >= 1U && Bits <= max_bits, "Bits must be in [1, 32]");
+    if constexpr (Bits == max_bits)
     {
         return static_cast<std::int32_t>(value);
     }
@@ -33,9 +33,9 @@ template <unsigned Bits>
 
 [[nodiscard]] inline std::int32_t RoundAwayFromZero(float value) noexcept
 {
-    constexpr double kHalf = 0.5;
+    constexpr double half = 0.5;
     const auto d = static_cast<double>(value);
-    return static_cast<std::int32_t>(d + ((d >= 0.0) ? kHalf : -kHalf));
+    return static_cast<std::int32_t>(d + ((d >= 0.0) ? half : -half));
 }
 
 }

@@ -6,12 +6,12 @@ namespace psx
 {
 namespace
 {
-Console* s_active_console = nullptr;
+Console* active_console = nullptr;
 
 Console& DefaultConsole()
 {
-    static Console s_default_console;
-    return s_default_console;
+    static Console default_console;
+    return default_console;
 }
 }
 
@@ -31,23 +31,23 @@ void Console::Shutdown()
 
 bool HasActiveConsole() noexcept
 {
-    return s_active_console != nullptr;
+    return active_console != nullptr;
 }
 
 Console* ActiveConsole()
 {
-    if (s_active_console == nullptr)
+    if (active_console == nullptr)
     {
-        s_active_console = &DefaultConsole();
-        SetActiveArenas(&s_active_console->arenas);
+        active_console = &DefaultConsole();
+        SetActiveArenas(&active_console->arenas);
     }
-    return s_active_console;
+    return active_console;
 }
 
 Console* SetActiveConsole(Console* console) noexcept
 {
-    Console* prev = s_active_console;
-    s_active_console = console;
+    Console* prev = active_console;
+    active_console = console;
     SetActiveArenas(console != nullptr ? &console->arenas : nullptr);
     return prev;
 }

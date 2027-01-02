@@ -1,0 +1,7 @@
+id: ban-compat-using-alias
+valid:
+  - "using Pixel = unsigned short;"
+  - "using Status = int;"
+invalid:
+  - "using IVideo = Video;"
+  - "using CCueImage = CueImage;"

@@ -1,0 +1,20 @@
+id: ban-enum-class-k-prefix
+language: cpp
+severity: error
+message: Avoid k-prefixed enumerators inside enum class definitions. Use CamelCase.
+files:
+  - "src/**"
+  - "tests/**"
+ignores:
+  - "third_party/**"
+  - "src/console/psyq/**"
+rule:
+  kind: enumerator
+  inside:
+    kind: enum_specifier
+    stopBy: end
+    regex: "^enum\\s+(class|struct)\\b"
+  has:
+    field: name
+    kind: identifier
+    regex: "^k[A-Z]"

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 // Integer rasterization adapted from bof3-player, psx-machine/src/gpu/raster.rs.
 // Copyright (c) 2026 Raúl Correia and BOF3 contributors. See NOTICE.
 
@@ -7,6 +7,8 @@
 #include "base/bits.h"
 #include "base/endian.h"
 #include "base/strings.h"
+#include "console/gpu/video.h"
+#include "platform/video/video.h"
 
 #include <algorithm>
 #include <array>
@@ -15,8 +17,10 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <span>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace host
 {
@@ -25,14 +29,14 @@ namespace psx_raster_detail
 namespace
 {
 
-constexpr int kWidth = static_cast<int>(psx::kCanonicalVramWidth);
-constexpr int kHeight = static_cast<int>(psx::kCanonicalVramHeight);
-constexpr int kXMask = kWidth - 1;
-constexpr int kYMask = kHeight - 1;
-constexpr int kMaskBit = 0x8000;
-constexpr int kFracBits = 12;
-constexpr int kOne = 1 << kFracBits;
-constexpr int kDither[4][4] = {
+constexpr int vram_width = static_cast<int>(psx::canonical_vram_width);
+constexpr int vram_height = static_cast<int>(psx::canonical_vram_height);
+constexpr int x_mask = vram_width - 1;
+constexpr int y_mask = vram_height - 1;
+constexpr int mask_bit = 0x8000;
+constexpr int frac_bits = 12;
+constexpr int one = 1 << frac_bits;
+constexpr int dither_matrix[4][4] = {
     {-4, 0, -3, 1},
     {2, -2, 3, -1},
     {-3, 1, -4, 0},
@@ -75,8 +79,8 @@ struct RasterState
     int depth = 0;
     int left = 0;
     int top = 0;
-    int right = kWidth - 1;
-    int bottom = kHeight - 1;
+    int right = vram_width - 1;
+    int bottom = vram_height - 1;
     bool flip_x = false;
     bool flip_y = false;
 };
@@ -147,7 +151,7 @@ struct EdgeStepper
 
 template <typename P> P* RowPtr(P* vram, int y) noexcept
 {
-    return vram + (static_cast<std::size_t>(y & kYMask) * static_cast<std::size_t>(kWidth));
+    return vram + (static_cast<std::size_t>(y & y_mask) * static_cast<std::size_t>(vram_width));
 }
 
 constexpr int ClampTo5(int v) noexcept
@@ -193,11 +197,11 @@ void WriteSolidSpan(Pixel* row, int start, int end, Pixel solid, int check_mask)
 Plane AttributePlane(const Vertex& a, const Vertex& b, const Vertex& c, int area,
                      std::size_t idx) noexcept
 {
-    const auto u = static_cast<std::int64_t>(b.attr[idx] - a.attr[idx]) * kOne;
-    const auto v = static_cast<std::int64_t>(c.attr[idx] - a.attr[idx]) * kOne;
+    const auto u = static_cast<std::int64_t>(b.attr[idx] - a.attr[idx]) * one;
+    const auto v = static_cast<std::int64_t>(c.attr[idx] - a.attr[idx]) * one;
     const auto dx = ((u * (c.y - a.y)) - (v * (b.y - a.y))) / area;
     const auto dy = ((v * (b.x - a.x)) - (u * (c.x - a.x))) / area;
-    return {(static_cast<std::int64_t>(a.attr[idx]) * kOne) + (kOne / 2) - (a.x * dx) - (a.y * dy),
+    return {(static_cast<std::int64_t>(a.attr[idx]) * one) + (one / 2) - (a.x * dx) - (a.y * dy),
             dx, dy};
 }
 
@@ -206,13 +210,13 @@ Pixel SampleTexelRow(const RasterState& st, const Pixel* tex_row, int u_raw) noe
     const int u = (u_raw & st.keep_u) | st.set_u;
     if (st.depth == 2)
     {
-        return tex_row[(st.page_x + u) & kXMask];
+        return tex_row[(st.page_x + u) & x_mask];
     }
     const int shift = st.depth == 0 ? 2 : 1;
-    const int packed = tex_row[(st.page_x + (u >> shift)) & kXMask];
+    const int packed = tex_row[(st.page_x + (u >> shift)) & x_mask];
     const int idx =
         st.depth == 0 ? ((packed >> ((u & 3) << 2)) & 15) : ((packed >> ((u & 1) << 3)) & 255);
-    return st.clut_row[(st.clut_x + idx) & kXMask];
+    return st.clut_row[(st.clut_x + idx) & x_mask];
 }
 
 void ShadePixel(Pixel& dest, int r, int g, int b, int dither, const Paint& paint,
@@ -235,8 +239,8 @@ void ShadePixel(Pixel& dest, int r, int g, int b, int dither, const Paint& paint
         {
             return;
         }
-        mask_bits |= texel & kMaskBit;
-        blend = blend && ((texel & kMaskBit) != 0);
+        mask_bits |= texel & mask_bit;
+        blend = blend && ((texel & mask_bit) != 0);
         r5 = texel & 31;
         g5 = (texel >> 5) & 31;
         b5 = (texel >> 10) & 31;
@@ -297,6 +301,49 @@ void DrawRect(const RasterState& st, const Vertex& a, int w, int h, const Paint&
     }
 }
 
+struct SpanRange
+{
+    Pixel* dst_row = nullptr;
+    int y = 0;
+    int start = 0;
+    int end = 0;
+};
+
+void RasterizeTriangleSpan(const RasterState& st, const Paint& eff, const Vertex& anchor,
+                           const std::array<Plane, 5>& planes, const SpanRange& span) noexcept
+{
+    std::int64_t r = planes[0].base + (planes[0].dx * span.start) + (planes[0].dy * span.y);
+    std::int64_t g = planes[1].base + (planes[1].dx * span.start) + (planes[1].dy * span.y);
+    std::int64_t b = planes[2].base + (planes[2].dx * span.start) + (planes[2].dy * span.y);
+    std::int64_t u = planes[3].base + (planes[3].dx * span.start) + (planes[3].dy * span.y);
+    std::int64_t v = planes[4].base + (planes[4].dx * span.start) + (planes[4].dy * span.y);
+    const int* const dither_row = dither_matrix[span.y & 3];
+    for (int x = span.start; x <= span.end; ++x)
+    {
+        const int cr = eff.shaded ? static_cast<int>(r >> frac_bits) : anchor.attr[0];
+        const int cg = eff.shaded ? static_cast<int>(g >> frac_bits) : anchor.attr[1];
+        const int cb = eff.shaded ? static_cast<int>(b >> frac_bits) : anchor.attr[2];
+        const Pixel* tex_row =
+            eff.textured
+                ? RowPtr(st.vram,
+                         st.page_y + ((static_cast<int>(v >> frac_bits) & st.keep_v) | st.set_v))
+                : nullptr;
+        ShadePixel(span.dst_row[x], cr, cg, cb, dither_row[x & 3], eff, st, tex_row,
+                   static_cast<int>(u >> frac_bits));
+        if (eff.shaded)
+        {
+            r += planes[0].dx;
+            g += planes[1].dx;
+            b += planes[2].dx;
+        }
+        if (eff.textured)
+        {
+            u += planes[3].dx;
+            v += planes[4].dx;
+        }
+    }
+}
+
 void DrawTriangle(const RasterState& st, Vertex a, Vertex b, Vertex c, const Paint& paint) noexcept
 {
     const int left = std::min({a.x, b.x, c.x});
@@ -307,7 +354,7 @@ void DrawTriangle(const RasterState& st, Vertex a, Vertex b, Vertex c, const Pai
     const int y1 = std::min(bottom, st.bottom);
     const int min_x = std::max(left, st.left);
     const int max_x = std::min(right, st.right);
-    if (right - left >= kWidth || bottom - top >= kHeight || y0 > y1 || min_x > max_x)
+    if (right - left >= vram_width || bottom - top >= vram_height || y0 > y1 || min_x > max_x)
     {
         return;
     }
@@ -366,29 +413,7 @@ void DrawTriangle(const RasterState& st, Vertex a, Vertex b, Vertex c, const Pai
             WriteSolidSpan(dst_row, start, end, flat_solid, st.check_mask);
             continue;
         }
-        std::array<std::int64_t, 5> cur{};
-        for (std::size_t i = 0U; i < 5U; ++i)
-        {
-            cur[i] = planes[i].base + (planes[i].dx * start) + (planes[i].dy * y);
-        }
-        for (int x = start; x <= end; ++x)
-        {
-            const int cr = paint.shaded ? static_cast<int>(cur[0] >> kFracBits) : a.attr[0];
-            const int cg = paint.shaded ? static_cast<int>(cur[1] >> kFracBits) : a.attr[1];
-            const int cb = paint.shaded ? static_cast<int>(cur[2] >> kFracBits) : a.attr[2];
-            const Pixel* tex_row =
-                paint.textured
-                    ? RowPtr(st.vram,
-                             st.page_y +
-                                 ((static_cast<int>(cur[4] >> kFracBits) & st.keep_v) | st.set_v))
-                    : nullptr;
-            ShadePixel(dst_row[x], cr, cg, cb, kDither[y & 3][x & 3], eff, st, tex_row,
-                       static_cast<int>(cur[3] >> kFracBits));
-            for (std::size_t i = 0U; i < 5U; ++i)
-            {
-                cur[i] += planes[i].dx;
-            }
-        }
+        RasterizeTriangleSpan(st, eff, a, planes, {dst_row, y, start, end});
     }
 }
 
@@ -396,7 +421,7 @@ void DrawLine(const RasterState& st, const Vertex& a, const Vertex& b, const Pai
 {
     const int dx = b.x - a.x;
     const int dy = b.y - a.y;
-    if (std::abs(dx) >= kWidth || std::abs(dy) >= kHeight)
+    if (std::abs(dx) >= vram_width || std::abs(dy) >= vram_height)
     {
         return;
     }
@@ -418,10 +443,10 @@ void DrawLine(const RasterState& st, const Vertex& a, const Vertex& b, const Pai
         const auto ch = [&](std::size_t j) noexcept
         {
             return a.attr[j] +
-                   ((((b.attr[j] - a.attr[j]) * kOne / denom) * i + (kOne / 2)) >> kFracBits);
+                   ((((b.attr[j] - a.attr[j]) * one / denom) * i + (one / 2)) >> frac_bits);
         };
-        ShadePixel(RowPtr(st.vram, y)[x & kXMask], ch(0U), ch(1U), ch(2U), kDither[y & 3][x & 3],
-                   paint, st);
+        ShadePixel(RowPtr(st.vram, y)[x & x_mask], ch(0U), ch(1U), ch(2U),
+                   dither_matrix[y & 3][x & 3], paint, st);
     }
 }
 
@@ -433,10 +458,10 @@ void TransferVramRows(VramPtr vram, const psx::VideoRect& rect, BytePtr bytes, b
     {
         return;
     }
-    const int rx = rect.x & kXMask;
+    const int rx = rect.x & x_mask;
     const std::size_t row_bytes = static_cast<std::size_t>(rect.w) * sizeof(Pixel);
     const bool fast =
-        std::endian::native == std::endian::little && can_memcpy && rx + rect.w <= kWidth;
+        std::endian::native == std::endian::little && can_memcpy && rx + rect.w <= vram_width;
     for (int y = 0; y < rect.h; ++y)
     {
         VramPtr row = RowPtr(vram, rect.y + y);
@@ -448,7 +473,7 @@ void TransferVramRows(VramPtr vram, const psx::VideoRect& rect, BytePtr bytes, b
         }
         for (int x = 0; x < rect.w; ++x, bytes += sizeof(Pixel))
         {
-            per_pixel(row[(rx + x) & kXMask], bytes);
+            per_pixel(row[(rx + x) & x_mask], bytes);
         }
     }
 }
@@ -458,7 +483,7 @@ void TransferVramRows(VramPtr vram, const psx::VideoRect& rect, BytePtr bytes, b
 
 bool ParseRendererMode(std::string_view text, RendererMode& out) noexcept
 {
-    static constexpr std::array<std::pair<std::string_view, RendererMode>, 6> kAliases = {{
+    static constexpr std::array<std::pair<std::string_view, RendererMode>, 6> aliases = {{
         {"auto", RendererMode::Auto},
         {"vulkan", RendererMode::Vulkan},
         {"opengles", RendererMode::OpenGLES},
@@ -467,7 +492,7 @@ bool ParseRendererMode(std::string_view text, RendererMode& out) noexcept
         {"software", RendererMode::Software},
     }};
     const std::string_view trimmed = core::TrimAscii(text);
-    for (const auto& [name, mode] : kAliases)
+    for (const auto& [name, mode] : aliases)
     {
         if (core::EqualsIgnoreCaseAscii(trimmed, name))
         {
@@ -502,7 +527,9 @@ float ConsoleDisplayAspect(int disp_horiz, int disp_v_lines, bool is_pal) noexce
     return (4.0F / 3.0F) * (h / active_h) * (active_v / v);
 }
 
-PsxRasterizer::PsxRasterizer() : m_vram(psx::kCanonicalVramWidth * psx::kCanonicalVramHeight, 0U) {}
+PsxRasterizer::PsxRasterizer() : vram_(psx::canonical_vram_width * psx::canonical_vram_height, 0U)
+{
+}
 
 void PsxRasterizer::Reset()
 {
@@ -514,41 +541,41 @@ void PsxRasterizer::Reset()
 void PsxRasterizer::HardReset()
 {
     Reset();
-    m_frame = {};
-    std::fill(m_vram.begin(), m_vram.end(), psx_raster_detail::Pixel{0U});
+    frame_ = {};
+    std::fill(vram_.begin(), vram_.end(), psx_raster_detail::Pixel{0U});
     SetOffset(0, 0);
     SetAreaStart(0, 0);
-    SetAreaEnd(psx_raster_detail::kWidth - 1, psx_raster_detail::kHeight - 1);
-    m_horizontal = 256;
-    m_vertical = 240;
-    m_pal = false;
+    SetAreaEnd(psx_raster_detail::vram_width - 1, psx_raster_detail::vram_height - 1);
+    horizontal_ = 256;
+    vertical_ = 240;
+    pal_ = false;
 }
 
 void PsxRasterizer::SetDisplayMode(const psx::VideoDisplayMode& mode)
 {
     const auto [w, h] = DecodeDisplayResolution(mode);
-    m_frame.display_w = w;
-    m_frame.display_h = h;
-    m_frame.color_24bit = mode.rgb24 != 0U;
-    m_pal = mode.pal != 0U;
+    frame_.display_w = w;
+    frame_.display_h = h;
+    frame_.color_24bit = mode.rgb24 != 0U;
+    pal_ = mode.pal != 0U;
 }
 
 void PsxRasterizer::SetTexpageMode(const psx::VideoTexpageMode& mode)
 {
-    m_page = static_cast<int>(PackTpageMode(mode));
-    m_flip_x = mode.tex_flip_x != 0U;
-    m_flip_y = mode.tex_flip_y != 0U;
-    m_dither = mode.dither != 0U;
+    page_ = static_cast<int>(PackTpageMode(mode));
+    flip_x_ = mode.tex_flip_x != 0U;
+    flip_y_ = mode.tex_flip_y != 0U;
+    dither_ = mode.dither != 0U;
 }
 
 void PsxRasterizer::SetTextureWindow(unsigned int mask_x, unsigned int mask_y, unsigned int off_x,
                                      unsigned int off_y)
 {
     const std::uint32_t twin = PackTextureWindow(mask_x, mask_y, off_x, off_y);
-    m_keep_u = static_cast<int>(twin & 0xFFU);
-    m_keep_v = static_cast<int>((twin >> 8U) & 0xFFU);
-    m_set_u = static_cast<int>((twin >> 16U) & 0xFFU);
-    m_set_v = static_cast<int>((twin >> 24U) & 0xFFU);
+    keep_u_ = static_cast<int>(twin & 0xFFU);
+    keep_v_ = static_cast<int>((twin >> 8U) & 0xFFU);
+    set_u_ = static_cast<int>((twin >> 16U) & 0xFFU);
+    set_v_ = static_cast<int>((twin >> 24U) & 0xFFU);
 }
 
 void PsxRasterizer::ClearImage(const psx::VideoRect& rect, std::uint8_t r, std::uint8_t g,
@@ -560,11 +587,11 @@ void PsxRasterizer::ClearImage(const psx::VideoRect& rect, std::uint8_t r, std::
         return;
     }
     const Pixel color = PackRgb5(r >> 3, g >> 3, b >> 3, 0);
-    const int rx = rect.x & kXMask;
+    const int rx = rect.x & x_mask;
     for (int y = 0; y < rect.h; ++y)
     {
-        Pixel* row = RowPtr(m_vram.data(), rect.y + y);
-        if (rx + rect.w <= kWidth)
+        Pixel* row = RowPtr(vram_.data(), rect.y + y);
+        if (rx + rect.w <= vram_width)
         {
             std::fill_n(row + rx, rect.w, color);
         }
@@ -572,7 +599,7 @@ void PsxRasterizer::ClearImage(const psx::VideoRect& rect, std::uint8_t r, std::
         {
             for (int x = 0; x < rect.w; ++x)
             {
-                row[(rx + x) & kXMask] = color;
+                row[(rx + x) & x_mask] = color;
             }
         }
     }
@@ -582,15 +609,15 @@ void PsxRasterizer::LoadImage(const psx::VideoRect& rect, const std::uint32_t* p
 {
     using namespace psx_raster_detail;
     TransferVramRows(
-        m_vram.data(), rect, reinterpret_cast<const std::uint8_t*>(pixels),
-        m_check_mask == 0 && m_set_mask == 0,
+        vram_.data(), rect, reinterpret_cast<const std::uint8_t*>(pixels),
+        check_mask_ == 0 && set_mask_ == 0,
         [](Pixel* dst, const std::uint8_t* src, std::size_t n) noexcept
         { std::memcpy(dst, src, n); },
         [&](Pixel& dst, const std::uint8_t* src) noexcept
         {
-            if ((dst & m_check_mask) == 0)
+            if ((dst & check_mask_) == 0)
             {
-                dst = static_cast<Pixel>(core::ReadLe16(src) | m_set_mask);
+                dst = static_cast<Pixel>(core::ReadLe16(src) | set_mask_);
             }
         });
 }
@@ -599,66 +626,238 @@ void PsxRasterizer::StoreImage(const psx::VideoRect& rect, std::uint32_t* pixels
 {
     using namespace psx_raster_detail;
     TransferVramRows(
-        m_vram.data(), rect, reinterpret_cast<std::uint8_t*>(pixels), true,
+        vram_.data(), rect, reinterpret_cast<std::uint8_t*>(pixels), true,
         [](const Pixel* src, std::uint8_t* dst, std::size_t n) noexcept
         { std::memcpy(dst, src, n); },
         [](Pixel src, std::uint8_t* dst) noexcept { core::WriteLe16(dst, src); });
 }
 
+namespace psx_raster_detail
+{
+namespace
+{
+struct VramMask
+{
+    int check = 0;
+    int set = 0;
+};
+
+struct CopyOp
+{
+    int sx = 0;
+    int sy = 0;
+    int dx = 0;
+    int dy = 0;
+    int width = 0;
+    int height = 0;
+};
+
+void WriteWrappedRow(Pixel* dst_row, std::span<const Pixel> src_pixels, int dx,
+                     VramMask mask) noexcept
+{
+    for (std::size_t i = 0U; i < src_pixels.size(); ++i)
+    {
+        Pixel& dst = dst_row[(dx + static_cast<int>(i)) & x_mask];
+        if ((dst & mask.check) == 0)
+        {
+            dst = static_cast<Pixel>(src_pixels[i] | mask.set);
+        }
+    }
+}
+
+void CopyBidirectionalWrap(Pixel* vram, const CopyOp& op, VramMask mask)
+{
+    const auto w = static_cast<std::size_t>(op.width);
+    std::vector<Pixel> snapshot(w * static_cast<std::size_t>(op.height));
+    for (int j = 0; j < op.height; ++j)
+    {
+        const Pixel* src_row = RowPtr(vram, op.sy + j);
+        Pixel* snap_row = snapshot.data() + (static_cast<std::size_t>(j) * w);
+        for (int i = 0; i < op.width; ++i)
+        {
+            snap_row[i] = src_row[(op.sx + i) & x_mask];
+        }
+    }
+    for (int j = 0; j < op.height; ++j)
+    {
+        const Pixel* snap_row = snapshot.data() + (static_cast<std::size_t>(j) * w);
+        WriteWrappedRow(RowPtr(vram, op.dy + j), {snap_row, w}, op.dx, mask);
+    }
+}
+
+struct PrimLayout
+{
+    unsigned int vertex_count = 0U;
+    unsigned int line_count = 0U;
+    unsigned int min_words = 0U;
+    bool is_line = false;
+    bool is_rect = false;
+    bool shaded = false;
+    bool textured = false;
+};
+
+PrimLayout DecodePrimLayout(std::uint32_t code) noexcept
+{
+    const bool is_line = (code & 0x60U) == 0x40U;
+    const bool is_rect = (code & 0x60U) == 0x60U;
+    const bool shaded = !is_rect && ((code & 16U) != 0U);
+    const bool textured = !is_line && ((code & 4U) != 0U);
+    const unsigned int line_count = ((code >> 2U) & 3U) + 1U;
+    const unsigned int vertices =
+        is_rect ? 1U : (is_line ? std::max(2U, line_count) : (((code & 8U) != 0U) ? 4U : 3U));
+    const unsigned int words =
+        1U + vertices + (textured ? vertices : 0U) + (shaded ? (vertices - 1U) : 0U);
+    return {
+        .vertex_count = vertices,
+        .line_count = line_count,
+        .min_words = words,
+        .is_line = is_line,
+        .is_rect = is_rect,
+        .shaded = shaded,
+        .textured = textured,
+    };
+}
+
+struct DecodedPrim
+{
+    Paint paint{};
+    std::array<Vertex, 4> vertices{};
+    int next_word = 1;
+};
+
+struct PrimDecodeInput
+{
+    const std::uint32_t* packets = nullptr;
+    std::uint32_t code = 0U;
+    PrimLayout layout{};
+    bool dither = false;
+    int offset_x = 0;
+    int offset_y = 0;
+};
+
+DecodedPrim DecodePrimPackets(const PrimDecodeInput& in, int& page) noexcept
+{
+    const bool raw = in.layout.textured && ((in.code & 1U) != 0U);
+    DecodedPrim out{};
+    out.paint = {in.layout.textured,
+                 raw,
+                 (in.code & 2U) != 0U,
+                 in.dither && !in.layout.is_rect && !raw &&
+                     (in.layout.is_line || in.layout.textured || in.layout.shaded),
+                 in.layout.shaded,
+                 0};
+
+    std::uint32_t rgb = in.packets[0];
+    int at = 1;
+    for (unsigned int i = 0U; i < in.layout.vertex_count; ++i)
+    {
+        if (i != 0U && in.layout.shaded)
+        {
+            rgb = in.packets[at++];
+        }
+        const std::uint32_t xy = in.packets[at++];
+        const std::uint32_t uv = in.layout.textured ? in.packets[at++] : 0U;
+        if (in.layout.textured && i == 0U)
+        {
+            out.paint.clut = static_cast<int>(uv >> 16U);
+        }
+        if (in.layout.textured && i == 1U)
+        {
+            page = static_cast<int>((uv >> 16U) & 511U);
+        }
+        out.vertices[i] = {core::SignExtend<11U>(xy) + in.offset_x,
+                           core::SignExtend<11U>(xy >> 16U) + in.offset_y,
+                           {static_cast<int>(rgb & 255U), static_cast<int>((rgb >> 8U) & 255U),
+                            static_cast<int>((rgb >> 16U) & 255U), static_cast<int>(uv & 255U),
+                            static_cast<int>((uv >> 8U) & 255U)}};
+    }
+    out.next_word = at;
+    return out;
+}
+
+struct PrimDrawInput
+{
+    const std::uint32_t* packets = nullptr;
+    int max_len = 0;
+    std::uint32_t code = 0U;
+    PrimLayout layout{};
+    const DecodedPrim* prim = nullptr;
+};
+
+int DrawDecodedRect(const RasterState& st, const PrimDrawInput& in) noexcept
+{
+    constexpr std::array<int, 4> sizes = {0, 1, 8, 16};
+    int at = in.prim->next_word;
+    const int size = sizes[(in.code >> 3U) & 3U];
+    if (size == 0 && at == in.max_len)
+    {
+        return in.max_len;
+    }
+    const std::uint32_t wh = size != 0 ? 0U : in.packets[at++];
+    const int w = size != 0 ? size : static_cast<int>(wh & 1023U);
+    const int h = size != 0 ? size : static_cast<int>((wh >> 16U) & 511U);
+    DrawRect(st, in.prim->vertices[0], w, h, in.prim->paint);
+    return at;
+}
+
+int DrawDecodedPrim(const RasterState& st, const PrimDrawInput& in) noexcept
+{
+    if (in.layout.is_rect)
+    {
+        return DrawDecodedRect(st, in);
+    }
+    int at = in.prim->next_word;
+    if (in.layout.is_line)
+    {
+        for (unsigned int i = 1U; i < in.layout.vertex_count; ++i)
+        {
+            DrawLine(st, in.prim->vertices[i - 1U], in.prim->vertices[i], in.prim->paint);
+        }
+        return (in.layout.line_count > 1U && at < in.max_len) ? (at + 1) : at;
+    }
+    DrawTriangle(st, in.prim->vertices[0], in.prim->vertices[1], in.prim->vertices[2],
+                 in.prim->paint);
+    if (in.layout.vertex_count == 4U)
+    {
+        DrawTriangle(st, in.prim->vertices[1], in.prim->vertices[2], in.prim->vertices[3],
+                     in.prim->paint);
+    }
+    return at;
+}
+}
+}
+
 void PsxRasterizer::MoveImage(const psx::VideoRect& rect, unsigned int dst_x, unsigned int dst_y)
 {
     using namespace psx_raster_detail;
-    const int width = std::min<int>(rect.w, kWidth);
-    const int height = std::min<int>(rect.h, kHeight);
+    const int width = std::min<int>(rect.w, vram_width);
+    const int height = std::min<int>(rect.h, vram_height);
     if (width <= 0 || height <= 0)
     {
         return;
     }
-    const int sx = rect.x & kXMask;
-    const int sy = rect.y & kYMask;
-    const int dx = static_cast<int>(dst_x & static_cast<unsigned int>(kXMask));
-    const int dy = static_cast<int>(dst_y & static_cast<unsigned int>(kYMask));
-    const int delta_y = (dy - sy) & kYMask;
-    const bool bidirectional_wrap = delta_y > 0 && delta_y < height && height + delta_y > kHeight;
-    const bool reverse_y = delta_y > 0 && delta_y < height && !bidirectional_wrap;
-    const bool fast =
-        m_check_mask == 0 && m_set_mask == 0 && sx + width <= kWidth && dx + width <= kWidth;
+    const int sx = rect.x & x_mask;
+    const int sy = rect.y & y_mask;
+    const int dx = static_cast<int>(dst_x & static_cast<unsigned int>(x_mask));
+    const int dy = static_cast<int>(dst_y & static_cast<unsigned int>(y_mask));
+    const int delta_y = (dy - sy) & y_mask;
+    const VramMask mask{.check = check_mask_, .set = set_mask_};
+    const bool bidirectional_wrap =
+        delta_y > 0 && delta_y < height && height + delta_y > vram_height;
     if (bidirectional_wrap)
     {
-        std::vector<Pixel> snapshot(static_cast<std::size_t>(width) *
-                                    static_cast<std::size_t>(height));
-        for (int j = 0; j < height; ++j)
-        {
-            const Pixel* src_row = RowPtr(m_vram.data(), sy + j);
-            Pixel* snap_row =
-                snapshot.data() + (static_cast<std::size_t>(j) * static_cast<std::size_t>(width));
-            for (int i = 0; i < width; ++i)
-            {
-                snap_row[i] = src_row[(sx + i) & kXMask];
-            }
-        }
-        for (int j = 0; j < height; ++j)
-        {
-            const Pixel* snap_row =
-                snapshot.data() + (static_cast<std::size_t>(j) * static_cast<std::size_t>(width));
-            Pixel* dst_row = RowPtr(m_vram.data(), dy + j);
-            for (int i = 0; i < width; ++i)
-            {
-                Pixel& dst = dst_row[(dx + i) & kXMask];
-                if ((dst & m_check_mask) == 0)
-                {
-                    dst = static_cast<Pixel>(snap_row[i] | m_set_mask);
-                }
-            }
-        }
+        CopyBidirectionalWrap(vram_.data(), {sx, sy, dx, dy, width, height}, mask);
         return;
     }
-    std::array<Pixel, static_cast<std::size_t>(kWidth)> scratch{};
+    const bool reverse_y = delta_y > 0 && delta_y < height;
+    const bool fast =
+        check_mask_ == 0 && set_mask_ == 0 && sx + width <= vram_width && dx + width <= vram_width;
+    std::array<Pixel, static_cast<std::size_t>(vram_width)> scratch{};
     for (int j = 0; j < height; ++j)
     {
         const int r = reverse_y ? (height - 1 - j) : j;
-        const Pixel* src_row = RowPtr(m_vram.data(), sy + r);
-        Pixel* dst_row = RowPtr(m_vram.data(), dy + r);
+        const Pixel* src_row = RowPtr(vram_.data(), sy + r);
+        Pixel* dst_row = RowPtr(vram_.data(), dy + r);
         if (fast)
         {
             std::memmove(dst_row + dx, src_row + sx,
@@ -667,16 +866,9 @@ void PsxRasterizer::MoveImage(const psx::VideoRect& rect, unsigned int dst_x, un
         }
         for (int i = 0; i < width; ++i)
         {
-            scratch[static_cast<std::size_t>(i)] = src_row[(sx + i) & kXMask];
+            scratch[static_cast<std::size_t>(i)] = src_row[(sx + i) & x_mask];
         }
-        for (int i = 0; i < width; ++i)
-        {
-            Pixel& dst = dst_row[(dx + i) & kXMask];
-            if ((dst & m_check_mask) == 0)
-            {
-                dst = static_cast<Pixel>(scratch[static_cast<std::size_t>(i)] | m_set_mask);
-            }
-        }
+        WriteWrappedRow(dst_row, {scratch.data(), static_cast<std::size_t>(width)}, dx, mask);
     }
 }
 
@@ -688,144 +880,118 @@ int PsxRasterizer::PushPrim(const std::uint32_t* packets, int max_len)
         return 0;
     }
     const std::uint32_t code = packets[0] >> 24U;
-    const bool is_line = (code & 0x60U) == 0x40U;
-    const bool is_rect = (code & 0x60U) == 0x60U;
-    const bool shaded = !is_rect && ((code & 16U) != 0U);
-    const bool textured = !is_line && ((code & 4U) != 0U);
-    const bool raw = textured && ((code & 1U) != 0U);
-    const unsigned int line_count = ((code >> 2U) & 3U) + 1U;
-    const unsigned int vertices =
-        is_rect ? 1U : (is_line ? std::max(2U, line_count) : (((code & 8U) != 0U) ? 4U : 3U));
-    const unsigned int words =
-        1U + vertices + (textured ? vertices : 0U) + (shaded ? (vertices - 1U) : 0U);
-    if (std::cmp_greater(words, max_len))
+    const PrimLayout layout = DecodePrimLayout(code);
+    if (std::cmp_greater(layout.min_words, max_len))
     {
         return max_len;
     }
+    const DecodedPrim prim =
+        DecodePrimPackets({packets, code, layout, dither_, offset_x_, offset_y_}, page_);
+    const RasterState st{vram_.data(),
+                         RowPtr(vram_.data(), prim.paint.clut >> 6),
+                         (prim.paint.clut & 63) * 16,
+                         (page_ & 15) * 64,
+                         (page_ & 16) != 0 ? 256 : 0,
+                         keep_u_,
+                         keep_v_,
+                         set_u_,
+                         set_v_,
+                         set_mask_,
+                         check_mask_,
+                         (page_ >> 5) & 3,
+                         std::min((page_ >> 7) & 3, 2),
+                         left_,
+                         top_,
+                         right_,
+                         bottom_,
+                         flip_x_,
+                         flip_y_};
+    return DrawDecodedPrim(st, {packets, max_len, code, layout, &prim});
+}
 
-    Paint paint{textured,
-                raw,
-                (code & 2U) != 0U,
-                m_dither && !is_rect && !raw && (is_line || textured || shaded),
-                shaded,
-                0};
-    std::array<Vertex, 4> v{};
-    std::uint32_t rgb = packets[0];
-    int at = 1;
-    for (unsigned int i = 0U; i < vertices; ++i)
+namespace psx_raster_detail
+{
+namespace
+{
+void ExpandRgb555Span(std::uint32_t* dst, const Pixel* src, int count) noexcept
+{
+    for (int x = 0; x < count; ++x)
     {
-        if (i != 0U && shaded)
-        {
-            rgb = packets[at++];
-        }
-        const std::uint32_t xy = packets[at++];
-        const std::uint32_t uv = textured ? packets[at++] : 0U;
-        if (textured && i == 0U)
-        {
-            paint.clut = static_cast<int>(uv >> 16U);
-        }
-        if (textured && i == 1U)
-        {
-            m_page = static_cast<int>((uv >> 16U) & 511U);
-        }
-        v[i] = {core::SignExtend<11U>(xy) + m_offset_x,
-                core::SignExtend<11U>(xy >> 16U) + m_offset_y,
-                {static_cast<int>(rgb & 255U), static_cast<int>((rgb >> 8U) & 255U),
-                 static_cast<int>((rgb >> 16U) & 255U), static_cast<int>(uv & 255U),
-                 static_cast<int>((uv >> 8U) & 255U)}};
+        const std::uint32_t w = src[x];
+        const std::uint32_t rgb = ((w & 31U) << 19U) | ((w & 992U) << 6U) | ((w & 31744U) >> 7U);
+        dst[x] = rgb | ((rgb >> 5U) & 0x070707U);
     }
+}
 
-    const RasterState st{m_vram.data(),
-                         RowPtr(m_vram.data(), paint.clut >> 6),
-                         (paint.clut & 63) * 16,
-                         (m_page & 15) * 64,
-                         (m_page & 16) != 0 ? 256 : 0,
-                         m_keep_u,
-                         m_keep_v,
-                         m_set_u,
-                         m_set_v,
-                         m_set_mask,
-                         m_check_mask,
-                         (m_page >> 5) & 3,
-                         std::min((m_page >> 7) & 3, 2),
-                         m_left,
-                         m_top,
-                         m_right,
-                         m_bottom,
-                         m_flip_x,
-                         m_flip_y};
-
-    if (is_rect)
+void ExpandRgb24Row(std::uint32_t* row, const Pixel* src_row, int dx, int display_w) noexcept
+{
+    if (std::endian::native == std::endian::little && (dx * 2) + (display_w * 3) <= vram_width * 2)
     {
-        constexpr std::array<int, 4> kSizes = {0, 1, 8, 16};
-        const int size = kSizes[(code >> 3U) & 3U];
-        if (size == 0 && at == max_len)
+        const auto* bytes = reinterpret_cast<const std::uint8_t*>(src_row + dx);
+        int x = 0;
+        for (; x + 4 <= display_w; x += 4)
         {
-            return max_len;
+            const std::uint8_t* p = bytes + (x * 3);
+            const std::uint32_t w0 = core::ReadLe32(p);
+            const std::uint32_t w1 = core::ReadLe32(p + 4);
+            const std::uint32_t w2 = core::ReadLe32(p + 8);
+            row[x] = ((w0 & 0xFFU) << 16U) | (w0 & 0xFF00U) | ((w0 >> 16U) & 0xFFU);
+            row[x + 1] =
+                (((w0 >> 24U) & 0xFFU) << 16U) | ((w1 & 0xFFU) << 8U) | ((w1 >> 8U) & 0xFFU);
+            row[x + 2] =
+                (((w1 >> 16U) & 0xFFU) << 16U) | (((w1 >> 24U) & 0xFFU) << 8U) | (w2 & 0xFFU);
+            row[x + 3] = (((w2 >> 8U) & 0xFFU) << 16U) | (((w2 >> 16U) & 0xFFU) << 8U) |
+                         ((w2 >> 24U) & 0xFFU);
         }
-        const std::uint32_t wh = size != 0 ? 0U : packets[at++];
-        DrawRect(st, v[0], size != 0 ? size : static_cast<int>(wh & 1023U),
-                 size != 0 ? size : static_cast<int>((wh >> 16U) & 511U), paint);
+        for (; x < display_w; ++x)
+        {
+            const int p = x * 3;
+            row[x] = (static_cast<std::uint32_t>(bytes[p]) << 16U) |
+                     (static_cast<std::uint32_t>(bytes[p + 1]) << 8U) |
+                     static_cast<std::uint32_t>(bytes[p + 2]);
+        }
+        return;
     }
-    else if (is_line)
+    const auto byte = [&](int pos) noexcept -> std::uint32_t
     {
-        for (unsigned int i = 1U; i < vertices; ++i)
-        {
-            DrawLine(st, v[i - 1U], v[i], paint);
-        }
-        if (line_count > 1U && at < max_len)
-        {
-            ++at;
-        }
-    }
-    else
+        return (static_cast<std::uint32_t>(src_row[(dx + (pos / 2)) & x_mask]) >>
+                static_cast<unsigned int>((pos & 1) * 8)) &
+               255U;
+    };
+    for (int x = 0; x < display_w; ++x)
     {
-        DrawTriangle(st, v[0], v[1], v[2], paint);
-        if (vertices == 4U)
-        {
-            DrawTriangle(st, v[1], v[2], v[3], paint);
-        }
+        const int p = x * 3;
+        row[x] = (byte(p) << 16U) | (byte(p + 1) << 8U) | byte(p + 2);
     }
-    return at;
+}
+}
 }
 
 void PsxRasterizer::ScanoutXrgb8888(std::uint32_t* dst, int pitch_bytes) const noexcept
 {
     using namespace psx_raster_detail;
-    if (dst == nullptr || pitch_bytes <= 0 || m_frame.display_w <= 0 || m_frame.display_h <= 0)
+    if (dst == nullptr || pitch_bytes <= 0 || frame_.display_w <= 0 || frame_.display_h <= 0)
     {
         return;
     }
-    const int dx = m_frame.display_x & kXMask;
+    const int dx = frame_.display_x & x_mask;
+    const int first = std::min(frame_.display_w, vram_width - dx);
+    const int wrap = frame_.display_w - first;
     auto* out_bytes = reinterpret_cast<std::uint8_t*>(dst);
-    for (int y = 0; y < m_frame.display_h; ++y)
+    for (int y = 0; y < frame_.display_h; ++y)
     {
         auto* row = reinterpret_cast<std::uint32_t*>(
             out_bytes + (static_cast<std::ptrdiff_t>(y) * pitch_bytes));
-        const Pixel* src_row = RowPtr(m_vram.data(), m_frame.display_y + y);
-        if (m_frame.color_24bit)
+        const Pixel* src_row = RowPtr(vram_.data(), frame_.display_y + y);
+        if (frame_.color_24bit)
         {
-            const auto byte = [&](int pos) noexcept -> std::uint32_t
-            {
-                return (static_cast<std::uint32_t>(src_row[(dx + (pos / 2)) & kXMask]) >>
-                        static_cast<unsigned int>((pos & 1) * 8)) &
-                       255U;
-            };
-            for (int x = 0; x < m_frame.display_w; ++x)
-            {
-                const int p = x * 3;
-                row[x] = (byte(p) << 16U) | (byte(p + 1) << 8U) | byte(p + 2);
-            }
+            ExpandRgb24Row(row, src_row, dx, frame_.display_w);
+            continue;
         }
-        else
+        ExpandRgb555Span(row, src_row + dx, first);
+        if (wrap > 0)
         {
-            for (int x = 0; x < m_frame.display_w; ++x)
-            {
-                const std::uint32_t w = src_row[(dx + x) & kXMask];
-                const std::uint32_t rgb =
-                    ((w & 31U) << 19U) | ((w & 992U) << 6U) | ((w & 31744U) >> 7U);
-                row[x] = rgb | ((rgb >> 5U) & 0x070707U);
-            }
+            ExpandRgb555Span(row + first, src_row, wrap);
         }
     }
 }

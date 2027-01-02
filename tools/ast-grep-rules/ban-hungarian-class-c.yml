@@ -1,0 +1,23 @@
+id: ban-hungarian-class-c
+language: cpp
+severity: error
+message: Avoid Hungarian C-prefixed class or struct names. Use a plain domain name.
+files:
+  - "src/**"
+  - "tests/**"
+ignores:
+  - "third_party/**"
+  - "src/console/psyq/**"
+  - "src/platform/android/disc_import_abi.h"
+rule:
+  any:
+    - kind: class_specifier
+      has:
+        field: name
+        kind: type_identifier
+        regex: "^C[A-Z]"
+    - kind: struct_specifier
+      has:
+        field: name
+        kind: type_identifier
+        regex: "^C[A-Z]"

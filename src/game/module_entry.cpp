@@ -15,21 +15,21 @@ ClassicGameModuleInit(const machine::GameModuleHost* host,
     {
         return false;
     }
-    if (host->magic != machine::kGameModuleMagic ||
-        host->abi_version != machine::kGameModuleAbiVersion ||
+    if (host->magic != machine::game_module_magic ||
+        host->abi_version != machine::game_module_abi_version ||
         host->struct_size != sizeof(machine::GameModuleHost) ||
         host->game_struct_size != sizeof(machine::Game) ||
-        host->module_id != machine::kGameModuleId)
+        host->module_id != machine::game_module_id)
     {
         return false;
     }
     psx::RegisterModuleImage(reinterpret_cast<const void*>(&ClassicGameModuleInit));
     *out_descriptor = machine::GameModuleDescriptor{
-        .magic = machine::kGameModuleMagic,
-        .abi_version = machine::kGameModuleAbiVersion,
+        .magic = machine::game_module_magic,
+        .abi_version = machine::game_module_abi_version,
         .struct_size = sizeof(machine::GameModuleDescriptor),
         .game_struct_size = sizeof(machine::Game),
-        .module_id = machine::kGameModuleId,
+        .module_id = machine::game_module_id,
         .module_version = BOF3_VERSION,
         .game = &bof3::GameDescriptor(),
         .is_loading_title = &bof3::IsLoadingTitle,

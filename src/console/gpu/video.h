@@ -2,19 +2,20 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace psx
 {
 
-inline constexpr std::size_t kCanonicalVramWidth = 1024U;
-inline constexpr std::size_t kCanonicalVramHeight = 512U;
-inline constexpr int kRetailViewportWidth = 320;
+inline constexpr std::size_t canonical_vram_width = 1024U;
+inline constexpr std::size_t canonical_vram_height = 512U;
+inline constexpr int retail_viewport_width = 320;
 
 struct FrameInfo
 {
     int display_x = 0;
     int display_y = 0;
-    int display_w = kRetailViewportWidth;
+    int display_w = retail_viewport_width;
     int display_h = 240;
     bool color_24bit = false;
     bool display_on = false;
@@ -54,10 +55,10 @@ struct VideoRect
 
 void ResetGpuGlobals() noexcept;
 
-class IVideo
+class Video
 {
 public:
-    virtual ~IVideo() = default;
+    virtual ~Video() = default;
 
     virtual void Reset() = 0;
     virtual void HardReset() = 0;
@@ -82,9 +83,21 @@ public:
     virtual void FlushBuffer() = 0;
 
     [[nodiscard]] virtual FrameInfo GetFrameInfo() const = 0;
+
+    virtual void Present(bool /*flush*/ = true) {}
+
+    [[nodiscard]] virtual bool NeedsQuit() const noexcept { return false; }
+
+    [[nodiscard]] virtual std::string_view RendererName() const noexcept { return {}; }
+
+    [[nodiscard]] virtual bool IsDriverVsyncActive() const noexcept { return false; }
+
+    virtual void OnSurfaceLost() {}
+
+    virtual void OnSurfaceRestored() {}
 };
 
-[[nodiscard]] IVideo* ActiveVideo() noexcept;
-IVideo* SetActiveVideo(IVideo* video) noexcept;
+[[nodiscard]] Video* ActiveVideo() noexcept;
+Video* SetActiveVideo(Video* video) noexcept;
 
 }

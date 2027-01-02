@@ -1,0 +1,23 @@
+id: ban-hungarian-interface-i
+language: cpp
+severity: error
+message: Avoid Hungarian I-prefixed interface names. Name the abstraction by its domain role.
+files:
+  - "src/**"
+  - "tests/**"
+ignores:
+  - "third_party/**"
+  - "src/console/psyq/**"
+  - "src/platform/android/disc_import_abi.h"
+rule:
+  any:
+    - kind: class_specifier
+      has:
+        field: name
+        kind: type_identifier
+        regex: "^I[A-Z]"
+    - kind: struct_specifier
+      has:
+        field: name
+        kind: type_identifier
+        regex: "^I[A-Z]"

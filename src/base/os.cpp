@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
-#include <string_view>
 
 #if defined(_WIN32)
   #ifndef WIN32_LEAN_AND_MEAN
@@ -20,10 +19,13 @@
 // clang-format on
 #elif defined(__linux__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) || \
     defined(__DragonFly__)
+  #include <elf.h>
   #include <link.h>
 #elif defined(__APPLE__) && defined(__MACH__)
   #include <mach-o/dyld.h>
   #include <mach-o/loader.h>
+
+  #include <string_view>
 #endif
 
 namespace core
@@ -79,6 +81,48 @@ int FindModuleCallback(dl_phdr_info* info, [[maybe_unused]] std::size_t size, vo
     }
     return out->target_address == 0U ? 1 : 0;
 }
+#elif defined(__APPLE__) && defined(__MACH__)
+  #if defined(__LP64__)
+using MachHeader = mach_header_64;
+using SegmentCommand = segment_command_64;
+constexpr std::uint32_t mach_magic = MH_MAGIC_64;
+constexpr std::uint32_t lc_segment = LC_SEGMENT_64;
+  #else
+using MachHeader = mach_header;
+using SegmentCommand = segment_command;
+constexpr std::uint32_t mach_magic = MH_MAGIC;
+constexpr std::uint32_t lc_segment = LC_SEGMENT;
+  #endif
+
+ProcessImageRange ScanMachOImage(const MachHeader* header, std::uintptr_t slide,
+                                 const void* address) noexcept
+{
+    const auto target = reinterpret_cast<std::uintptr_t>(address);
+    const auto* cmd = reinterpret_cast<const load_command*>(header + 1);
+    std::uintptr_t min_addr = std::numeric_limits<std::uintptr_t>::max();
+    std::uintptr_t max_addr = 0U;
+    bool contains_target = address == nullptr;
+    for (std::uint32_t i = 0U; i < header->ncmds; ++i)
+    {
+        if (cmd->cmd == lc_segment)
+        {
+            const auto* seg = reinterpret_cast<const SegmentCommand*>(cmd);
+            if (seg->vmsize > 0U && std::string_view(seg->segname) != "__PAGEZERO")
+            {
+                const auto seg_begin = slide + static_cast<std::uintptr_t>(seg->vmaddr);
+                const auto seg_end = seg_begin + static_cast<std::uintptr_t>(seg->vmsize);
+                min_addr = std::min(min_addr, seg_begin);
+                max_addr = std::max(max_addr, seg_end);
+                contains_target = contains_target || (target >= seg_begin && target < seg_end);
+            }
+        }
+        cmd = reinterpret_cast<const load_command*>(reinterpret_cast<const std::uint8_t*>(cmd) +
+                                                    cmd->cmdsize);
+    }
+    return (contains_target && min_addr < max_addr)
+               ? ProcessImageRange{.begin = min_addr, .end = max_addr}
+               : ProcessImageRange{};
+}
 #endif
 
 ProcessImageRange ComputeImageRange(const void* address) noexcept
@@ -111,19 +155,7 @@ ProcessImageRange ComputeImageRange(const void* address) noexcept
         return {.begin = base, .end = base + static_cast<std::uintptr_t>(mod.SizeOfImage)};
     }
 #elif defined(__APPLE__) && defined(__MACH__)
-  #if defined(__LP64__)
-    using MachHeader = mach_header_64;
-    using SegmentCommand = segment_command_64;
-    constexpr std::uint32_t kMachMagic = MH_MAGIC_64;
-    constexpr std::uint32_t kLcSegment = LC_SEGMENT_64;
-  #else
-    using MachHeader = mach_header;
-    using SegmentCommand = segment_command;
-    constexpr std::uint32_t kMachMagic = MH_MAGIC;
-    constexpr std::uint32_t kLcSegment = LC_SEGMENT;
-  #endif
     const std::uint32_t count = _dyld_image_count();
-    const auto target = reinterpret_cast<std::uintptr_t>(address);
     for (std::uint32_t idx = 0U; idx < count; ++idx)
     {
         if (address == nullptr && idx > 0U)
@@ -131,38 +163,15 @@ ProcessImageRange ComputeImageRange(const void* address) noexcept
             break;
         }
         const auto* header = reinterpret_cast<const MachHeader*>(_dyld_get_image_header(idx));
-        if (header == nullptr || header->magic != kMachMagic)
+        if (header == nullptr || header->magic != mach_magic)
         {
             continue;
         }
         const auto slide = static_cast<std::uintptr_t>(_dyld_get_image_vmaddr_slide(idx));
-        const auto* cmd = reinterpret_cast<const load_command*>(header + 1);
-        std::uintptr_t min_addr = std::numeric_limits<std::uintptr_t>::max();
-        std::uintptr_t max_addr = 0U;
-        bool contains_target = address == nullptr;
-        for (std::uint32_t i = 0U; i < header->ncmds; ++i)
+        if (const ProcessImageRange range = ScanMachOImage(header, slide, address);
+            range.begin < range.end)
         {
-            if (cmd->cmd == kLcSegment)
-            {
-                const auto* seg = reinterpret_cast<const SegmentCommand*>(cmd);
-                if (seg->vmsize > 0U && std::string_view(seg->segname) != "__PAGEZERO")
-                {
-                    const auto seg_begin = slide + static_cast<std::uintptr_t>(seg->vmaddr);
-                    const auto seg_end = seg_begin + static_cast<std::uintptr_t>(seg->vmsize);
-                    min_addr = std::min(min_addr, seg_begin);
-                    max_addr = std::max(max_addr, seg_end);
-                    if (target >= seg_begin && target < seg_end)
-                    {
-                        contains_target = true;
-                    }
-                }
-            }
-            cmd = reinterpret_cast<const load_command*>(reinterpret_cast<const std::uint8_t*>(cmd) +
-                                                        cmd->cmdsize);
-        }
-        if (contains_target && min_addr < max_addr)
-        {
-            return {.begin = min_addr, .end = max_addr};
+            return range;
         }
     }
 #else
@@ -184,8 +193,8 @@ ProcessImageRange ComputeMainExecutableImageRange() noexcept
 
 ProcessImageRange MainExecutableImageRange() noexcept
 {
-    static const ProcessImageRange s_range = ComputeMainExecutableImageRange();
-    return s_range;
+    static const ProcessImageRange range = ComputeMainExecutableImageRange();
+    return range;
 }
 
 ProcessImageRange ImageRangeForAddress(const void* address) noexcept

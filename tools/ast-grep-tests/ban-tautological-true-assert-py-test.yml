@@ -1,0 +1,5 @@
+id: ban-tautological-true-assert-py
+valid:
+  - "assert x == 1"
+invalid:
+  - "assert True"

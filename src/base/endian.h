@@ -14,12 +14,12 @@ template <std::unsigned_integral T, bool BigEndian>
 {
     if consteval
     {
-        constexpr unsigned kBitsPerByte = 8U;
+        constexpr unsigned bits_per_byte = 8U;
         T value = 0;
         for (std::size_t i = 0; i < sizeof(T); ++i)
         {
             const unsigned shift =
-                static_cast<unsigned>((BigEndian ? (sizeof(T) - 1 - i) : i) * kBitsPerByte);
+                static_cast<unsigned>((BigEndian ? (sizeof(T) - 1 - i) : i) * bits_per_byte);
             value = static_cast<T>(value | (static_cast<T>(bytes[i]) << shift));
         }
         return value;
@@ -41,13 +41,13 @@ constexpr void WriteInt(std::uint8_t* out, T value) noexcept
 {
     if consteval
     {
-        constexpr unsigned kBitsPerByte = 8U;
-        constexpr T kByteMask = 0xFFU;
+        constexpr unsigned bits_per_byte = 8U;
+        constexpr T byte_mask = 0xFFU;
         for (std::size_t i = 0; i < sizeof(T); ++i)
         {
             const unsigned shift =
-                static_cast<unsigned>((BigEndian ? (sizeof(T) - 1 - i) : i) * kBitsPerByte);
-            out[i] = static_cast<std::uint8_t>((value >> shift) & kByteMask);
+                static_cast<unsigned>((BigEndian ? (sizeof(T) - 1 - i) : i) * bits_per_byte);
+            out[i] = static_cast<std::uint8_t>((value >> shift) & byte_mask);
         }
     }
     else

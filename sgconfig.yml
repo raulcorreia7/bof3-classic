@@ -1,4 +1,7 @@
-ruleDirs: []
+ruleDirs:
+  - tools/ast-grep-rules
+testConfigs:
+  - testDir: tools/ast-grep-tests
 languageGlobs:
   Cpp:
     - "src/**/*.h"

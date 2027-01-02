@@ -36,8 +36,8 @@ extern "C"
 
 namespace
 {
-constexpr short kVoiceCount = 24;
-constexpr int kMatrixDim = 3;
+constexpr short voice_count = 24;
+constexpr int matrix_dim = 3;
 }
 
 namespace psx
@@ -54,7 +54,7 @@ void SetPalVideoMode(bool pal)
 
 void SetPadBuffer(int port, std::span<const char> buffer)
 {
-    static_assert(kPadBufferSize == static_cast<std::size_t>(PSYZ_PAD_BUF_LEN));
+    static_assert(pad_buffer_size == static_cast<std::size_t>(PSYZ_PAD_BUF_LEN));
     PsxBackend_PadsSet(port, buffer.data(), static_cast<int>(buffer.size()));
 }
 
@@ -85,15 +85,15 @@ extern "C"
         {
             return;
         }
-        constexpr std::array<core::LogLevel, 3> kLevels = {
+        constexpr std::array<core::LogLevel, 3> levels = {
             core::LogLevel::Info,
             core::LogLevel::Warn,
             core::LogLevel::Error,
         };
         const core::LogLevel mapped =
-            (level - 1U) < kLevels.size() ? kLevels[level - 1U] : core::LogLevel::Error;
-        constexpr std::size_t kLogBufSize = 1024U;
-        std::array<char, kLogBufSize> buf{};
+            (level - 1U) < levels.size() ? levels[level - 1U] : core::LogLevel::Error;
+        constexpr std::size_t log_buf_size = 1024U;
+        std::array<char, log_buf_size> buf{};
         va_list args;
         va_start(args, fmt);
         const int n = std::vsnprintf(buf.data(), buf.size(), fmt, args);
@@ -111,7 +111,7 @@ extern "C"
     MATRIX* MulMatrix2(MATRIX* m0, MATRIX* m1)
     {
         SetRotMatrix(m0);
-        for (int j = 0; j < kMatrixDim; ++j)
+        for (int j = 0; j < matrix_dim; ++j)
         {
             SVECTOR column = {m1->m[0][j], m1->m[1][j], m1->m[2][j], 0};
             PsxBackend_GteLdv0(&column);
@@ -168,7 +168,7 @@ extern "C"
     short SsUtAutoVol(short voice, short start_vol, short end_vol, short delta_time)
     {
         _autovol = SetAutoVol;
-        if (voice < 0 || voice >= kVoiceCount)
+        if (voice < 0 || voice >= voice_count)
         {
             return -1;
         }

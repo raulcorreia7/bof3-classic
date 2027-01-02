@@ -147,7 +147,8 @@ check-fast: ## Fast local checks for formatting, Python, shaders, Android and Ri
 	(if command -v ripwire >/dev/null 2>&1; then \
 		ripwire . --arch=arch_rules.txt && ripwire . --quality-delta$(if $(RIPWIRE_BASE),=$(RIPWIRE_BASE)..HEAD); \
 	else echo "Ripwire unavailable. Skipping architecture and quality checks." >&2; fi) & p4=$$!; \
-	rc=0; wait $$p1 || rc=1; wait $$p2 || rc=1; wait $$p3 || rc=1; wait $$p4 || rc=1; exit $$rc
+	(if command -v ast-grep >/dev/null 2>&1; then ast-grep scan; fi) & p5=$$!; \
+	rc=0; wait $$p1 || rc=1; wait $$p2 || rc=1; wait $$p3 || rc=1; wait $$p4 || rc=1; wait $$p5 || rc=1; exit $$rc
 
 preflight: ## Fast local CI-parity check (check-fast + linux-dev build/test + changed clang-tidy).
 	@$(MAKE) --no-print-directory check-fast

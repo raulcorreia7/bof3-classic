@@ -18,27 +18,27 @@ namespace machine
 {
 namespace
 {
-const OverlayRegistry* s_active_registry = nullptr;
+const OverlayRegistry* active_registry = nullptr;
 }
 
 OverlayRegistry::OverlayRegistry(std::span<const ProgramImage> images)
-    : m_images(images.begin(), images.end()), m_prev_active(s_active_registry)
+    : images_(images.begin(), images.end()), prev_active_(active_registry)
 {
-    s_active_registry = this;
-    m_installed.reserve(m_images.size());
+    active_registry = this;
+    installed_.reserve(images_.size());
 }
 
 OverlayRegistry::~OverlayRegistry()
 {
-    if (s_active_registry == this)
+    if (active_registry == this)
     {
-        s_active_registry = m_prev_active;
+        active_registry = prev_active_;
     }
 }
 
 const OverlayRegistry* OverlayRegistry::Active() noexcept
 {
-    return s_active_registry;
+    return active_registry;
 }
 
 std::string FormatUnboundCall(const OverlayRegistry* registry, std::uint32_t address,
@@ -67,13 +67,13 @@ std::string FormatUnboundCall(const OverlayRegistry* registry, std::uint32_t add
 
 std::optional<std::uint32_t> OverlayRegistry::ImageIndex(const ProgramImage& image) const
 {
-    if (m_images.empty())
+    if (images_.empty())
     {
         return std::nullopt;
     }
-    const ProgramImage* base = m_images.data();
+    const ProgramImage* base = images_.data();
     const ProgramImage* target = &image;
-    if (target < base || target >= base + m_images.size())
+    if (target < base || target >= base + images_.size())
     {
         return std::nullopt;
     }
@@ -106,22 +106,22 @@ const ProgramImage* OverlayRegistry::Named(const char* name) const
 
 void OverlayRegistry::Activate(const ProgramImage& image, bool reset_mutable)
 {
-    if (std::ranges::find(m_installed, &image) != m_installed.end())
+    if (std::ranges::find(installed_, &image) != installed_.end())
     {
         return;
     }
-    if (const auto idx = ImageIndex(image); idx.has_value() && m_slot_hooks.on_activate != nullptr)
+    if (const auto idx = ImageIndex(image); idx.has_value() && slot_hooks_.on_activate != nullptr)
     {
-        m_slot_hooks.on_activate(*idx, reset_mutable);
+        slot_hooks_.on_activate(*idx, reset_mutable);
     }
-    m_installed.push_back(&image);
+    installed_.push_back(&image);
 }
 
 void OverlayRegistry::ForgetOverlapping(std::uint32_t begin, std::uint32_t end)
 {
-    for (std::size_t i = m_installed.size(); i > 0U; --i)
+    for (std::size_t i = installed_.size(); i > 0U; --i)
     {
-        const ProgramImage* const image = m_installed[i - 1U];
+        const ProgramImage* const image = installed_[i - 1U];
         if (image->is_resident)
         {
             continue;
@@ -135,14 +135,14 @@ void OverlayRegistry::ForgetOverlapping(std::uint32_t begin, std::uint32_t end)
 
 void OverlayRegistry::Forget(const ProgramImage& image)
 {
-    if (m_slot_hooks.on_forget != nullptr)
+    if (slot_hooks_.on_forget != nullptr)
     {
         if (const auto idx = ImageIndex(image); idx.has_value())
         {
-            m_slot_hooks.on_forget(*idx);
+            slot_hooks_.on_forget(*idx);
         }
     }
-    std::erase(m_installed, &image);
+    std::erase(installed_, &image);
 }
 
 }

@@ -11,12 +11,12 @@ namespace psx
 class EventKernel
 {
 public:
-    static constexpr std::size_t kEventCount = 16U;
-    static constexpr std::size_t kCounterCount = 3U;
-    static constexpr std::size_t kDmaChCount = 7U;
-    static constexpr std::size_t kPendingCap = 32U;
-    static constexpr int kIrqCount = 11;
-    static constexpr std::size_t kPadPortCount = 2U;
+    static constexpr std::size_t event_count = 16U;
+    static constexpr std::size_t counter_count = 3U;
+    static constexpr std::size_t dma_ch_count = 7U;
+    static constexpr std::size_t pending_cap = 32U;
+    static constexpr int irq_count = 11;
+    static constexpr std::size_t pad_port_count = 2U;
 
     using EventHandlerFn = std::int32_t (*)();
     using CallbackFn = void (*)();
@@ -24,16 +24,16 @@ public:
 
     EventKernel() = default;
 
-    void SetVideoModeSource(VideoModeFn video_mode) noexcept { m_video_mode = video_mode; }
+    void SetVideoModeSource(VideoModeFn video_mode) noexcept { video_mode_ = video_mode; }
 
     void Reset();
     void ResetVSyncState();
 
-    [[nodiscard]] std::uint64_t VSyncCount() const noexcept { return m_vsync_count; }
+    [[nodiscard]] std::uint64_t VSyncCount() const noexcept { return vsync_count_; }
 
-    [[nodiscard]] int PendingVBlanks() const noexcept { return m_pending_vblanks; }
+    [[nodiscard]] int PendingVBlanks() const noexcept { return pending_vblanks_; }
 
-    void SetPendingVBlanks(int pending) noexcept { m_pending_vblanks = pending; }
+    void SetPendingVBlanks(int pending) noexcept { pending_vblanks_ = pending; }
 
     void ConsumeOneVBlank() noexcept;
     void NoteGpuCycles(std::uint32_t cycles) noexcept;
@@ -43,12 +43,12 @@ public:
 
     [[nodiscard]] char* PadBuffer(std::size_t port) const noexcept
     {
-        return port < kPadPortCount ? m_pad_buffers[port] : nullptr;
+        return port < pad_port_count ? pad_buffers_[port] : nullptr;
     }
 
     [[nodiscard]] int PadBufferLen(std::size_t port) const noexcept
     {
-        return port < kPadPortCount ? m_pad_lens[port] : 0;
+        return port < pad_port_count ? pad_lens_[port] : 0;
     }
 
     void DmaComplete(int channel);
@@ -57,7 +57,7 @@ public:
     void Poll();
     void VBlank();
 
-    void EnterCriticalSection() noexcept { m_in_critical_section = true; }
+    void EnterCriticalSection() noexcept { in_critical_section_ = true; }
 
     void ExitCriticalSection();
 
@@ -80,11 +80,11 @@ public:
     int StopCallback();
     int RestartCallback();
 
-    void SetRandSeed(std::uint32_t seed) noexcept { m_rand_seed = seed; }
+    void SetRandSeed(std::uint32_t seed) noexcept { rand_seed_ = seed; }
 
     int NextRand() noexcept;
 
-    [[nodiscard]] int CheckCallback() const noexcept { return m_in_interrupt ? 1 : 0; }
+    [[nodiscard]] int CheckCallback() const noexcept { return in_interrupt_ ? 1 : 0; }
 
     [[nodiscard]] bool IsPal() const noexcept;
 
@@ -125,32 +125,32 @@ private:
     void ServiceSingleTimer(std::size_t idx, std::uint32_t now);
     void ServiceTimers();
 
-    std::array<EventSlot, kEventCount> m_events{};
-    std::array<RootCounter, kCounterCount> m_counters{};
-    std::array<PendingEvent, kPendingCap> m_pending{};
-    std::size_t m_pending_len = 0;
-    CallbackFn m_vsync_callback = nullptr;
-    std::array<CallbackFn, kIrqCount> m_irq_callbacks{};
-    std::array<CallbackFn, kDmaChCount> m_dma_callbacks{};
-    bool m_default_vsync_dispatch = true;
-    unsigned m_irq_mask = 1U;
-    unsigned m_irq_latched = 0;
-    unsigned m_irq_saved_mask = 0;
-    unsigned m_dma_pending = 0;
-    bool m_callbacks_running = true;
-    bool m_in_critical_section = false;
-    bool m_in_interrupt = false;
-    bool m_any_timer_active = false;
+    std::array<EventSlot, event_count> events_{};
+    std::array<RootCounter, counter_count> counters_{};
+    std::array<PendingEvent, pending_cap> pending_{};
+    std::size_t pending_len_ = 0;
+    CallbackFn vsync_callback_ = nullptr;
+    std::array<CallbackFn, irq_count> irq_callbacks_{};
+    std::array<CallbackFn, dma_ch_count> dma_callbacks_{};
+    bool default_vsync_dispatch_ = true;
+    unsigned irq_mask_ = 1U;
+    unsigned irq_latched_ = 0;
+    unsigned irq_saved_mask_ = 0;
+    unsigned dma_pending_ = 0;
+    bool callbacks_running_ = true;
+    bool in_critical_section_ = false;
+    bool in_interrupt_ = false;
+    bool any_timer_active_ = false;
 
-    std::uint64_t m_vsync_count = 0;
-    std::uint64_t m_gpu_cycles_in_vblank = 0;
-    int m_pending_vblanks = 0;
-    int m_hblank_queries = 0;
-    std::array<char*, kPadPortCount> m_pad_buffers{};
-    std::array<int, kPadPortCount> m_pad_lens{};
-    std::uint32_t m_rand_seed = 0U;
+    std::uint64_t vsync_count_ = 0;
+    std::uint64_t gpu_cycles_in_vblank_ = 0;
+    int pending_vblanks_ = 0;
+    int hblank_queries_ = 0;
+    std::array<char*, pad_port_count> pad_buffers_{};
+    std::array<int, pad_port_count> pad_lens_{};
+    std::uint32_t rand_seed_ = 0U;
 
-    VideoModeFn m_video_mode = nullptr;
+    VideoModeFn video_mode_ = nullptr;
 };
 
 void ResetVSyncState();
@@ -166,16 +166,16 @@ void RefreshPadBuffers();
 
 void RunKernelVBlank();
 
-inline constexpr std::size_t kPadBufferSize = 34;
+inline constexpr std::size_t pad_buffer_size = 34;
 
-inline constexpr std::uint64_t kNtscRateNum = 53'693'175ULL;
-inline constexpr std::uint64_t kNtscRateDen = 263ULL * 3413ULL;
-inline constexpr std::uint64_t kPalRateNum = 53'203'425ULL;
-inline constexpr std::uint64_t kPalRateDen = 314ULL * 3406ULL;
-inline constexpr std::int64_t kNtscPeriodNs = static_cast<std::int64_t>(
-    ((1'000'000'000ULL * kNtscRateDen) + (kNtscRateNum / 2ULL)) / kNtscRateNum);
-inline constexpr std::int64_t kPalPeriodNs = static_cast<std::int64_t>(
-    ((1'000'000'000ULL * kPalRateDen) + (kPalRateNum / 2ULL)) / kPalRateNum);
+inline constexpr std::uint64_t ntsc_rate_num = 53'693'175ULL;
+inline constexpr std::uint64_t ntsc_rate_den = 263ULL * 3413ULL;
+inline constexpr std::uint64_t pal_rate_num = 53'203'425ULL;
+inline constexpr std::uint64_t pal_rate_den = 314ULL * 3406ULL;
+inline constexpr std::int64_t ntsc_period_ns = static_cast<std::int64_t>(
+    ((1'000'000'000ULL * ntsc_rate_den) + (ntsc_rate_num / 2ULL)) / ntsc_rate_num);
+inline constexpr std::int64_t pal_period_ns = static_cast<std::int64_t>(
+    ((1'000'000'000ULL * pal_rate_den) + (pal_rate_num / 2ULL)) / pal_rate_num);
 
 [[nodiscard]] bool IsPalVideoMode();
 void SetPadBuffer(int port, std::span<const char> buffer);

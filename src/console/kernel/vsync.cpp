@@ -25,12 +25,12 @@ namespace psx
 {
 namespace
 {
-constexpr std::uint32_t kEventSlotMask = 0xFFFFU;
-constexpr std::uint32_t kSystemClockHz = 33868800U;
-constexpr int kIrqVBlank = 0;
-constexpr int kIrqDma = 3;
-constexpr int kIrqRCnt0 = 4;
-constexpr int kIrqRCnt2 = 6;
+constexpr std::uint32_t event_slot_mask = 0xFFFFU;
+constexpr std::uint32_t system_clock_hz = 33868800U;
+constexpr int irq_v_blank = 0;
+constexpr int irq_dma = 3;
+constexpr int irq_r_cnt0 = 4;
+constexpr int irq_r_cnt2 = 6;
 
 bool ConsumeAlready(auto* ev) noexcept
 {
@@ -52,50 +52,50 @@ void ArmCounter(auto& c, std::uint32_t now_us) noexcept
 
 int EventKernel::NextRand() noexcept
 {
-    m_rand_seed = (m_rand_seed * 1103515245U) + 12345U;
-    return static_cast<int>((m_rand_seed >> 16U) & 0x7FFFU);
+    rand_seed_ = (rand_seed_ * 1103515245U) + 12345U;
+    return static_cast<int>((rand_seed_ >> 16U) & 0x7FFFU);
 }
 
 bool EventKernel::IsPal() const noexcept
 {
-    return m_video_mode != nullptr && m_video_mode() == MODE_PAL;
+    return video_mode_ != nullptr && video_mode_() == MODE_PAL;
 }
 
 std::uint32_t EventKernel::NowUs() const
 {
-    const auto period_ns = static_cast<std::uint64_t>(IsPal() ? kPalPeriodNs : kNtscPeriodNs);
-    return static_cast<std::uint32_t>((m_vsync_count * period_ns) / 1'000ULL);
+    const auto period_ns = static_cast<std::uint64_t>(IsPal() ? pal_period_ns : ntsc_period_ns);
+    return static_cast<std::uint32_t>((vsync_count_ * period_ns) / 1'000ULL);
 }
 
 void EventKernel::Reset()
 {
-    const VideoModeFn saved_video = m_video_mode;
+    const VideoModeFn saved_video = video_mode_;
     *this = EventKernel{};
-    m_video_mode = saved_video;
+    video_mode_ = saved_video;
 }
 
 void EventKernel::ResetVSyncState()
 {
-    m_vsync_count = 0;
-    m_gpu_cycles_in_vblank = 0;
-    m_pending_vblanks = 0;
-    m_hblank_queries = 0;
+    vsync_count_ = 0;
+    gpu_cycles_in_vblank_ = 0;
+    pending_vblanks_ = 0;
+    hblank_queries_ = 0;
 }
 
 void EventKernel::ConsumeOneVBlank() noexcept
 {
-    ++m_vsync_count;
-    m_gpu_cycles_in_vblank = 0;
-    m_hblank_queries = 0;
-    if (m_pending_vblanks > 0)
+    ++vsync_count_;
+    gpu_cycles_in_vblank_ = 0;
+    hblank_queries_ = 0;
+    if (pending_vblanks_ > 0)
     {
-        --m_pending_vblanks;
+        --pending_vblanks_;
     }
 }
 
 void EventKernel::NoteGpuCycles(std::uint32_t cycles) noexcept
 {
-    m_gpu_cycles_in_vblank += cycles;
+    gpu_cycles_in_vblank_ += cycles;
 }
 
 int EventKernel::SyntheticHBlank() noexcept
@@ -103,22 +103,22 @@ int EventKernel::SyntheticHBlank() noexcept
     const bool pal = IsPal();
     const std::uint64_t per_line = pal ? 3406ULL : 3413ULL;
     const int max_line = pal ? 313 : 262;
-    const int poll_line = std::min(0x20 + (m_hblank_queries++ * 0x10), 0xC0);
-    const std::uint64_t gpu_lines = std::min<std::uint64_t>(m_gpu_cycles_in_vblank / per_line,
+    const int poll_line = std::min(0x20 + (hblank_queries_++ * 0x10), 0xC0);
+    const std::uint64_t gpu_lines = std::min<std::uint64_t>(gpu_cycles_in_vblank_ / per_line,
                                                             static_cast<std::uint64_t>(max_line));
     return std::min(poll_line + static_cast<int>(gpu_lines), max_line);
 }
 
 void EventKernel::SetPadBuffers(char* buf_a, int len_a, char* buf_b, int len_b) noexcept
 {
-    m_pad_buffers = {buf_a, buf_b};
-    m_pad_lens = {len_a, len_b};
+    pad_buffers_ = {buf_a, buf_b};
+    pad_lens_ = {len_a, len_b};
 }
 
 EventKernel::EventSlot* EventKernel::EventAt(std::int32_t event)
 {
-    const auto slot = static_cast<std::size_t>(static_cast<std::uint32_t>(event) & kEventSlotMask);
-    return slot < kEventCount ? &m_events[slot] : nullptr;
+    const auto slot = static_cast<std::size_t>(static_cast<std::uint32_t>(event) & event_slot_mask);
+    return slot < event_count ? &events_[slot] : nullptr;
 }
 
 std::int32_t EventKernel::SetEventStatus(std::int32_t event, std::int32_t status)
@@ -137,7 +137,7 @@ std::int32_t EventKernel::SetEventStatus(std::int32_t event, std::int32_t status
 
 void EventKernel::DeliverNow(std::uint32_t desc, std::uint32_t spec)
 {
-    for (EventSlot& ev : m_events)
+    for (EventSlot& ev : events_)
     {
         if (ev.status != EvStACTIVE || ev.desc != desc || ev.spec != spec)
         {
@@ -156,35 +156,35 @@ void EventKernel::DeliverNow(std::uint32_t desc, std::uint32_t spec)
 
 void EventKernel::DispatchDmaCallbacks()
 {
-    const unsigned completed = std::exchange(m_dma_pending, 0U);
-    for (std::size_t i = 0; i < kDmaChCount; ++i)
+    const unsigned completed = std::exchange(dma_pending_, 0U);
+    for (std::size_t i = 0; i < dma_ch_count; ++i)
     {
-        if (((completed & (1U << i)) != 0U) && m_dma_callbacks[i] != nullptr)
+        if (((completed & (1U << i)) != 0U) && dma_callbacks_[i] != nullptr)
         {
-            m_dma_callbacks[i]();
+            dma_callbacks_[i]();
         }
     }
 }
 
 void EventKernel::ServiceLine(int line)
 {
-    m_irq_latched &= ~(1U << static_cast<unsigned>(line));
-    if (line == kIrqVBlank)
+    irq_latched_ &= ~(1U << static_cast<unsigned>(line));
+    if (line == irq_v_blank)
     {
         DeliverNow(RCntCNT3, EvSpINT);
         DeliverNow(HwVBLANK, EvSpTRAP);
     }
-    else if (line >= kIrqRCnt0 && line <= kIrqRCnt2)
+    else if (line >= irq_r_cnt0 && line <= irq_r_cnt2)
     {
-        DeliverNow(RCntCNT0 + static_cast<std::uint32_t>(line - kIrqRCnt0), EvSpINT);
+        DeliverNow(RCntCNT0 + static_cast<std::uint32_t>(line - irq_r_cnt0), EvSpINT);
     }
-    else if (line == kIrqDma)
+    else if (line == irq_dma)
     {
         DispatchDmaCallbacks();
     }
-    const CallbackFn cb = (line == kIrqVBlank && m_default_vsync_dispatch)
-                              ? m_vsync_callback
-                              : m_irq_callbacks[static_cast<std::size_t>(line)];
+    const CallbackFn cb = (line == irq_v_blank && default_vsync_dispatch_)
+                              ? vsync_callback_
+                              : irq_callbacks_[static_cast<std::size_t>(line)];
     if (cb != nullptr)
     {
         cb();
@@ -193,24 +193,24 @@ void EventKernel::ServiceLine(int line)
 
 void EventKernel::ServicePending()
 {
-    if (m_in_interrupt || m_in_critical_section)
+    if (in_interrupt_ || in_critical_section_)
     {
         return;
     }
-    m_in_interrupt = true;
+    in_interrupt_ = true;
     for (;;)
     {
-        if (const unsigned ready = m_irq_latched & m_irq_mask; ready != 0U)
+        if (const unsigned ready = irq_latched_ & irq_mask_; ready != 0U)
         {
             ServiceLine(std::countr_zero(ready));
         }
-        else if (m_pending_len > 0U)
+        else if (pending_len_ > 0U)
         {
-            const PendingEvent ev = m_pending[0];
-            --m_pending_len;
-            std::move(m_pending.begin() + 1,
-                      m_pending.begin() + static_cast<std::ptrdiff_t>(m_pending_len + 1U),
-                      m_pending.begin());
+            const PendingEvent ev = pending_[0];
+            --pending_len_;
+            std::move(pending_.begin() + 1,
+                      pending_.begin() + static_cast<std::ptrdiff_t>(pending_len_ + 1U),
+                      pending_.begin());
             DeliverNow(ev.desc, ev.spec);
         }
         else
@@ -218,14 +218,14 @@ void EventKernel::ServicePending()
             break;
         }
     }
-    m_in_interrupt = false;
+    in_interrupt_ = false;
 }
 
 std::uint32_t EventKernel::CounterClock(std::size_t index, std::int32_t mode) const
 {
     if ((mode & RCntMdSC) != 0)
     {
-        return kSystemClockHz;
+        return system_clock_hz;
     }
     if (index == 0U)
     {
@@ -235,17 +235,17 @@ std::uint32_t EventKernel::CounterClock(std::size_t index, std::int32_t mode) co
     {
         return IsPal() ? 15625U : 15734U;
     }
-    return kSystemClockHz / 8U;
+    return system_clock_hz / 8U;
 }
 
 void EventKernel::ServiceSingleTimer(std::size_t idx, std::uint32_t now)
 {
-    RootCounter& c = m_counters[idx];
+    RootCounter& c = counters_[idx];
     if (c.period_us == 0U || !c.irq)
     {
         return;
     }
-    const int line = kIrqRCnt0 + static_cast<int>(idx);
+    const int line = irq_r_cnt0 + static_cast<int>(idx);
     const unsigned bit = 1U << static_cast<unsigned>(line);
     if (static_cast<std::int32_t>(now - c.next_us) > 200000)
     {
@@ -260,77 +260,77 @@ void EventKernel::ServiceSingleTimer(std::size_t idx, std::uint32_t now)
             c.frac_acc -= c.clock_hz;
             ++c.next_us;
         }
-        if ((m_irq_mask & bit) != 0U)
+        if ((irq_mask_ & bit) != 0U)
         {
             ServiceLine(line);
         }
         else
         {
-            m_irq_latched |= bit;
+            irq_latched_ |= bit;
         }
     }
 }
 
 void EventKernel::ServiceTimers()
 {
-    if (!m_any_timer_active || m_in_interrupt || m_in_critical_section)
+    if (!any_timer_active_ || in_interrupt_ || in_critical_section_)
     {
         return;
     }
     const std::uint32_t now = NowUs();
-    m_in_interrupt = true;
-    for (std::size_t i = 0; i < kCounterCount; ++i)
+    in_interrupt_ = true;
+    for (std::size_t i = 0; i < counter_count; ++i)
     {
         ServiceSingleTimer(i, now);
     }
-    m_in_interrupt = false;
+    in_interrupt_ = false;
     ServicePending();
 }
 
 void EventKernel::DmaComplete(int channel)
 {
-    if (channel < 0 || std::cmp_greater_equal(channel, kDmaChCount))
+    if (channel < 0 || std::cmp_greater_equal(channel, dma_ch_count))
     {
         return;
     }
-    if (m_dma_callbacks[static_cast<std::size_t>(channel)] != nullptr)
+    if (dma_callbacks_[static_cast<std::size_t>(channel)] != nullptr)
     {
-        m_dma_pending |= 1U << static_cast<unsigned>(channel);
-        m_irq_latched |= 1U << kIrqDma;
+        dma_pending_ |= 1U << static_cast<unsigned>(channel);
+        irq_latched_ |= 1U << irq_dma;
         ServicePending();
     }
 }
 
 void* EventKernel::DmaCallback(int channel, CallbackFn callback)
 {
-    if (channel < 0 || std::cmp_greater_equal(channel, kDmaChCount))
+    if (channel < 0 || std::cmp_greater_equal(channel, dma_ch_count))
     {
         return nullptr;
     }
     const CallbackFn prev =
-        std::exchange(m_dma_callbacks[static_cast<std::size_t>(channel)], callback);
+        std::exchange(dma_callbacks_[static_cast<std::size_t>(channel)], callback);
     if (callback == nullptr)
     {
-        m_dma_pending &= ~(1U << static_cast<unsigned>(channel));
-        if (m_dma_pending == 0U)
+        dma_pending_ &= ~(1U << static_cast<unsigned>(channel));
+        if (dma_pending_ == 0U)
         {
-            m_irq_latched &= ~(1U << kIrqDma);
+            irq_latched_ &= ~(1U << irq_dma);
         }
     }
     const bool any_dma =
-        std::ranges::any_of(m_dma_callbacks, [](CallbackFn fn) { return fn != nullptr; });
-    unsigned& mask = m_callbacks_running ? m_irq_mask : m_irq_saved_mask;
-    mask = (any_dma || m_irq_callbacks[kIrqDma] != nullptr) ? (mask | (1U << kIrqDma))
-                                                            : (mask & ~(1U << kIrqDma));
+        std::ranges::any_of(dma_callbacks_, [](CallbackFn fn) { return fn != nullptr; });
+    unsigned& mask = callbacks_running_ ? irq_mask_ : irq_saved_mask_;
+    mask = (any_dma || irq_callbacks_[irq_dma] != nullptr) ? (mask | (1U << irq_dma))
+                                                           : (mask & ~(1U << irq_dma));
     ServicePending();
     return reinterpret_cast<void*>(prev);
 }
 
 void EventKernel::Raise(std::uint32_t desc, std::uint32_t spec)
 {
-    if (m_pending_len < kPendingCap)
+    if (pending_len_ < pending_cap)
     {
-        m_pending[m_pending_len++] = PendingEvent{.desc = desc, .spec = spec};
+        pending_[pending_len_++] = PendingEvent{.desc = desc, .spec = spec};
     }
     ServicePending();
 }
@@ -343,28 +343,28 @@ void EventKernel::Poll()
 void EventKernel::VBlank()
 {
     ServiceTimers();
-    m_irq_latched |= 1U << kIrqVBlank;
+    irq_latched_ |= 1U << irq_v_blank;
     ServicePending();
 }
 
 void EventKernel::ExitCriticalSection()
 {
-    if (!m_in_critical_section)
+    if (!in_critical_section_)
     {
         return;
     }
-    m_in_critical_section = false;
+    in_critical_section_ = false;
     ServicePending();
 }
 
 std::int32_t EventKernel::OpenEvent(std::uint32_t desc, std::uint32_t spec, std::int32_t mode,
                                     EventHandlerFn func)
 {
-    for (std::size_t i = 0; i < kEventCount; ++i)
+    for (std::size_t i = 0; i < event_count; ++i)
     {
-        if (m_events[i].status == EvStUNUSED)
+        if (events_[i].status == EvStUNUSED)
         {
-            m_events[i] = {EvStWAIT, desc, spec, mode, func};
+            events_[i] = {EvStWAIT, desc, spec, mode, func};
             return static_cast<std::int32_t>(DescEv | static_cast<std::uint32_t>(i));
         }
     }
@@ -422,7 +422,7 @@ std::int32_t EventKernel::WaitEvent(std::int32_t event)
     {
         return 0;
     }
-    const bool was_crit = m_in_critical_section;
+    const bool was_crit = in_critical_section_;
     if (was_crit)
     {
         ExitCriticalSection();
@@ -443,12 +443,12 @@ void EventKernel::DeliverEvent(std::uint32_t ev1, std::uint32_t ev2)
 
 std::int32_t EventKernel::SetRCnt(std::int32_t spec, std::uint16_t target, std::int32_t mode)
 {
-    const auto idx = static_cast<std::size_t>(static_cast<unsigned>(spec) & kEventSlotMask);
-    if (idx >= kCounterCount)
+    const auto idx = static_cast<std::size_t>(static_cast<unsigned>(spec) & event_slot_mask);
+    if (idx >= counter_count)
     {
         return 0;
     }
-    RootCounter& c = m_counters[idx];
+    RootCounter& c = counters_[idx];
     const std::uint32_t clock = CounterClock(idx, mode);
     const std::uint32_t scaled = (target != 0U ? target : 0x10000U) * 15625U;
     const std::uint32_t rem = (scaled % clock) * 64U;
@@ -462,39 +462,39 @@ std::int32_t EventKernel::SetRCnt(std::int32_t spec, std::uint16_t target, std::
     }
     c.irq = (mode & RCntMdINTR) != 0;
     ArmCounter(c, NowUs());
-    m_any_timer_active = true;
+    any_timer_active_ = true;
     return 1;
 }
 
 std::int32_t EventKernel::ResetRCnt(std::int32_t spec)
 {
-    const auto idx = static_cast<std::size_t>(static_cast<unsigned>(spec) & kEventSlotMask);
-    if (idx >= kCounterCount)
+    const auto idx = static_cast<std::size_t>(static_cast<unsigned>(spec) & event_slot_mask);
+    if (idx >= counter_count)
     {
         return 0;
     }
-    ArmCounter(m_counters[idx], NowUs());
+    ArmCounter(counters_[idx], NowUs());
     return 1;
 }
 
 std::intptr_t EventKernel::VSyncCallback(CallbackFn f)
 {
-    return reinterpret_cast<std::intptr_t>(std::exchange(m_vsync_callback, f));
+    return reinterpret_cast<std::intptr_t>(std::exchange(vsync_callback_, f));
 }
 
 void* EventKernel::InterruptCallback(int irq, CallbackFn cb)
 {
-    if (irq < 0 || irq >= kIrqCount)
+    if (irq < 0 || irq >= irq_count)
     {
         return nullptr;
     }
-    const CallbackFn prev = std::exchange(m_irq_callbacks[static_cast<std::size_t>(irq)], cb);
-    if (irq == kIrqVBlank)
+    const CallbackFn prev = std::exchange(irq_callbacks_[static_cast<std::size_t>(irq)], cb);
+    if (irq == irq_v_blank)
     {
-        m_default_vsync_dispatch = false;
+        default_vsync_dispatch_ = false;
     }
     const unsigned bit = 1U << static_cast<unsigned>(irq);
-    unsigned& mask = m_callbacks_running ? m_irq_mask : m_irq_saved_mask;
+    unsigned& mask = callbacks_running_ ? irq_mask_ : irq_saved_mask_;
     mask = cb != nullptr ? (mask | bit) : (mask & ~bit);
     ServicePending();
     return reinterpret_cast<void*>(prev);
@@ -502,43 +502,43 @@ void* EventKernel::InterruptCallback(int irq, CallbackFn cb)
 
 int EventKernel::ResetCallback()
 {
-    if (m_callbacks_running)
+    if (callbacks_running_)
     {
         return 0;
     }
-    m_irq_callbacks.fill(nullptr);
-    m_vsync_callback = nullptr;
-    m_dma_callbacks.fill(nullptr);
-    m_dma_pending = 0;
-    m_default_vsync_dispatch = true;
-    m_irq_mask = 1U << kIrqVBlank;
-    m_irq_latched = 0;
-    m_callbacks_running = true;
+    irq_callbacks_.fill(nullptr);
+    vsync_callback_ = nullptr;
+    dma_callbacks_.fill(nullptr);
+    dma_pending_ = 0;
+    default_vsync_dispatch_ = true;
+    irq_mask_ = 1U << irq_v_blank;
+    irq_latched_ = 0;
+    callbacks_running_ = true;
     return 1;
 }
 
 int EventKernel::StopCallback()
 {
-    if (!m_callbacks_running)
+    if (!callbacks_running_)
     {
         return 0;
     }
-    m_irq_saved_mask = m_irq_mask;
-    m_irq_mask = 0;
-    m_irq_latched = 0;
-    m_dma_pending = 0;
-    m_callbacks_running = false;
+    irq_saved_mask_ = irq_mask_;
+    irq_mask_ = 0;
+    irq_latched_ = 0;
+    dma_pending_ = 0;
+    callbacks_running_ = false;
     return 1;
 }
 
 int EventKernel::RestartCallback()
 {
-    if (m_callbacks_running)
+    if (callbacks_running_)
     {
         return 0;
     }
-    m_irq_mask = m_irq_saved_mask;
-    m_callbacks_running = true;
+    irq_mask_ = irq_saved_mask_;
+    callbacks_running_ = true;
     ServicePending();
     return 1;
 }
@@ -574,7 +574,7 @@ void NoteGpuCycles(std::uint32_t cycles) noexcept
 void RefreshPadBuffers()
 {
     const EventKernel& events = ActiveConsole()->events;
-    for (std::size_t port = 0; port < EventKernel::kPadPortCount; ++port)
+    for (std::size_t port = 0; port < EventKernel::pad_port_count; ++port)
     {
         char* buf = events.PadBuffer(port);
         const int len = events.PadBufferLen(port);

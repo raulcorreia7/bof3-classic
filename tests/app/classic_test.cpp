@@ -4,7 +4,7 @@
 #include "base/endian.h"
 #include "base/fs.h"
 #include "console/bus/arena.h"
-#include "console/bus/event_sink.h"
+#include "console/bus/console.h"
 #include "console/cdrom/bcd.h"
 #include "console/cdrom/cd.h"
 #include "console/cdrom/disc.h"
@@ -25,7 +25,7 @@
 #include "runtime/machine.h"
 
 #ifdef BOF3_PLATFORM_SDL
-  #include "platform/audio/audio_out.h"
+  #include "platform/audio/out.h"
   #include "platform/input/pad_input.h"
   #include "platform/sdl_platform.h"
 
@@ -34,16 +34,22 @@
   #include <SDL3/SDL_hints.h>
   #include <SDL3/SDL_init.h>
   #include <SDL3/SDL_joystick.h>
+  #include <SDL3/SDL_keycode.h>
+  #include <SDL3/SDL_scancode.h>
+  #include <SDL3/SDL_stdinc.h>
 #endif
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -58,14 +64,14 @@ namespace classic::test
 namespace
 {
 
-int g_failures = 0;
+int failures = 0;
 
 void Check(bool ok, const char* expr, const char* file, int line)
 {
     if (!ok)
     {
         std::fprintf(stderr, "%s:%d: FAILED: %s\n", file, line, expr);
-        ++g_failures;
+        ++failures;
     }
 }
 
@@ -86,21 +92,21 @@ Options ParseArgs(std::initializer_list<std::string_view> args)
     return ParseOptions(static_cast<int>(argv.size()), argv.data());
 }
 
-std::uint16_t ReadVramPixel(psx::IVideo& gpu, std::int16_t x, std::int16_t y)
+std::uint16_t ReadVramPixel(psx::Video& gpu, std::int16_t x, std::int16_t y)
 {
     std::uint32_t pair{};
     gpu.StoreImage({x, y, 1, 1}, &pair);
     return core::ReadLe16(reinterpret_cast<const std::uint8_t*>(&pair));
 }
 
-void CheckGpuBasics(psx::IVideo& gpu)
+void CheckGpuBasics(psx::Video& gpu)
 {
     gpu.HardReset();
     const auto pixel = [&gpu](std::int16_t x, std::int16_t y) { return ReadVramPixel(gpu, x, y); };
 
     // Translucent quad shared diagonal must be blended exactly once.
-    constexpr std::uint32_t kQuad[] = {0x2A0000F8, 0, 4, 0x40000, 0x40004};
-    CHECK(gpu.PushPrim(kQuad, 5) == 5);
+    constexpr std::uint32_t quad[] = {0x2A0000F8, 0, 4, 0x40000, 0x40004};
+    CHECK(gpu.PushPrim(quad, 5) == 5);
     CHECK(pixel(0, 0) == 15 && pixel(2, 2) == 15 && pixel(3, 3) == 15);
     CHECK(pixel(4, 4) == 0);
 
@@ -109,12 +115,12 @@ void CheckGpuBasics(psx::IVideo& gpu)
     gpu.ClearImage({1, 8, 1, 1}, 0, 248, 0);
     gpu.SetTexpageMode({.tex_x = 1});
     gpu.SetMask(1, 0);
-    constexpr std::uint32_t kSprite[] = {0x6D000000, 0x100010, 0x02000000};
-    CHECK(gpu.PushPrim(kSprite, 3) == 3);
+    constexpr std::uint32_t sprite[] = {0x6D000000, 0x100010, 0x02000000};
+    CHECK(gpu.PushPrim(sprite, 3) == 3);
     CHECK(pixel(16, 16) == 0x83E0);
     gpu.SetMask(0, 1);
-    constexpr std::uint32_t kPoint[] = {0x68FF0000, 0x100010};
-    CHECK(gpu.PushPrim(kPoint, 2) == 2);
+    constexpr std::uint32_t point[] = {0x68FF0000, 0x100010};
+    CHECK(gpu.PushPrim(point, 2) == 2);
     CHECK(pixel(16, 16) == 0x83E0);
 
     // MoveImage + clipping/offset.
@@ -123,9 +129,9 @@ void CheckGpuBasics(psx::IVideo& gpu)
     CHECK(pixel(17, 16) == 0x83E0);
     gpu.SetAreaEnd(3, 3);
     gpu.SetOffset(16, 16);
-    CHECK(gpu.PushPrim(kQuad, 5) == 5);
+    CHECK(gpu.PushPrim(quad, 5) == 5);
     CHECK(pixel(16, 16) == 0x83E0);
-    CHECK(gpu.PushPrim(kQuad, 3) == 3);
+    CHECK(gpu.PushPrim(quad, 3) == 3);
 }
 
 void TestPadConfig()
@@ -268,25 +274,25 @@ void TestFaithfulHardwareDefaults()
     const float ntsc_aspect = host::ConsoleDisplayAspect(256, 240, false);
     CHECK(std::fabs(ntsc_aspect - (128.0F / 105.0F)) < 1e-4F);
 
-    CHECK(psx::kSpuSampleRate == 44100U);
+    CHECK(psx::spu_sample_rate == 44100U);
 
-    CHECK(psx::kMemCardSize == std::size_t{128U} * 1024U);
-    CHECK(psx::kMemCardReadFrameVBlanks == 1 && psx::kMemCardWriteFrameVBlanks == 2);
-    CHECK(psx::kMemCardLoadFrames == 16 && psx::kMemCardFormatFrames == 37);
+    CHECK(psx::mem_card_size == std::size_t{128U} * 1024U);
+    CHECK(psx::mem_card_read_frame_v_blanks == 1 && psx::mem_card_write_frame_v_blanks == 2);
+    CHECK(psx::mem_card_load_frames == 16 && psx::mem_card_format_frames == 37);
 
 #ifdef BOF3_PLATFORM_SDL
-    CHECK(host::TouchPointToPadBit(0.05F, 0.72F) == psx::PadBit::kLeft);
-    CHECK(host::TouchPointToPadBit(0.95F, 0.72F) == psx::PadBit::kCircle);
-    CHECK(host::TouchPointToPadBit(0.85F, 0.85F) == psx::PadBit::kCross);
-    CHECK(host::TouchPointToPadBit(0.05F, 0.10F) == psx::PadBit::kL2);
-    CHECK(host::TouchPointToPadBit(1.00F, 0.10F) == psx::PadBit::kR2);
-    CHECK(host::TouchPointToPadBit(0.55F, 0.90F) == psx::PadBit::kStart);
+    CHECK(host::TouchPointToPadBit(0.05F, 0.72F) == psx::pad_bit::left);
+    CHECK(host::TouchPointToPadBit(0.95F, 0.72F) == psx::pad_bit::circle);
+    CHECK(host::TouchPointToPadBit(0.85F, 0.85F) == psx::pad_bit::cross);
+    CHECK(host::TouchPointToPadBit(0.05F, 0.10F) == psx::pad_bit::l2);
+    CHECK(host::TouchPointToPadBit(1.00F, 0.10F) == psx::pad_bit::r2);
+    CHECK(host::TouchPointToPadBit(0.55F, 0.90F) == psx::pad_bit::start);
     CHECK(host::TouchPointToPadBit(0.50F, 0.50F) == 0U);
 
     // Diagonal left-stick deflection must trigger both axes.
     CHECK(host::MapAnalogStickToDpad(0, 0) == 0U);
-    CHECK(host::MapAnalogStickToDpad(13000, 13000) == (psx::PadBit::kRight | psx::PadBit::kDown));
-    CHECK(host::MapAnalogStickToDpad(-13000, -13000) == (psx::PadBit::kLeft | psx::PadBit::kUp));
+    CHECK(host::MapAnalogStickToDpad(13000, 13000) == (psx::pad_bit::right | psx::pad_bit::down));
+    CHECK(host::MapAnalogStickToDpad(-13000, -13000) == (psx::pad_bit::left | psx::pad_bit::up));
 #endif
 }
 
@@ -363,7 +369,7 @@ void TestSpuHardwareAccuracy()
     const auto cur_vl = static_cast<std::int16_t>(spu.ReadReg(0x200U));
     CHECK(cur_vl == -16384);
 
-    // 3. SPUSTAT bit 11 tracks capture half directly from m_capture_pos.
+    // 3. SPUSTAT bit 11 tracks capture half directly from capture_pos_.
     spu.Reset(false);
     spu.Init();
     CHECK((spu.ReadReg(0x1AEU) & (1U << 11U)) == 0U);
@@ -381,23 +387,23 @@ void TestPsxRasterizerStandalone()
 
     // Horizontally flipped sprite samples tu .. tu-w+1 (never tu+1).
     raster.HardReset();
-    constexpr std::array<std::uint16_t, 6> kTexels = {0x001FU, 0x03E0U, 0x7C00U,
-                                                      0x7FFFU, 0x0010U, 0x0000U};
+    constexpr std::array<std::uint16_t, 6> texels = {0x001FU, 0x03E0U, 0x7C00U,
+                                                     0x7FFFU, 0x0010U, 0x0000U};
     std::array<std::uint32_t, 3> packed_tex{};
     for (std::size_t i = 0; i < packed_tex.size(); ++i)
     {
-        packed_tex[i] = static_cast<std::uint32_t>(kTexels[i * 2U]) |
-                        (static_cast<std::uint32_t>(kTexels[(i * 2U) + 1U]) << 16U);
+        packed_tex[i] = static_cast<std::uint32_t>(texels[i * 2U]) |
+                        (static_cast<std::uint32_t>(texels[(i * 2U) + 1U]) << 16U);
     }
     raster.LoadImage({74, 0, 6, 1}, packed_tex.data());
     raster.SetTexpageMode({.tex_x = 1, .bpp = 2, .tex_flip_x = 1});
-    constexpr std::uint32_t kFlipSprite[] = {0x65000000U, (20U << 16U) | 20U, 13U,
+    constexpr std::uint32_t flip_sprite[] = {0x65000000U, (20U << 16U) | 20U, 13U,
                                              (1U << 16U) | 4U};
-    CHECK(raster.PushPrim(kFlipSprite, 4) == 4);
-    CHECK(ReadVramPixel(raster, 20, 20) == kTexels[3]);
-    CHECK(ReadVramPixel(raster, 21, 20) == kTexels[2]);
-    CHECK(ReadVramPixel(raster, 22, 20) == kTexels[1]);
-    CHECK(ReadVramPixel(raster, 23, 20) == kTexels[0]);
+    CHECK(raster.PushPrim(flip_sprite, 4) == 4);
+    CHECK(ReadVramPixel(raster, 20, 20) == texels[3]);
+    CHECK(ReadVramPixel(raster, 21, 20) == texels[2]);
+    CHECK(ReadVramPixel(raster, 22, 20) == texels[1]);
+    CHECK(ReadVramPixel(raster, 23, 20) == texels[0]);
 
     // MoveImage downward overlapping copy must preserve upper rows.
     raster.HardReset();
@@ -432,7 +438,7 @@ void TestPsxRasterizerStandalone()
     raster.HardReset();
     raster.ClearImage({1023, 511, 1, 1}, 248, 0, 0);
     CHECK(ReadVramPixel(raster, 1023, 511) != 0U);
-    psx::IVideo* const prev_video = psx::SetActiveVideo(&raster);
+    psx::Video* const prev_video = psx::SetActiveVideo(&raster);
     RECT full_vram{0, 0, 1024, 512};
     CHECK(ClearImage(&full_vram, 0, 0, 0) == 0);
     psx::SetActiveVideo(prev_video);
@@ -471,27 +477,82 @@ void TestPsxRasterizerStandalone()
     CHECK(xrgb[0] != 0U);
 }
 
-class CTestGenericPort final : public host::IGenericPort
+void TestPsxScanoutBitExact()
+{
+    host::PsxRasterizer raster;
+    raster.HardReset();
+    std::array<std::uint16_t, 1024> row16{};
+    for (std::size_t i = 0U; i < row16.size(); ++i)
+    {
+        row16[i] = static_cast<std::uint16_t>((i * 257U + 0x1357U) & 0xFFFFU);
+    }
+    std::array<std::uint32_t, 512> packed{};
+    std::memcpy(packed.data(), row16.data(), sizeof(row16));
+    raster.LoadImage({0, 0, 1024, 1}, packed.data());
+
+    const auto ref15 = [&](int dx, int x) -> std::uint32_t
+    {
+        const std::uint32_t w = row16[static_cast<std::size_t>((dx + x) & 1023)];
+        const std::uint32_t rgb = ((w & 31U) << 19U) | ((w & 992U) << 6U) | ((w & 31744U) >> 7U);
+        return rgb | ((rgb >> 5U) & 0x070707U);
+    };
+    const auto ref24 = [&](int dx, int x) -> std::uint32_t
+    {
+        const auto byte = [&](int pos) -> std::uint32_t
+        {
+            const std::uint32_t w = row16[static_cast<std::size_t>((dx + (pos / 2)) & 1023)];
+            return (w >> static_cast<unsigned int>((pos & 1) * 8)) & 255U;
+        };
+        const int p = x * 3;
+        return (byte(p) << 16U) | (byte(p + 1) << 8U) | byte(p + 2);
+    };
+
+    for (const int dx : {0, 1020})
+    {
+        raster.DisplayArea(static_cast<unsigned int>(dx), 0U);
+        raster.SetDisplayMode({.horizontal_resolution = 1, .rgb24 = 0});
+        std::vector<std::uint32_t> out(320U * 240U, 0U);
+        raster.ScanoutXrgb8888(out.data(), 320 * 4);
+        for (int x = 0; x < 320; ++x)
+        {
+            CHECK(out[static_cast<std::size_t>(x)] == ref15(dx, x));
+        }
+
+        raster.SetDisplayMode({.horizontal_resolution = 1, .rgb24 = 1});
+        std::fill(out.begin(), out.end(), 0U);
+        raster.ScanoutXrgb8888(out.data(), 320 * 4);
+        for (int x = 0; x < 320; ++x)
+        {
+            CHECK(out[static_cast<std::size_t>(x)] == ref24(dx, x));
+        }
+    }
+}
+
+class TestPlatform final : public host::Platform
 {
 public:
-    void DrawFrame(const host::FrameView& frame) override
+    TestPlatform() { psx::SetActiveVideo(&raster_); }
+
+    ~TestPlatform() override
     {
-        ++frames;
-        display_on = frame.display_on;
-        had_pixels = frame.xrgb8888 != nullptr;
-        width = frame.width;
-        height = frame.height;
-        display_aspect = frame.display_aspect;
-        first_pixel = frame.xrgb8888 != nullptr ? frame.xrgb8888[0] : 0U;
+        if (psx::ActiveVideo() == &raster_)
+        {
+            psx::SetActiveVideo(nullptr);
+        }
     }
 
-    std::uint16_t PollInput() override { return input; }
+    TestPlatform(const TestPlatform&) = delete;
+    TestPlatform& operator=(const TestPlatform&) = delete;
 
-    bool PumpEvents() override
+    [[nodiscard]] psx::Video& Video() noexcept override { return raster_; }
+
+    [[nodiscard]] bool PumpFrame() override
     {
         ++pumps;
         return keep_running;
     }
+
+    [[nodiscard]] std::uint16_t PollPad1() override { return input; }
 
     void PushAudio(std::span<const std::int16_t> stereo_s16) override
     {
@@ -501,11 +562,30 @@ public:
         }
     }
 
-    void SleepNs(std::int64_t ns) noexcept override
+    void Present(bool /*flush*/) override
     {
-        ++sleep_calls;
-        last_sleep_ns = ns;
+        ++frames;
+        const psx::FrameInfo info = raster_.GetFrameInfo();
+        display_on = info.display_on;
+        width = info.display_w;
+        height = info.display_h;
+        display_aspect = raster_.DisplayAspect();
+        if (info.display_on && info.display_w > 0 && info.display_h > 0)
+        {
+            const std::size_t count =
+                static_cast<std::size_t>(info.display_w) * static_cast<std::size_t>(info.display_h);
+            scanout_.resize(count);
+            raster_.ScanoutXrgb8888(scanout_.data(),
+                                    info.display_w * static_cast<int>(sizeof(std::uint32_t)));
+            had_pixels = true;
+            first_pixel = scanout_[0];
+            return;
+        }
+        had_pixels = false;
+        first_pixel = 0U;
     }
+
+    [[nodiscard]] std::string_view RendererName() const noexcept override { return "software"; }
 
     [[nodiscard]] bool IsPaused() const noexcept override { return paused; }
 
@@ -514,6 +594,12 @@ public:
         const bool was = clock_reset;
         clock_reset = false;
         return was;
+    }
+
+    void SleepNs(std::int64_t ns) noexcept override
+    {
+        ++sleep_calls;
+        last_sleep_ns = ns;
     }
 
     std::uint16_t input = 0U;
@@ -531,9 +617,13 @@ public:
     int height = 0;
     float display_aspect = 0.0F;
     std::uint32_t first_pixel = 0U;
+
+private:
+    host::PsxRasterizer raster_;
+    std::vector<std::uint32_t> scanout_;
 };
 
-class CDummyDiscSource final : public psx::IDiscSource
+class DummyDiscSource final : public psx::DiscSource
 {
 public:
     bool logo_requested = false;
@@ -543,22 +633,18 @@ public:
         if (path == "logo.str")
         {
             logo_requested = true;
-            return psx::DiscFile{.lba = 0, .size = psx::kSectorSize};
+            return psx::DiscFile{.lba = 0, .size = psx::sector_size};
         }
         return std::nullopt;
     }
 
     std::span<const std::uint8_t> SectorView(std::uint32_t,
-                                             std::span<std::uint8_t, psx::kRawSectorSize>) override
+                                             std::span<std::uint8_t, psx::raw_sector_size>) override
     {
         return {};
     }
 
-    [[nodiscard]] std::filesystem::path Cue() const override { return {}; }
-
     [[nodiscard]] std::uint32_t TotalSectors() const override { return 0U; }
-
-    [[nodiscard]] std::string Describe() const override { return "dummy"; }
 };
 
 void SessionTestGameMain()
@@ -572,20 +658,14 @@ void SessionTestGameMain()
 
 void TestGenericPortAndSession()
 {
-    CTestGenericPort port;
-    port.input = static_cast<std::uint16_t>(psx::PadBit::kCross | psx::PadBit::kStart);
-    auto platform = host::CreateGenericPlatform(port);
-    CHECK(platform != nullptr);
-    if (!platform)
-    {
-        return;
-    }
+    auto platform = std::make_unique<TestPlatform>();
+    platform->input = static_cast<std::uint16_t>(psx::pad_bit::cross | psx::pad_bit::start);
 
     auto& video = platform->Video();
     CHECK(psx::ActiveVideo() == &video);
-    CHECK(platform->RendererName() == "generic");
+    CHECK(platform->RendererName() == "software");
     CHECK(platform->PumpFrame());
-    CHECK(platform->PollPad1() == port.input);
+    CHECK(platform->PollPad1() == platform->input);
     CHECK(!platform->IsDriverVsyncActive());
 
     video.HardReset();
@@ -593,50 +673,50 @@ void TestGenericPortAndSession()
     video.DisplayArea(0U, 0U);
     video.SetDisplayMode({.horizontal_resolution = 1});
     video.DisplayEnable(false);
-    platform->Present();
-    CHECK(port.frames == 1);
-    CHECK(!port.display_on && !port.had_pixels);
+    platform->Present(true);
+    CHECK(platform->frames == 1);
+    CHECK(!platform->display_on && !platform->had_pixels);
 
     video.DisplayEnable(true);
-    platform->Present();
-    CHECK(port.frames == 2);
-    CHECK(port.display_on && port.had_pixels);
-    CHECK(port.width == 320 && port.height == 240);
-    CHECK(port.first_pixel != 0U);
-    CHECK(port.display_aspect > 1.0F);
+    platform->Present(true);
+    CHECK(platform->frames == 2);
+    CHECK(platform->display_on && platform->had_pixels);
+    CHECK(platform->width == 320 && platform->height == 240);
+    CHECK(platform->first_pixel != 0U);
+    CHECK(platform->display_aspect > 1.0F);
 
     video.SetDisplayMode({.horizontal_resolution = 1, .rgb24 = 1});
-    platform->Present();
-    CHECK(port.frames == 3);
-    CHECK(port.display_on && port.had_pixels);
-    CHECK(port.width == 320 && port.height == 240);
-    CHECK(port.first_pixel != 0U);
-    CHECK(port.display_aspect > 1.0F);
+    platform->Present(true);
+    CHECK(platform->frames == 3);
+    CHECK(platform->display_on && platform->had_pixels);
+    CHECK(platform->width == 320 && platform->height == 240);
+    CHECK(platform->first_pixel != 0U);
+    CHECK(platform->display_aspect > 1.0F);
 
     // PacedLoop deterministic BeginTick / EndTick tests.
     classic::PacedLoop loop;
-    constexpr std::int64_t kNtsc = static_cast<std::int64_t>(psx::kNtscPeriodNs);
+    constexpr std::int64_t ntsc = static_cast<std::int64_t>(psx::ntsc_period_ns);
     const classic::PacedTick t0 = loop.BeginTick(*platform, false, 1'000'000LL);
-    CHECK(!t0.paused && t0.vblanks == 1U && t0.period_ns == kNtsc);
-    const int sleeps_before_end = port.sleep_calls;
+    CHECK(!t0.paused && t0.vblanks == 1U && t0.period_ns == ntsc);
+    const int sleeps_before_end = platform->sleep_calls;
     loop.EndTick(*platform, t0, true, 1'000'000LL + 2'000'000LL);
-    CHECK(port.sleep_calls == sleeps_before_end + 1);
-    CHECK(port.last_sleep_ns == kNtsc - 2'000'000LL);
+    CHECK(platform->sleep_calls == sleeps_before_end + 1);
+    CHECK(platform->last_sleep_ns == ntsc - 2'000'000LL);
 
     // Sub-frame delta sleeps for remainder without advancing vblanks.
     const classic::PacedTick t_short = loop.BeginTick(*platform, false, 1'000'000LL + 5'000'000LL);
     CHECK(!t_short.paused && t_short.vblanks == 0U);
-    CHECK(port.last_sleep_ns == kNtsc - 5'000'000LL);
+    CHECK(platform->last_sleep_ns == ntsc - 5'000'000LL);
 
     // Paused platform sleeps background interval and resets clock.
-    port.paused = true;
+    platform->paused = true;
     const classic::PacedTick t_paused = loop.BeginTick(*platform, false, 50'000'000LL);
     CHECK(t_paused.paused && t_paused.vblanks == 0U);
-    CHECK(port.last_sleep_ns == classic::PacedLoop::kBackgroundSleepNs);
-    port.paused = false;
+    CHECK(platform->last_sleep_ns == classic::PacedLoop::background_sleep_ns);
+    platform->paused = false;
 
     // Session StepVBlank and Tick with deterministic clock injection.
-    CDummyDiscSource disc;
+    DummyDiscSource disc;
     const machine::Game game{
         .title = "Test",
         .serial = "TEST-00000",
@@ -651,28 +731,28 @@ void TestGenericPortAndSession()
     if (machine)
     {
         classic::Session session(*machine, *platform);
-        const int frames_before = port.frames;
-        const machine::VBlankStep step = session.StepVBlank(true, true);
+        const int frames_before = platform->frames;
+        const machine::VBlankStep step = session.StepVBlank(classic::StepPresent::Present);
         CHECK(step.running && step.vsync == 1U && step.frame == 1U);
-        CHECK(port.frames == frames_before + 1);
-        CHECK(port.audio_pushes >= 1);
+        CHECK(platform->frames == frames_before + 1);
+        CHECK(platform->audio_pushes >= 1);
 
         // First deterministic Tick runs 1 VBlank and sleeps 1 period (0 ns spent).
-        const int sleeps_before_tick = port.sleep_calls;
+        const int sleeps_before_tick = platform->sleep_calls;
         CHECK(session.Tick(100'000'000LL));
-        CHECK(port.sleep_calls == sleeps_before_tick + 1);
-        CHECK(port.last_sleep_ns == kNtsc);
+        CHECK(platform->sleep_calls == sleeps_before_tick + 1);
+        CHECK(platform->last_sleep_ns == ntsc);
 
         // Second deterministic Tick 1 period later advances another VBlank.
-        CHECK(session.Tick(100'000'000LL + kNtsc));
+        CHECK(session.Tick(100'000'000LL + ntsc));
 
         // Quit during the display VSync, before the movie can read a sector.
-        CHECK(session.StepVBlank(true, true).running);
+        CHECK(session.StepVBlank(classic::StepPresent::Present).running);
         CHECK(disc.logo_requested);
 
         // Quit from PumpEvents terminates Tick cleanly.
-        port.keep_running = false;
-        CHECK(!session.Tick(100'000'000LL + (2 * kNtsc)));
+        platform->keep_running = false;
+        CHECK(!session.Tick(100'000'000LL + (2 * ntsc)));
         machine.reset();
     }
 
@@ -690,10 +770,10 @@ void TestCueBomAndUnquotedFile()
     std::filesystem::create_directories(tmp_dir, ec);
 
     // Build a minimal 18-sector raw MODE2/2352 image with ISO9660 PVD at LBA 16.
-    std::vector<std::uint8_t> bin_bytes(18U * psx::kRawSectorSize, 0U);
-    std::uint8_t* const pvd_raw = bin_bytes.data() + (16U * psx::kRawSectorSize);
-    pvd_raw[15U] = psx::kMode2;
-    std::uint8_t* const pvd = pvd_raw + psx::kXaUserOffset;
+    std::vector<std::uint8_t> bin_bytes(18U * psx::raw_sector_size, 0U);
+    std::uint8_t* const pvd_raw = bin_bytes.data() + (16U * psx::raw_sector_size);
+    pvd_raw[15U] = psx::mode2;
+    std::uint8_t* const pvd = pvd_raw + psx::xa_user_offset;
     pvd[0] = 1U;
     pvd[1] = 'C';
     pvd[2] = 'D';
@@ -704,20 +784,20 @@ void TestCueBomAndUnquotedFile()
     std::uint8_t* const root = pvd + 156U;
     root[0] = 34U;
     core::WriteLe32(root + 2U, 17U);
-    core::WriteLe32(root + 10U, psx::kSectorSize);
+    core::WriteLe32(root + 10U, psx::sector_size);
     root[32U] = 1U;
     root[33U] = 0U;
 
     const std::filesystem::path bin_path = tmp_dir / "track01.bin";
     const std::filesystem::path cue_path = tmp_dir / "bom_unquoted.cue";
-    CHECK(core::WriteFileAtomic(bin_path, bin_bytes));
+    CHECK(core::WriteFileAtomic(bin_path, bin_bytes).has_value());
     const std::string cue_text = "\xEF\xBB\xBF"
                                  "FILE\ttrack01.bin BINARY\r\n"
                                  "  TRACK 01 MODE2/2352\r\n"
                                  "    INDEX 01 00:00:00\r\n";
     const std::span<const std::uint8_t> cue_span(
         reinterpret_cast<const std::uint8_t*>(cue_text.data()), cue_text.size());
-    CHECK(core::WriteFileAtomic(cue_path, cue_span));
+    CHECK(core::WriteFileAtomic(cue_path, cue_span).has_value());
 
     auto disc = psx::OpenCueImage(cue_path);
     CHECK(disc != nullptr);
@@ -732,18 +812,18 @@ void TestCueBomAndUnquotedFile()
 #ifdef BOF3_PLATFORM_SDL
 void TestSoftwareVideo(host::RendererMode mode = host::RendererMode::Software)
 {
-    std::string error;
     const host::PlatformConfig cfg{
         .title = "Breath of Fire III (Classic)",
         .renderer = mode,
     };
-    auto platform = host::CreateSdlPlatform(cfg, error);
-    CHECK(platform != nullptr);
-    if (!platform)
+    auto platform_result = host::CreateSdlPlatform(cfg);
+    CHECK(platform_result.has_value());
+    if (!platform_result)
     {
-        std::fprintf(stderr, "%s\n", error.c_str());
+        std::fprintf(stderr, "%s\n", platform_result.error().c_str());
         return;
     }
+    auto platform = std::move(*platform_result);
     CHECK(platform->RendererName() == "software");
     auto& video = platform->Video();
     CHECK(psx::ActiveVideo() == &video);
@@ -762,7 +842,7 @@ void TestSoftwareVideo(host::RendererMode mode = host::RendererMode::Software)
 
 void TestMemCardExplicitPathAndSerial()
 {
-    psx::CDiskCardStore store("/tmp/bof3-default-saves");
+    psx::DiskCardStore store("/tmp/bof3-default-saves");
     const auto custom = std::filesystem::absolute("custom/cardA.mcr");
     store.SetCardPath(0, custom);
     store.SetCardPath(1, "rel_cardB.mcr");
@@ -774,84 +854,71 @@ void TestMemCardExplicitPathAndSerial()
     CHECK(!psx::SerialInSystemCnf("BOOT = cdrom:\\GAME.EXE;1").has_value());
 }
 
-class CFailingCardStore final : public psx::ICardStore
-{
-public:
-    psx::CardReadStatus Read(int, std::vector<std::uint8_t>&) override
-    {
-        return psx::CardReadStatus::Missing;
-    }
-
-    bool Write(int port, std::span<const std::uint8_t> data) override
-    {
-        if (fail)
-        {
-            return false;
-        }
-        saved[static_cast<std::size_t>(port)].assign(data.begin(), data.end());
-        return true;
-    }
-
-    bool fail = false;
-    std::array<std::vector<std::uint8_t>, psx::kMemCardPortCount> saved{};
-};
-
-class CCardEvents final : public psx::IEventSink
-{
-public:
-    void Raise(std::uint32_t desc, std::uint32_t spec) override { events.emplace_back(desc, spec); }
-
-    std::vector<std::pair<std::uint32_t, std::uint32_t>> events;
-};
-
-constexpr int kCardCreateOneBlock = (1 << 16) | 0x0200;
-constexpr int kCardWrite = 0x0002;
-constexpr int kCardAsync = 0x8000;
+constexpr int card_create_one_block = (1 << 16) | 0x0200;
+constexpr int card_write = 0x0002;
+constexpr int card_async = 0x8000;
 
 void TestMemCardFailedPersistRollsBackWrite()
 {
-    CFailingCardStore store;
-    CCardEvents sink;
+    const std::filesystem::path tmp_dir =
+        std::filesystem::temp_directory_path() / "bof3-classic-memcard-rollback-test";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp_dir, ec);
+    const std::filesystem::path card_path = tmp_dir / "card1.mcr";
+
+    psx::EventKernel& events = psx::ActiveConsole()->events;
+    events.Reset();
+    const std::int32_t err_event = events.OpenEvent(SwCARD, EvSpERROR, EvMdNOINTR, nullptr);
+    CHECK(err_event != -1);
+    CHECK(events.EnableEvent(err_event) == 1);
+
     auto cards = std::make_unique<psx::MemoryCards>();
-    cards->SetStore(&store);
-    cards->SetEventSink(&sink);
-    const int fd = cards->Open("bu00:BASLUS-00422FAIL", kCardCreateOneBlock | kCardAsync);
+    cards->Configure(tmp_dir);
+    const int fd = cards->Open("bu00:BASLUS-00422FAIL", card_create_one_block | card_async);
     CHECK(fd >= 0);
-    const std::vector<std::uint8_t> before = store.saved[0];
-    const std::vector<char> save(psx::kMemCardFrameSize * 2, 0x5A);
+    const auto initial_disk = core::ReadFileBytes(card_path);
+    CHECK(initial_disk.has_value());
+    const std::vector<std::uint8_t> before = initial_disk.value_or(std::vector<std::uint8_t>{});
+    const std::vector<char> save(psx::mem_card_frame_size * 2, 0x5A);
 
-    store.fail = true;
+    // Replace card1.mcr with a non-empty directory so atomic rename fails on every OS.
+    std::filesystem::remove(card_path, ec);
+    std::filesystem::create_directories(card_path / "blocker", ec);
     CHECK(cards->Write(fd, save.data(), save.size()) == -1);
-    CHECK(sink.events == std::vector{std::pair(static_cast<std::uint32_t>(SwCARD),
-                                               static_cast<std::uint32_t>(EvSpERROR))});
+    CHECK(events.TestEvent(err_event) == 1);
     CHECK(std::ranges::equal(cards->Data(0), before));
-    store.fail = false;
     CHECK(cards->Close(fd) == 0);
-    CHECK(store.saved[0] == before);
 
-    const int retry = cards->Open("bu00:BASLUS-00422FAIL", kCardWrite);
+    // Restore file target and verify retry persists cleanly.
+    std::filesystem::remove_all(card_path, ec);
+    CHECK(core::WriteFileAtomic(card_path, before).has_value());
+    const int retry = cards->Open("bu00:BASLUS-00422FAIL", card_write);
     CHECK(cards->Write(retry, save.data(), save.size()) == static_cast<std::int32_t>(save.size()));
     CHECK(cards->Close(retry) == 0);
-    CHECK(std::ranges::equal(store.saved[0], cards->Data(0)));
-    cards->SetStore(nullptr);
+    const auto persisted = core::ReadFileBytes(card_path);
+    CHECK(persisted.has_value() && std::ranges::equal(*persisted, cards->Data(0)));
+
+    CHECK(events.CloseEvent(err_event) == 1);
+    cards.reset();
+    std::filesystem::remove_all(tmp_dir, ec);
 }
 
 void TestMemCardTruncatedWriteFailsAndShortReadSucceeds()
 {
     auto cards = std::make_unique<psx::MemoryCards>();
-    const int fd = cards->Open("bu00:BASLUS-00422TAIL", kCardCreateOneBlock);
+    const int fd = cards->Open("bu00:BASLUS-00422TAIL", card_create_one_block);
     CHECK(fd >= 0);
     const std::vector<std::uint8_t> before(cards->Data(0).begin(), cards->Data(0).end());
-    std::vector<char> tail(psx::kMemCardFrameSize * 2, 0x33);
+    std::vector<char> tail(psx::mem_card_frame_size * 2, 0x33);
     const auto last_frame =
-        static_cast<std::uint32_t>(psx::kMemCardBlockSize - psx::kMemCardFrameSize);
+        static_cast<std::uint32_t>(psx::mem_card_block_size - psx::mem_card_frame_size);
 
     CHECK(cards->Lseek(fd, last_frame, SEEK_SET) == last_frame);
     CHECK(cards->Write(fd, tail.data(), tail.size()) == -1);
     CHECK(std::ranges::equal(cards->Data(0), before));
     CHECK(cards->Lseek(fd, 0, SEEK_CUR) == last_frame);
     CHECK(cards->Read(fd, tail.data(), tail.size()) ==
-          static_cast<std::int32_t>(psx::kMemCardFrameSize));
+          static_cast<std::int32_t>(psx::mem_card_frame_size));
     CHECK(cards->Close(fd) == 0);
 }
 
@@ -873,7 +940,7 @@ void TestSpuDmaTailRounding()
     {
         const auto v = static_cast<std::uint8_t>(0x10U + (i & 0x7FU));
         area_work[i] = v;
-        area_work[psx::kSectorSize + i] = v;
+        area_work[psx::sector_size + i] = v;
         stack_src[i] = v;
     }
 
@@ -881,7 +948,7 @@ void TestSpuDmaTailRounding()
     std::array<std::uint8_t, 160> out{};
 
     PsxBackend_SpuMemWrite(0x2000U, zeros.data(), static_cast<unsigned int>(zeros.size()));
-    PsxBackend_SpuDmaWrite(0x2000U, area_work.data() + psx::kSectorSize, 70U);
+    PsxBackend_SpuDmaWrite(0x2000U, area_work.data() + psx::sector_size, 70U);
     PsxBackend_SpuMemRead(0x2000U, out.data(), static_cast<unsigned int>(out.size()));
     CHECK(out[69] == static_cast<std::uint8_t>(0x10U + (69U & 0x7FU)));
     CHECK(out[70] == static_cast<std::uint8_t>(0x10U + (70U & 0x7FU)));
@@ -934,13 +1001,13 @@ void TestAudioRateControlAndStream()
 
 void TestMathAndEndianBitExact()
 {
-    constexpr std::array<std::uint8_t, 8> kBytes = {0x78U, 0x56U, 0x34U, 0x12U,
-                                                    0xEFU, 0xCDU, 0xABU, 0x90U};
-    static_assert(core::ReadLe16(kBytes.data()) == 0x5678U);
-    static_assert(core::ReadLe32(kBytes.data()) == 0x12345678U);
-    static_assert(core::ReadLe64(kBytes.data()) == 0x90ABCDEF12345678ULL);
-    static_assert(core::ReadBe16(kBytes.data()) == 0x7856U);
-    static_assert(core::ReadBe32(kBytes.data()) == 0x78563412U);
+    constexpr std::array<std::uint8_t, 8> bytes = {0x78U, 0x56U, 0x34U, 0x12U,
+                                                   0xEFU, 0xCDU, 0xABU, 0x90U};
+    static_assert(core::ReadLe16(bytes.data()) == 0x5678U);
+    static_assert(core::ReadLe32(bytes.data()) == 0x12345678U);
+    static_assert(core::ReadLe64(bytes.data()) == 0x90ABCDEF12345678ULL);
+    static_assert(core::ReadBe16(bytes.data()) == 0x7856U);
+    static_assert(core::ReadBe32(bytes.data()) == 0x78563412U);
 
     std::array<std::uint8_t, 4> out{};
     core::WriteLe32(out.data(), 0x12345678U);
@@ -959,7 +1026,7 @@ void TestMathAndEndianBitExact()
 #ifdef BOF3_PLATFORM_SDL
 void TestPadKeys()
 {
-    using namespace psx::PadBit;
+    using namespace psx::pad_bit;
     const auto map =
         [](std::initializer_list<SDL_Scancode> codes, host::Keymap layout = host::Keymap::Modern)
     {
@@ -970,19 +1037,18 @@ void TestPadKeys()
         }
         return host::MapKeyboard(keys, layout);
     };
-    CHECK(map({SDL_SCANCODE_W, SDL_SCANCODE_LEFT}) == (kUp | kLeft));
-    CHECK(map({SDL_SCANCODE_UP, SDL_SCANCODE_A}) == (kUp | kLeft));
-    CHECK(map({SDL_SCANCODE_S, SDL_SCANCODE_D}) == (kDown | kRight));
-    CHECK(map({SDL_SCANCODE_Q, SDL_SCANCODE_E}) == (kL1 | kR1));
+    CHECK(map({SDL_SCANCODE_W, SDL_SCANCODE_LEFT}) == (up | left));
+    CHECK(map({SDL_SCANCODE_UP, SDL_SCANCODE_A}) == (up | left));
+    CHECK(map({SDL_SCANCODE_S, SDL_SCANCODE_D}) == (down | right));
+    CHECK(map({SDL_SCANCODE_Q, SDL_SCANCODE_E}) == (l1 | r1));
     CHECK(map({SDL_SCANCODE_W, SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_RETURN},
-              host::Keymap::Classic) == (kR1 | kSquare | kTriangle | kStart));
+              host::Keymap::Classic) == (r1 | square | triangle | start));
     CHECK(map({SDL_SCANCODE_LALT, SDL_SCANCODE_RETURN}) == 0U);
     CHECK(map({SDL_SCANCODE_LCTRL, SDL_SCANCODE_Q}) == 0U);
     CHECK(psx::SwapConfirmCancel(map({SDL_SCANCODE_RETURN, SDL_SCANCODE_X})) ==
-          (kTriangle | kCircle));
-    CHECK(psx::SwapConfirmCancel(map({SDL_SCANCODE_BACKSPACE})) == kCross);
-    CHECK(psx::SwapConfirmCancel(map({SDL_SCANCODE_SPACE, SDL_SCANCODE_V})) ==
-          (kCross | kTriangle));
+          (triangle | circle));
+    CHECK(psx::SwapConfirmCancel(map({SDL_SCANCODE_BACKSPACE})) == cross);
+    CHECK(psx::SwapConfirmCancel(map({SDL_SCANCODE_SPACE, SDL_SCANCODE_V})) == (cross | triangle));
 
     SDL_Event event{};
     event.type = SDL_EVENT_KEY_DOWN;
@@ -1077,7 +1143,7 @@ int main(int argc, char** argv)
                                             ? host::RendererMode::Auto
                                             : host::RendererMode::Software;
         classic::test::TestSoftwareVideo(mode);
-        const int code = classic::test::g_failures == 0 ? 0 : 1;
+        const int code = classic::test::failures == 0 ? 0 : 1;
         SDL_Quit();
         return code;
     }
@@ -1092,6 +1158,7 @@ int main(int argc, char** argv)
     classic::test::TestSpuHardwareAccuracy();
     classic::test::TestSpuDmaTailRounding();
     classic::test::TestPsxRasterizerStandalone();
+    classic::test::TestPsxScanoutBitExact();
     classic::test::TestGenericPortAndSession();
     classic::test::TestCueBomAndUnquotedFile();
 #ifdef BOF3_PLATFORM_SDL
@@ -1111,7 +1178,7 @@ int main(int argc, char** argv)
     CHECK(csqrt(4096) == 4096);
     CHECK(csqrt(16384) == 8192);
     classic::test::TestVectorNormalReturnsSqAndNormalizes();
-    const int code = classic::test::g_failures == 0 ? 0 : 1;
+    const int code = classic::test::failures == 0 ? 0 : 1;
     if (code == 0)
     {
         std::printf("classic tests: all passed\n");

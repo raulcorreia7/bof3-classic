@@ -1,7 +1,5 @@
 #pragma once
 
-#include "console/bus/event_sink.h"
-
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -14,18 +12,18 @@
 namespace psx
 {
 
-inline constexpr std::size_t kMemCardSize = 128U * 1024U;
-inline constexpr std::size_t kMemCardFrameSize = 128U;
-inline constexpr std::size_t kMemCardBlockSize = 8192U;
-inline constexpr std::size_t kMemCardBlockCount = 16U;
-inline constexpr std::size_t kMemCardSlotCount = 15U;
-inline constexpr std::size_t kMemCardFrameCount = kMemCardSize / kMemCardFrameSize;
-inline constexpr int kMemCardPortCount = 2;
-inline constexpr int kMemCardReadFrameVBlanks = 1;
-inline constexpr int kMemCardWriteFrameVBlanks = 2;
-inline constexpr int kMemCardInfoVBlanks = 2;
-inline constexpr int kMemCardLoadFrames = 16;
-inline constexpr int kMemCardFormatFrames = 37;
+inline constexpr std::size_t mem_card_size = 128U * 1024U;
+inline constexpr std::size_t mem_card_frame_size = 128U;
+inline constexpr std::size_t mem_card_block_size = 8192U;
+inline constexpr std::size_t mem_card_block_count = 16U;
+inline constexpr std::size_t mem_card_slot_count = 15U;
+inline constexpr std::size_t mem_card_frame_count = mem_card_size / mem_card_frame_size;
+inline constexpr int mem_card_port_count = 2;
+inline constexpr int mem_card_read_frame_v_blanks = 1;
+inline constexpr int mem_card_write_frame_v_blanks = 2;
+inline constexpr int mem_card_info_v_blanks = 2;
+inline constexpr int mem_card_load_frames = 16;
+inline constexpr int mem_card_format_frames = 37;
 
 enum class CardReadStatus : std::uint8_t
 {
@@ -34,42 +32,31 @@ enum class CardReadStatus : std::uint8_t
     Error,
 };
 
-class ICardStore
+class DiskCardStore
 {
 public:
-    virtual ~ICardStore() = default;
+    DiskCardStore() = default;
 
-    virtual void EnsureReady() {}
+    explicit DiskCardStore(std::filesystem::path save_dir) : save_dir_(std::move(save_dir)) {}
 
-    [[nodiscard]] virtual CardReadStatus Read(int port, std::vector<std::uint8_t>& out) = 0;
-    virtual bool Write(int port, std::span<const std::uint8_t> data) = 0;
-};
-
-class CDiskCardStore final : public ICardStore
-{
-public:
-    CDiskCardStore() = default;
-
-    explicit CDiskCardStore(std::filesystem::path save_dir) : m_save_dir(std::move(save_dir)) {}
-
-    void SetSaveDir(std::filesystem::path save_dir) { m_save_dir = std::move(save_dir); }
+    void SetSaveDir(std::filesystem::path save_dir) { save_dir_ = std::move(save_dir); }
 
     void SetCardPath(int port, std::filesystem::path path);
 
     [[nodiscard]] bool Active() const noexcept
     {
-        return !m_save_dir.empty() || !m_card_paths[0].empty() || !m_card_paths[1].empty();
+        return !save_dir_.empty() || !card_paths_[0].empty() || !card_paths_[1].empty();
     }
 
     [[nodiscard]] std::filesystem::path CardPath(int port) const;
 
-    void EnsureReady() override;
-    [[nodiscard]] CardReadStatus Read(int port, std::vector<std::uint8_t>& out) override;
-    bool Write(int port, std::span<const std::uint8_t> data) override;
+    void EnsureReady();
+    [[nodiscard]] CardReadStatus Read(int port, std::vector<std::uint8_t>& out);
+    bool Write(int port, std::span<const std::uint8_t> data);
 
 private:
-    std::filesystem::path m_save_dir;
-    std::array<std::filesystem::path, kMemCardPortCount> m_card_paths{};
+    std::filesystem::path save_dir_;
+    std::array<std::filesystem::path, mem_card_port_count> card_paths_{};
 };
 
 struct MemCardDirEntry
@@ -82,14 +69,11 @@ struct MemCardDirEntry
 class MemoryCards
 {
 public:
-    static constexpr int kPortCount = 2;
-    static constexpr int kMaxOpenFiles = 16;
+    static constexpr int port_count = 2;
+    static constexpr int max_open_files = 16;
 
     void Configure(const std::filesystem::path& save_dir);
-    void SetStore(ICardStore* store);
     void SetCardPath(int port, const std::filesystem::path& path);
-
-    void SetEventSink(IEventSink* sink) noexcept { m_event_sink = sink; }
 
     void Reset();
     void FlushDirty();
@@ -118,7 +102,7 @@ public:
 private:
     struct CardImage
     {
-        std::array<std::uint8_t, kMemCardSize> data{};
+        std::array<std::uint8_t, mem_card_size> data{};
         bool loaded = false;
         bool dirty = false;
         bool unconfirmed = false;
@@ -155,13 +139,11 @@ private:
                        int flag);
     std::int32_t TransferCardFd(int fd, void* buf, std::size_t count, bool is_write);
 
-    CDiskCardStore m_disk_store;
-    ICardStore* m_store = nullptr;
-    std::array<CardImage, kPortCount> m_cards{};
-    std::array<OpenFile, kMaxOpenFiles> m_files{};
-    SearchState m_search{};
-    bool m_suppress_new = false;
-    IEventSink* m_event_sink = nullptr;
+    DiskCardStore disk_store_;
+    std::array<CardImage, port_count> cards_{};
+    std::array<OpenFile, max_open_files> files_{};
+    SearchState search_{};
+    bool suppress_new_ = false;
 };
 
 [[nodiscard]] std::filesystem::path ResolveSaveDir(const std::filesystem::path& settings_dir);

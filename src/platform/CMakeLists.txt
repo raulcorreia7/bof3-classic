@@ -1,4 +1,4 @@
-add_library(bof3_raster STATIC video/psx_raster.cpp generic_platform.cpp)
+add_library(bof3_raster STATIC video/psx_raster.cpp)
 target_sources(
     bof3_raster
     PUBLIC
@@ -52,7 +52,7 @@ if(BOF3_PLATFORM_SDL)
         bof3_sdl_platform
         STATIC
         sdl_platform.cpp
-        audio/audio_out.cpp
+        audio/out.cpp
         input/pad_input.cpp
     )
     target_sources(
@@ -62,7 +62,7 @@ if(BOF3_PLATFORM_SDL)
             BASE_DIRS "${PROJECT_SOURCE_DIR}/src"
             FILES
                 sdl_platform.h
-                audio/audio_out.h
+                audio/out.h
                 input/pad_input.h
     )
     target_link_libraries(
@@ -96,7 +96,7 @@ if(BOF3_ANDROID_APP OR ZLIB_FOUND)
     target_link_libraries(
         bof3_android_disc
         PUBLIC bof3_core
-        PRIVATE ZLIB::ZLIB bof3_warnings
+        PRIVATE bof3_psx ZLIB::ZLIB bof3_warnings
     )
     target_include_directories(bof3_android_disc PUBLIC "${PROJECT_SOURCE_DIR}/src")
     bof3_reuse_pch(bof3_stl_pch bof3_android_disc)

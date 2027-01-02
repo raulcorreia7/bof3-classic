@@ -33,7 +33,7 @@ struct PadSettings
 class PadInput
 {
 public:
-    static constexpr std::size_t kMaxTouchFingers = 8U;
+    static constexpr std::size_t max_touch_fingers = 8U;
 
     explicit PadInput(PadSettings settings = {});
     ~PadInput();
@@ -56,10 +56,10 @@ private:
     void ReleaseFinger(std::uint64_t id) noexcept;
     [[nodiscard]] std::uint16_t PollTouch() const noexcept;
 
-    PadSettings m_settings;
-    std::unique_ptr<GamepadPool> m_pads;
-    std::array<TouchFinger, kMaxTouchFingers> m_fingers{};
-    std::size_t m_finger_count = 0U;
+    PadSettings settings_;
+    std::unique_ptr<GamepadPool> pads_;
+    std::array<TouchFinger, max_touch_fingers> fingers_{};
+    std::size_t finger_count_ = 0U;
 };
 
 }

@@ -37,8 +37,8 @@ struct TreeFile
 
 std::uint32_t SectorUnit(const TreeFile& file) noexcept
 {
-    return (file.path.ends_with(".STR") && file.size % kXaSectorSize == 0U) ? kXaSectorSize
-                                                                            : kSectorSize;
+    return (file.path.ends_with(".STR") && file.size % xa_sector_size == 0U) ? xa_sector_size
+                                                                             : sector_size;
 }
 
 std::uint32_t SectorCount(const TreeFile& file) noexcept
@@ -125,20 +125,19 @@ std::vector<std::string> CollectSubfiles(const FileIndex& index)
     return subfiles;
 }
 
-class CFileDisc final : public IDiscSource
+class FileDisc final : public DiscSource
 {
 public:
-    CFileDisc(std::filesystem::path root, std::string_view boot_exe)
-        : m_root(std::move(root)), m_index(IndexFiles(m_root)),
-          m_boot_exe(NormalizeDiscPath(boot_exe))
+    FileDisc(const std::filesystem::path& root, std::string_view boot_exe)
+        : index_(IndexFiles(root)), boot_exe_(NormalizeDiscPath(boot_exe))
     {
         std::uint32_t next_lba = 0;
-        m_files.reserve(m_index.size());
-        for (const auto& [path, info] : m_index)
+        files_.reserve(index_.size());
+        for (const auto& [path, info] : index_)
         {
             TreeFile entry{.path = path, .lba = next_lba, .size = info.size};
             next_lba += SectorCount(entry);
-            m_files.push_back(std::move(entry));
+            files_.push_back(std::move(entry));
         }
         RebuildPathIndex();
     }
@@ -156,7 +155,7 @@ public:
                 slot_lbas.size());
             return;
         }
-        const std::vector<std::string> subfiles = CollectSubfiles(m_index);
+        const std::vector<std::string> subfiles = CollectSubfiles(index_);
         const std::size_t sub_slots = slot_lbas.size() - 2;
         const std::size_t sub_limit = std::min(subfiles.size(), sub_slots);
         if (subfiles.size() != sub_slots)
@@ -170,37 +169,37 @@ public:
         for (std::size_t i = 0; i < sub_limit; ++i)
         {
             bound.push_back(
-                {.path = subfiles[i], .lba = slot_lbas[i], .size = m_index.at(subfiles[i]).size});
+                {.path = subfiles[i], .lba = slot_lbas[i], .size = index_.at(subfiles[i]).size});
         }
-        BindRoot(bound, m_index, "SYSTEM.CNF", slot_lbas[slot_lbas.size() - 2]);
-        if (!m_boot_exe.empty())
+        BindRoot(bound, index_, "SYSTEM.CNF", slot_lbas[slot_lbas.size() - 2]);
+        if (!boot_exe_.empty())
         {
-            BindRoot(bound, m_index, m_boot_exe, slot_lbas[slot_lbas.size() - 1]);
+            BindRoot(bound, index_, boot_exe_, slot_lbas[slot_lbas.size() - 1]);
         }
         std::ranges::sort(bound, {}, &TreeFile::lba);
-        m_files = std::move(bound);
+        files_ = std::move(bound);
         RebuildPathIndex();
     }
 
     std::optional<DiscFile> Find(std::string_view path) override
     {
-        const auto it = m_path_to_file.find(NormalizeDiscPath(path));
-        if (it == m_path_to_file.end())
+        const auto it = path_to_file_.find(NormalizeDiscPath(path));
+        if (it == path_to_file_.end())
         {
             return std::nullopt;
         }
-        const TreeFile& file = m_files[it->second];
-        const std::uint32_t size = SectorUnit(file) == kXaSectorSize
-                                       ? (file.size / kXaSectorSize * kSectorSize)
+        const TreeFile& file = files_[it->second];
+        const std::uint32_t size = SectorUnit(file) == xa_sector_size
+                                       ? (file.size / xa_sector_size * sector_size)
                                        : file.size;
         return DiscFile{.lba = file.lba, .size = size};
     }
 
     std::span<const std::uint8_t>
-    SectorView(std::uint32_t lba, std::span<std::uint8_t, kRawSectorSize> scratch) override
+    SectorView(std::uint32_t lba, std::span<std::uint8_t, raw_sector_size> scratch) override
     {
-        const auto next = std::ranges::upper_bound(m_files, lba, {}, &TreeFile::lba);
-        if (next == m_files.begin())
+        const auto next = std::ranges::upper_bound(files_, lba, {}, &TreeFile::lba);
+        if (next == files_.begin())
         {
             return {};
         }
@@ -211,7 +210,7 @@ public:
         {
             return {};
         }
-        std::array<std::uint8_t, kXaSectorSize> payload{};
+        std::array<std::uint8_t, xa_sector_size> payload{};
         const auto want =
             static_cast<std::size_t>(std::min<std::uint64_t>(file.size - offset, unit));
         const std::size_t got = ReadAt(file.path, offset, std::span(payload).first(want));
@@ -226,41 +225,36 @@ public:
     [[nodiscard]] std::uint32_t TotalSectors() const override
     {
         std::uint32_t end_lba = 0U;
-        for (const TreeFile& file : m_files)
+        for (const TreeFile& file : files_)
         {
             end_lba = std::max(end_lba, file.lba + SectorCount(file));
         }
         return end_lba;
     }
 
-    [[nodiscard]] std::string Describe() const override
-    {
-        return "extracted disc " + m_root.string();
-    }
-
 private:
     std::size_t ReadAt(std::string_view path, std::uint64_t offset, std::span<std::uint8_t> out)
     {
-        if (m_cached_path != path || !m_cached_file)
+        if (cached_path_ != path || !cached_file_)
         {
-            const auto found = m_index.find(path);
-            if (found == m_index.end())
+            const auto found = index_.find(path);
+            if (found == index_.end())
             {
                 return 0U;
             }
-            m_cached_file = core::OpenFile(found->second.disk_path, "rb");
-            if (!m_cached_file)
+            cached_file_ = core::OpenFile(found->second.disk_path, "rb");
+            if (!cached_file_)
             {
-                m_cached_path.clear();
+                cached_path_.clear();
                 return 0U;
             }
-            m_cached_path = path;
+            cached_path_ = path;
         }
-        if (!core::SeekFile(m_cached_file.get(), static_cast<std::int64_t>(offset)))
+        if (!core::SeekFile(cached_file_.get(), static_cast<std::int64_t>(offset)))
         {
             return 0U;
         }
-        return std::fread(out.data(), 1U, out.size(), m_cached_file.get());
+        return std::fread(out.data(), 1U, out.size(), cached_file_.get());
     }
 
     static void BindRoot(std::vector<TreeFile>& bound, const FileIndex& index,
@@ -274,21 +268,20 @@ private:
 
     void RebuildPathIndex()
     {
-        m_path_to_file.clear();
-        m_path_to_file.reserve(m_files.size());
-        for (std::size_t i = 0; i < m_files.size(); ++i)
+        path_to_file_.clear();
+        path_to_file_.reserve(files_.size());
+        for (std::size_t i = 0; i < files_.size(); ++i)
         {
-            m_path_to_file.emplace(m_files[i].path, i);
+            path_to_file_.emplace(files_[i].path, i);
         }
     }
 
-    std::filesystem::path m_root;
-    FileIndex m_index;
-    std::string m_cached_path;
-    core::UniqueFile m_cached_file;
-    std::string m_boot_exe;
-    std::vector<TreeFile> m_files;
-    std::unordered_map<std::string, std::size_t> m_path_to_file;
+    FileIndex index_;
+    std::string cached_path_;
+    core::UniqueFile cached_file_;
+    std::string boot_exe_;
+    std::vector<TreeFile> files_;
+    std::unordered_map<std::string, std::size_t> path_to_file_;
 };
 
 }
@@ -312,29 +305,29 @@ bool HoldsExtractedDisc(const std::filesystem::path& folder, std::string_view bo
     return has_cnf && has_exe;
 }
 
-std::unique_ptr<IDiscSource> OpenExtractedTree(const std::filesystem::path& root,
-                                               std::string_view boot_exe)
+std::unique_ptr<DiscSource> OpenExtractedTree(const std::filesystem::path& root,
+                                              std::string_view boot_exe)
 {
-    return std::make_unique<CFileDisc>(root, boot_exe);
+    return std::make_unique<FileDisc>(root, boot_exe);
 }
 
 void ComposeSector(std::uint32_t lba, std::span<const std::uint8_t> payload, std::uint8_t* raw)
 {
-    constexpr std::array<std::uint8_t, 12> kSync = {0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-                                                    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00};
-    std::memset(raw, 0, kRawSectorSize);
-    std::memcpy(raw, kSync.data(), kSync.size());
+    constexpr std::array<std::uint8_t, 12> sync = {0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+                                                   0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00};
+    std::memset(raw, 0, raw_sector_size);
+    std::memcpy(raw, sync.data(), sync.size());
     WriteMsf(lba, raw + 12U);
-    raw[15U] = kMode2;
-    if (payload.size() == kXaSectorSize)
+    raw[15U] = mode2;
+    if (payload.size() == xa_sector_size)
     {
-        std::memcpy(raw + kXaFileOffset, payload.data(), kXaSectorSize);
+        std::memcpy(raw + xa_file_offset, payload.data(), xa_sector_size);
         return;
     }
-    constexpr std::array<std::uint8_t, 8> kSubheader = {0, 0, 0x08, 0, 0, 0, 0x08, 0};
-    std::memcpy(raw + kXaFileOffset, kSubheader.data(), kSubheader.size());
-    std::memcpy(raw + kXaUserOffset, payload.data(),
-                std::min<std::size_t>(payload.size(), kSectorSize));
+    constexpr std::array<std::uint8_t, 8> subheader = {0, 0, 0x08, 0, 0, 0, 0x08, 0};
+    std::memcpy(raw + xa_file_offset, subheader.data(), subheader.size());
+    std::memcpy(raw + xa_user_offset, payload.data(),
+                std::min<std::size_t>(payload.size(), sector_size));
 }
 
 }

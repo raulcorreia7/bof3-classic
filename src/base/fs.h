@@ -2,9 +2,9 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <expected>
 #include <filesystem>
 #include <memory>
-#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -28,10 +28,9 @@ using UniqueFile = std::unique_ptr<std::FILE, FileCloser>;
 [[nodiscard]] UniqueFile OpenFile(const std::filesystem::path& file_path, const char* mode);
 [[nodiscard]] bool SeekFile(std::FILE* file, std::int64_t offset);
 
-[[nodiscard]] std::optional<std::vector<std::uint8_t>>
-ReadFileBytes(const std::filesystem::path& file_path, std::string* error_out = nullptr);
-[[nodiscard]] bool WriteFileAtomic(const std::filesystem::path& file_path,
-                                   std::span<const std::uint8_t> data,
-                                   std::string* error_out = nullptr);
+[[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string>
+ReadFileBytes(const std::filesystem::path& file_path);
+[[nodiscard]] std::expected<void, std::string>
+WriteFileAtomic(const std::filesystem::path& file_path, std::span<const std::uint8_t> data);
 
 }
