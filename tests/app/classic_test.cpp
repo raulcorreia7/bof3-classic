@@ -525,7 +525,17 @@ public:
 class CDummyDiscSource final : public psx::IDiscSource
 {
 public:
-    std::optional<psx::DiscFile> Find(std::string_view) override { return std::nullopt; }
+    bool logo_requested = false;
+
+    std::optional<psx::DiscFile> Find(std::string_view path) override
+    {
+        if (path == "logo.str")
+        {
+            logo_requested = true;
+            return psx::DiscFile{.lba = 0, .size = psx::kSectorSize};
+        }
+        return std::nullopt;
+    }
 
     std::span<const std::uint8_t> SectorView(std::uint32_t,
                                              std::span<std::uint8_t, psx::kRawSectorSize>) override
@@ -542,10 +552,11 @@ public:
 
 void SessionTestGameMain()
 {
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 3; ++i)
     {
         VSync(0);
     }
+    (void)machine::Machine::PlayLogoMovie();
 }
 
 void TestGenericPortAndSession()
@@ -620,6 +631,8 @@ void TestGenericPortAndSession()
         .serial = "TEST-00000",
         .boot_exe = "",
         .config_name = "test",
+        .logo_movie_path = "logo.str",
+        .logo_movie_sectors = 1U,
         .main = &SessionTestGameMain,
     };
     auto machine = machine::Machine::Create(disc, game, platform->Video());
@@ -641,6 +654,10 @@ void TestGenericPortAndSession()
 
         // Second deterministic Tick 1 period later advances another VBlank.
         CHECK(session.Tick(100'000'000LL + kNtsc));
+
+        // Quit during the display VSync, before the movie can read a sector.
+        CHECK(session.StepVBlank(true, true).running);
+        CHECK(disc.logo_requested);
 
         // Quit from PumpEvents terminates Tick cleanly.
         port.keep_running = false;

@@ -82,12 +82,24 @@ Open an MSYS2 MinGW-w64 shell with Git, CMake, Ninja, GCC, Python, and PyYAML on
 
 ```sh
 cmake --preset windows-x64-mingw
-cmake --build --preset windows-x64-mingw --target bof3-classic bof3_game_module --parallel
+cmake --build --preset windows-x64-mingw --parallel
 ctest --preset windows-x64-mingw --output-on-failure
 ```
 
 Use `windows-x64-mingw-release` for an optimized build. If `make` is installed, `make debug`,
 `make release`, and `make test` default to the MinGW presets on Windows.
+
+### Cross-compiling on Linux
+
+Put MinGW-w64 GCC or LLVM-MinGW on `PATH` with its `x86_64-w64-mingw32-` tools. Install
+the target's static zlib to include the Android disc import test. Configure with Wine on
+`PATH` to run the Windows tests on Linux. The Python module loader check runs natively.
+
+```sh
+cmake --preset windows-x64-mingw-linux
+cmake --build --preset windows-x64-mingw-linux --parallel
+ctest --preset windows-x64-mingw-linux --output-on-failure
+```
 
 ### Visual Studio (MSVC)
 
@@ -97,7 +109,7 @@ CRT (`/MT`):
 ```cmd
 cmake -P tools/doctor.cmake
 cmake --preset windows-x64-msvc
-cmake --build --preset windows-x64-msvc --target bof3-classic bof3_game_module --parallel
+cmake --build --preset windows-x64-msvc --parallel
 ctest --preset windows-x64-msvc --output-on-failure
 ```
 
@@ -118,7 +130,7 @@ Or invoke CMake directly:
 
 ```sh
 cmake --preset macos-arm64
-cmake --build --preset macos-arm64 --target bof3-classic bof3_game_module --parallel
+cmake --build --preset macos-arm64 --parallel
 ctest --preset macos-arm64 --output-on-failure
 ```
 
@@ -151,9 +163,19 @@ the full commit hash, compiler, and build target. When building outside a Git ch
 ## Presets and custom source paths
 
 Run `make presets` or `cmake --list-presets` to see presets for your host (`linux-x64`, `linux-dev`,
-`linux-x64-release`, `linux-x64-steamdeck`, `linux-x64-native`, `linux-x64-asan`, `linux-x64-clang`,
-`windows-x64-mingw`, `windows-x64-mingw-linux`, `windows-x64-mingw-release`, `windows-x64-msvc`,
-`windows-x64-msvc-release`, `macos-arm64`, `macos-arm64-release`, and `android-arm64`).
+`linux-x64-release`, `linux-x64-steamdeck`, `linux-x64-native`, `linux-x64-asan`, `linux-x64-tsan`,
+`linux-x64-clang`, `windows-x64-mingw`, `windows-x64-mingw-linux`, `windows-x64-mingw-release`,
+`windows-x64-msvc`, `windows-x64-msvc-release`, `macos-arm64`, `macos-arm64-release`, and
+`android-arm64`).
+
+Use `linux-x64-asan` for AddressSanitizer and UndefinedBehaviorSanitizer. ThreadSanitizer
+requires a separate build.
+
+```sh
+cmake --preset linux-x64-tsan
+cmake --build --preset linux-x64-tsan --parallel
+ctest --preset linux-x64-tsan --output-on-failure
+```
 
 To override any of the four bundled dependency folders at configure time, pass absolute paths:
 

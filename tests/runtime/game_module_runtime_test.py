@@ -10,19 +10,22 @@ import subprocess
 from pathlib import Path
 
 
-def run_classic(engine: Path, args: list[str], env_extra: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+def check_startup(engine: Path, expected: str, module: Path | None = None) -> None:
     env = os.environ.copy()
     env.pop("BOF3_GAME_MODULE", None)
     env.pop("BOF3_DISC", None)
-    if env_extra:
-        env.update(env_extra)
-    return subprocess.run(
-        [str(engine), *args],
+    if module is not None:
+        env["BOF3_GAME_MODULE"] = str(module)
+    result = subprocess.run(
+        [str(engine), str(engine.parent / "no-such-disc.cue")],
         env=env,
         capture_output=True,
         text=True,
         timeout=30,
     )
+    # A sanitizer can fail at unload after the expected diagnostic was printed.
+    if result.returncode != 2 or expected not in result.stderr:
+        raise RuntimeError(f"expected exit 2 with {expected!r}, got rc={result.returncode}: {result.stderr}")
 
 
 def check_symbols(engine: Path, module: Path) -> None:
@@ -58,27 +61,9 @@ def main() -> int:
 
     check_symbols(args.engine, args.module)
 
-    missing = run_classic(
-        args.engine,
-        ["/tmp/no-such-disc.cue"],
-        env_extra={"BOF3_GAME_MODULE": str(args.module.parent / "missing-game-module.bin")},
-    )
-    if missing.returncode == 0 or "failed to load game module" not in missing.stderr:
-        raise RuntimeError(f"expected missing module failure, got rc={missing.returncode}: {missing.stderr!r}")
-
-    bad_abi = run_classic(
-        args.engine,
-        ["/tmp/no-such-disc.cue"],
-        env_extra={"BOF3_GAME_MODULE": str(args.bad_abi)},
-    )
-    if bad_abi.returncode == 0 or "ABI version mismatch" not in bad_abi.stderr:
-        raise RuntimeError(f"expected bad ABI failure, got rc={bad_abi.returncode}: {bad_abi.stderr!r}")
-
-    with_module = run_classic(args.engine, ["/tmp/no-such-disc.cue"])
-    if with_module.returncode == 0 or "failed to load game module" in with_module.stderr:
-        raise RuntimeError(
-            f"expected valid module load to reach disc check, got rc={with_module.returncode}: {with_module.stderr!r}"
-        )
+    check_startup(args.engine, "failed to load game module", args.module.parent / "missing-game-module.bin")
+    check_startup(args.engine, "ABI version mismatch", args.bad_abi)
+    check_startup(args.engine, "No valid Breath of Fire III")
 
     print("classic_game_module_runtime_test: PASS")
     return 0

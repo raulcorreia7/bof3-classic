@@ -362,7 +362,11 @@ function(bof3_apply_runtime_link_options target)
         return()
     endif()
     set(_args -static-libstdc++ -static-libgcc)
-    if(MINGW)
+    if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+        # LLVM-MinGW ships static libc++ and compiler-rt. Its PE linker does not
+        # implement the GNU ld archive controls used for GCC's winpthread.
+        set(_args -static)
+    elseif(MINGW)
         # Keep winpthread static regardless of link order and omit GCC runtime archives from the import lib.
         list(
             APPEND _args

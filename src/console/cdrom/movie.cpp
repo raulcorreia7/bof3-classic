@@ -24,7 +24,7 @@
 #include <string_view>
 #include <vector>
 
-namespace
+namespace psx::movie
 {
 constexpr std::size_t kIndexOffset = 4;
 constexpr std::size_t kCountOffset = 6;
@@ -56,7 +56,7 @@ struct FrameBuffer
     std::array<std::uint8_t, kMaxFrameBytes + kFramePadBytes> bytes{};
 };
 
-bool AppendVideoSector(const std::uint8_t* raw, FrameBuffer& frame)
+static bool AppendVideoSector(const std::uint8_t* raw, FrameBuffer& frame)
 {
     const std::uint8_t* user = raw + psx::kXaUserOffset;
     const std::uint16_t magic = core::ReadLe16(user);
@@ -171,7 +171,7 @@ private:
     std::size_t m_count = 0U;
 };
 
-void WaitCyclesAsVSyncs(std::uint64_t cycles, bool is_pal)
+static void WaitCyclesAsVSyncs(std::uint64_t cycles, bool is_pal)
 {
     const std::uint64_t per_vblank = psx::CdDrive::CyclesPerVBlank(is_pal);
     const std::uint64_t vblanks = (cycles + per_vblank - 1U) / per_vblank;
@@ -181,7 +181,8 @@ void WaitCyclesAsVSyncs(std::uint64_t cycles, bool is_pal)
     }
 }
 
-void PaceLogoExeLoad(psx::IDiscSource& disc, std::string_view exe_path)
+static void PaceLogoExeLoad(psx::IDiscSource& disc, std::string_view exe_path,
+                            std::vector<std::uint32_t>& scratch)
 {
     if (exe_path.empty())
     {
@@ -195,8 +196,7 @@ void PaceLogoExeLoad(psx::IDiscSource& disc, std::string_view exe_path)
     const auto total_sectors =
         static_cast<int>((exe->size + psx::kSectorSize - 1U) / psx::kSectorSize);
     const int body_sectors = std::max(total_sectors - 1, 0);
-    std::vector<std::uint32_t> scratch(
-        static_cast<std::size_t>(std::max(body_sectors, 1)) * kSectorWords, 0U);
+    scratch.resize(static_cast<std::size_t>(std::max(body_sectors, 1)) * kSectorWords);
 
     CdlLOC loc{};
     CdIntToPos(static_cast<int>(exe->lba), &loc);
@@ -219,7 +219,7 @@ void PaceLogoExeLoad(psx::IDiscSource& disc, std::string_view exe_path)
     CdInit();
 }
 
-void InitMovieDisplay(std::array<DISPENV, 2>& env, bool is_pal)
+static void InitMovieDisplay(std::array<DISPENV, 2>& env, bool is_pal)
 {
     PadInit(0);
     ResetGraph(0);
@@ -282,7 +282,7 @@ struct MovieDecoder
     }
 };
 
-void PaceStreamStart(const Stream& stream, std::uint32_t file_lba, bool is_pal)
+static void PaceStreamStart(const Stream& stream, std::uint32_t file_lba, bool is_pal)
 {
     const std::uint32_t head = psx::ActiveConsole()->cd.HeadLba();
     const std::uint64_t seek_cycles =
@@ -298,6 +298,28 @@ void PaceStreamStart(const Stream& stream, std::uint32_t file_lba, bool is_pal)
 
 namespace psx
 {
+// Every VSync can suspend the guest fiber until shutdown. The console owns
+// playback storage because destroying that fiber never unwinds its stack.
+struct LogoMovie::Playback
+{
+    Playback(IDiscSource& disc, DiscFile file, const LogoMovieSpec& spec) : stream(disc, file, spec)
+    {
+    }
+
+    std::vector<std::uint32_t> scratch;
+    movie::MovieDecoder decoder;
+    movie::Stream stream;
+    std::unique_ptr<movie::FrameBuffer> frame = std::make_unique<movie::FrameBuffer>();
+};
+
+LogoMovie::LogoMovie() = default;
+LogoMovie::~LogoMovie() = default;
+
+void LogoMovie::Reset() noexcept
+{
+    m_playback.reset();
+}
+
 bool PlayLogoMovie(IDiscSource& disc, const LogoMovieSpec& spec)
 {
     const auto file = disc.Find(spec.path);
@@ -307,35 +329,35 @@ bool PlayLogoMovie(IDiscSource& disc, const LogoMovieSpec& spec)
         return false;
     }
 
-    PaceLogoExeLoad(disc, spec.exe_path);
-
-    auto decoder = std::make_unique<MovieDecoder>();
-    decoder->Init(spec.is_pal);
+    auto& logo = ActiveConsole()->logo;
+    logo.m_playback = std::make_unique<LogoMovie::Playback>(disc, *file, spec);
+    auto& [scratch, decoder, stream, frame] = *logo.m_playback;
+    movie::PaceLogoExeLoad(disc, spec.exe_path, scratch);
+    decoder.Init(spec.is_pal);
     XaReset();
     XaSetVolume({0, 0, 0, 0});
 
     constexpr std::uint32_t kSkipButtons = PADstart | PADRdown;
-    auto stream = std::make_unique<Stream>(disc, *file, spec);
-    auto frame = std::make_unique<FrameBuffer>();
-    bool have_frame = stream->ReadInitialFrame(*frame);
+    bool have_frame = stream.ReadInitialFrame(*frame);
     if (have_frame)
     {
-        PaceStreamStart(*stream, file->lba, spec.is_pal);
+        movie::PaceStreamStart(stream, file->lba, spec.is_pal);
     }
-    XaSetVolume({kFullVolume, 0, kFullVolume, 0});
+    XaSetVolume({movie::kFullVolume, 0, movie::kFullVolume, 0});
 
     while (have_frame && (PadRead(0) & kSkipButtons) == 0U)
     {
-        const bool keep_going = decoder->DecodeAndPresent(*frame, spec.last_frame);
-        ActiveConsole()->cd.SetHeadLba(stream->CurrentLba());
-        have_frame = keep_going && stream->Next(frame);
+        const bool keep_going = decoder.DecodeAndPresent(*frame, spec.last_frame);
+        ActiveConsole()->cd.SetHeadLba(stream.CurrentLba());
+        have_frame = keep_going && stream.Next(frame);
     }
     XaSetVolume({0, 0, 0, 0});
     XaReset();
-    WaitCyclesAsVSyncs(CdDrive::PauseCycles(true), spec.is_pal);
+    movie::WaitCyclesAsVSyncs(CdDrive::PauseCycles(true), spec.is_pal);
     SetDispMask(0);
-    decoder->env[0].isrgb24 = 0;
-    PutDispEnv(decoder->env.data());
+    decoder.env[0].isrgb24 = 0;
+    PutDispEnv(decoder.env.data());
+    logo.Reset();
     return true;
 }
 

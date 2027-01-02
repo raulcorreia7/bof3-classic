@@ -71,6 +71,19 @@
             }
         },
         {
+            "name": "linux-x64-tsan",
+            "displayName": "Linux x86_64 (ThreadSanitizer)",
+            "inherits": "linux-x64",
+            "cacheVariables": {
+                "CMAKE_C_FLAGS_DEBUG": "-Og -g1",
+                "CMAKE_CXX_FLAGS_DEBUG": "-Og -g1",
+                "CMAKE_C_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer",
+                "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer",
+                "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=thread",
+                "CMAKE_SHARED_LINKER_FLAGS": "-fsanitize=thread"
+            }
+        },
+        {
             "name": "linux-x64-clang",
             "displayName": "Linux x86_64 (Clang)",
             "inherits": "linux-x64",
@@ -170,6 +183,7 @@
         { "name": "linux-x64-steamdeck", "configurePreset": "linux-x64-steamdeck" },
         { "name": "linux-x64-native", "configurePreset": "linux-x64-native" },
         { "name": "linux-x64-asan", "configurePreset": "linux-x64-asan" },
+        { "name": "linux-x64-tsan", "configurePreset": "linux-x64-tsan" },
         { "name": "linux-x64-clang", "configurePreset": "linux-x64-clang" },
         { "name": "windows-x64-mingw", "configurePreset": "windows-x64-mingw" },
         { "name": "windows-x64-mingw-linux", "configurePreset": "windows-x64-mingw-linux" },
@@ -188,6 +202,7 @@
         { "name": "linux-x64-steamdeck", "inherits": "test-base", "configurePreset": "linux-x64-steamdeck" },
         { "name": "linux-x64-native", "inherits": "test-base", "configurePreset": "linux-x64-native" },
         { "name": "linux-x64-asan", "inherits": "test-base", "configurePreset": "linux-x64-asan", "environment": { "ASAN_OPTIONS": "halt_on_error=1:abort_on_error=1", "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1" } },
+        { "name": "linux-x64-tsan", "inherits": "test-base", "configurePreset": "linux-x64-tsan", "environment": { "TSAN_OPTIONS": "halt_on_error=1" } },
         { "name": "linux-x64-clang", "inherits": "test-base", "configurePreset": "linux-x64-clang" },
         { "name": "windows-x64-mingw", "inherits": "test-base", "configurePreset": "windows-x64-mingw" },
         { "name": "windows-x64-mingw-linux", "inherits": "test-base", "configurePreset": "windows-x64-mingw-linux", "filter": { "exclude": { "name": "^classic_game_module_runtime_test$" } } },

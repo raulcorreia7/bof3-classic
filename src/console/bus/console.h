@@ -2,6 +2,7 @@
 
 #include "console/bus/arena.h"
 #include "console/cdrom/cd.h"
+#include "console/cdrom/movie.h"
 #include "console/cdrom/xa_decoder.h"
 #include "console/kernel/vsync.h"
 #include "console/memcard.h"
@@ -19,6 +20,7 @@ struct Console
     Spu spu{};
     XaDecoder xa{};
     CdDrive cd{};
+    LogoMovie logo{};
     MemoryCards memcards{};
     EventKernel events{};
     MemoryArenas arenas{};

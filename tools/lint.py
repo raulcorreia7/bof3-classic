@@ -73,6 +73,7 @@ def _strip_pch_args(tokens: list[str]) -> list[str]:
         if tok in (
             "-Winvalid-pch",
             "-fpch-preprocess",
+            "-fno-gnu-unique",
             "-gsplit-dwarf",
         ) or tok.startswith("-gz"):
             i += 1

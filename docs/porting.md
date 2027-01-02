@@ -117,6 +117,14 @@ For storage outside standard POSIX/Win32 file paths, implement `psx::IDiscSource
 All game state and authentic 1x PlayStation timing live inside `console` and `runtime`. Replacing
 the platform seam leaves the game module untouched.
 
+## Session and module lifetime
+
+Keep the disc, video backend, and loaded game module alive until the machine shuts down.
+The host can exit while the game waits for a VBlank. Destroying a suspended guest fiber does
+not unwind its C++ stack, so the console owns the logo movie buffers across those waits.
+The native module retains slot overrides and initial state across resets and frees both on
+unload. On Linux the module uses the executable's exported C++ runtime.
+
 ## Pure C++23 software rasterizer
 
 The `bof3_raster` target (`src/platform/video/psx_raster.h`, `host::PsxRasterizer`) implements
